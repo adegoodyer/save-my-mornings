@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="372" viewBox="0 0 880 372" role="img" aria-label="smm scan records what you run; smm watch matches new exploits against it, asks Claude, checks the answer and tells you only when you need to act"><title>smm scan records what you run; smm watch matches new exploits against it, asks Claude, checks the answer and tells you only when you need to act</title><style>
+  .bg{fill:#ffffff;stroke:#d0d7de} .card{fill:#f6f8fa;stroke:#d0d7de} .box{fill:#ffffff;stroke:#d0d7de} .hi{fill:#ddf4ff;stroke:#54aeff}
+  .t{fill:#1f2328} .m{fill:#59636e} .ln{stroke:#8c959f;fill:none} .ah{fill:#8c959f}
+  .ok{fill:#1a7f37} .warn{fill:#9a6700} .bad{fill:#cf222e} .acc{fill:#0969da} .neu{fill:#59636e}
+  .okb{fill:#dafbe1} .warnb{fill:#fff8c5} .badb{fill:#ffebe9} .neub{fill:#eaeef2} .accb{fill:#ddf4ff}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#0d1117;stroke:#30363d} .card{fill:#161b22;stroke:#30363d} .box{fill:#0d1117;stroke:#30363d} .hi{fill:#0c2d4b;stroke:#1f6feb}
+    .t{fill:#e6edf3} .m{fill:#9198a1} .ln{stroke:#6e7681} .ah{fill:#6e7681}
+    .ok{fill:#3fb950} .warn{fill:#d29922} .bad{fill:#ff7b72} .acc{fill:#58a6ff} .neu{fill:#9198a1}
+    .okb{fill:#12261e} .warnb{fill:#2b2111} .badb{fill:#2d1517} .neub{fill:#21262d} .accb{fill:#0c2d4b}
+  }
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="371" rx="10"/>
+<rect class="card" x="24" y="24" width="220" height="324" rx="8"/>
+<text class="t xl" x="40" y="54" text-anchor="start">smm scan</text>
+<text class="m s" x="40" y="75" text-anchor="start">where you have access</text>
+<rect class="box" x="40" y="94" width="188" height="51" rx="6"/>
+<text class="t h" x="52" y="115" text-anchor="start">Repos</text>
+<text class="m s" x="52" y="133" text-anchor="start">lockfiles, Dockerfiles</text>
+<rect class="box" x="40" y="155" width="188" height="51" rx="6"/>
+<text class="t h" x="52" y="176" text-anchor="start">Images</text>
+<text class="m s" x="52" y="194" text-anchor="start">installed packages</text>
+<rect class="box" x="40" y="216" width="188" height="51" rx="6"/>
+<text class="t h" x="52" y="237" text-anchor="start">Linux hosts</text>
+<text class="m s" x="52" y="255" text-anchor="start">kernel, modules</text>
+<rect class="box" x="40" y="277" width="188" height="51" rx="6"/>
+<text class="t h" x="52" y="298" text-anchor="start">Clusters</text>
+<text class="m s" x="52" y="316" text-anchor="start">images, what&#x27;s public</text>
+<path class="ln" d="M244 173 L304 173" stroke-width="1.5"/>
+<polygon class="ah" points="304,173 296,168 296,178"/>
+<text class="m s" x="274" y="163" text-anchor="middle">inventory</text>
+<rect class="card" x="304" y="24" width="552" height="324" rx="8"/>
+<text class="t xl" x="320" y="54" text-anchor="start">smm watch</text>
+<text class="m s" x="320" y="75" text-anchor="start">every hour, with no access to your systems</text>
+<rect class="box" x="320" y="110" width="115" height="126" rx="6"/>
+<text class="t h" x="377.5" y="135" text-anchor="middle">Sources</text>
+<text class="m s" x="377.5" y="158" text-anchor="middle">new CVEs,</text>
+<text class="m s" x="377.5" y="175" text-anchor="middle">exploits, fixes</text>
+<rect class="neub" x="345" y="196" width="65" height="24" rx="12"/>
+<text class="neu h s" x="377.5" y="212.5" text-anchor="middle">code</text>
+<rect class="box" x="455" y="110" width="115" height="126" rx="6"/>
+<text class="t h" x="512.5" y="135" text-anchor="middle">Match</text>
+<text class="m s" x="512.5" y="158" text-anchor="middle">drop what you</text>
+<text class="m s" x="512.5" y="175" text-anchor="middle">don&#x27;t run</text>
+<rect class="neub" x="480" y="196" width="65" height="24" rx="12"/>
+<text class="neu h s" x="512.5" y="212.5" text-anchor="middle">code</text>
+<path class="ln" d="M435 173 L455 173" stroke-width="1.5"/>
+<polygon class="ah" points="455,173 447,168 447,178"/>
+<rect class="hi" x="590" y="110" width="115" height="126" rx="6"/>
+<text class="t h" x="647.5" y="135" text-anchor="middle">Judge</text>
+<text class="m s" x="647.5" y="158" text-anchor="middle">from evidence,</text>
+<text class="m s" x="647.5" y="175" text-anchor="middle">with no tools</text>
+<rect class="accb" x="615" y="196" width="65" height="24" rx="12"/>
+<text class="acc h s" x="647.5" y="212.5" text-anchor="middle">Claude</text>
+<path class="ln" d="M570 173 L590 173" stroke-width="1.5"/>
+<polygon class="ah" points="590,173 582,168 582,178"/>
+<rect class="box" x="725" y="110" width="115" height="126" rx="6"/>
+<text class="t h" x="782.5" y="135" text-anchor="middle">Check</text>
+<text class="m s" x="782.5" y="158" text-anchor="middle">every claim has</text>
+<text class="m s" x="782.5" y="175" text-anchor="middle">a real quote</text>
+<rect class="neub" x="750" y="196" width="65" height="24" rx="12"/>
+<text class="neu h s" x="782.5" y="212.5" text-anchor="middle">code</text>
+<path class="ln" d="M705 173 L725 173" stroke-width="1.5"/>
+<polygon class="ah" points="725,173 717,168 717,178"/>
+<path class="ln" d="M782.5 236 L782.5 254 L447.5 254" stroke-width="1.5"/>
+<path class="ln" d="M447.5 254 L447.5 276" stroke-width="1.5"/>
+<polygon class="ah" points="447.5,276 442.5,268 452.5,268"/>
+<path class="ln" d="M717.5 254 L717.5 276" stroke-width="1.5"/>
+<polygon class="ah" points="717.5,276 712.5,268 722.5,268"/>
+<rect class="box" x="320" y="276" width="250" height="56" rx="6"/>
+<text class="t h" x="445" y="299" text-anchor="middle">Slack</text>
+<text class="m s" x="445" y="318" text-anchor="middle">only when you need to act</text>
+<rect class="box" x="590" y="276" width="250" height="56" rx="6"/>
+<text class="t h" x="715" y="299" text-anchor="middle">smm report</text>
+<text class="m s" x="715" y="318" text-anchor="middle">everything, with the evidence</text>
+</svg>

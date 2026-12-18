@@ -1,0 +1,10 @@
+/bin/
+/dist/
+*.test
+*.out
+go.work
+go.work.sum
+
+# inventories and history list what you run and what is wrong with it
+*.smm.json
+/inventory/

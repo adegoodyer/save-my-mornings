@@ -1,0 +1,16 @@
+name: Idea or design comment
+description: Suggest a command, target or source, or question part of the design
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task you're trying to do, and why the design doesn't cover it
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A real exploit it would have helped with, if you have one. Use made-up names for your own systems.

@@ -1,0 +1,23 @@
+name: Bug report or wrong verdict
+description: Something is wrong in the docs, or later in smm or one of its verdicts
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong?
+      description: For a verdict, include the CVE, the verdict and its evidence. Remove credentials and real target names.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it be?
+      description: What you expected, and how you know
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `smm --version`, if it's about the command

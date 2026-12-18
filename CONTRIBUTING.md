@@ -1,0 +1,24 @@
+# Contributing
+
+Ideas, bug reports and pull requests are welcome. There's no code yet, so comments on [the design](docs/design.md) help most.
+
+## Before you start
+- search the [existing issues](https://github.com/adegoodyer/save-my-mornings/issues) first
+- for a new command or a change in behaviour, open an issue to agree it before writing code
+- for a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue
+
+## Guidelines
+- [docs/design.md](docs/design.md) has what's planned, and the decisions already made
+- if code can do it reliably, code does it; Claude is for judgement
+- no evidence means "unknown", never "not affected"
+- `smm` never changes a target
+- diagrams come from [a script](docs/images/src/diagrams.py): change it and run it again, don't edit the SVGs
+- use made-up names (`acme/shop`, `example.com`) in examples, tests and issues, never real systems
+
+## Pull requests
+- one change each, on a branch named `<type>/<description>`, such as `docs/windows-hosts`
+- commit subjects: one line saying what it does, such as `Add host scan`
+- add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice
+
+## Licence
+Contributions are accepted under the [MIT licence](LICENSE).
