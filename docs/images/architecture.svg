@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="400" viewBox="0 0 880 400" role="img" aria-label="Scouts on servers, clusters and nodes report facts to the hub. The hub reads exploit sources, asks Claude, alerts Slack and answers the CLI"><title>Scouts on servers, clusters and nodes report facts to the hub. The hub reads exploit sources, asks Claude, alerts Slack and answers the CLI</title><style>
+  .bg{fill:#ffffff;stroke:#d0d7de} .card{fill:#f6f8fa;stroke:#d0d7de} .box{fill:#ffffff;stroke:#d0d7de} .hi{fill:#ddf4ff;stroke:#54aeff}
+  .t{fill:#1f2328} .m{fill:#59636e} .ln{stroke:#8c959f;fill:none} .ah{fill:#8c959f}
+  .ok{fill:#1a7f37} .warn{fill:#9a6700} .bad{fill:#cf222e} .acc{fill:#0969da} .neu{fill:#59636e}
+  .okb{fill:#dafbe1} .warnb{fill:#fff8c5} .badb{fill:#ffebe9} .neub{fill:#eaeef2} .accb{fill:#ddf4ff}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#0d1117;stroke:#30363d} .card{fill:#161b22;stroke:#30363d} .box{fill:#0d1117;stroke:#30363d} .hi{fill:#0c2d4b;stroke:#1f6feb}
+    .t{fill:#e6edf3} .m{fill:#9198a1} .ln{stroke:#6e7681} .ah{fill:#6e7681}
+    .ok{fill:#3fb950} .warn{fill:#d29922} .bad{fill:#ff7b72} .acc{fill:#58a6ff} .neu{fill:#9198a1}
+    .okb{fill:#12261e} .warnb{fill:#2b2111} .badb{fill:#2d1517} .neub{fill:#21262d} .accb{fill:#0c2d4b}
+  }
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="399" rx="10"/>
+<rect class="card" x="24" y="24" width="226" height="268" rx="8"/>
+<text class="t xl" x="40" y="54" text-anchor="start">Scouts</text>
+<text class="m s" x="40" y="75" text-anchor="start">one on each system</text>
+<rect class="box" x="40" y="94" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="115" text-anchor="start">Servers and VMs</text>
+<text class="m s" x="52" y="134" text-anchor="start">packages, kernel, modules</text>
+<rect class="box" x="40" y="156" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="177" text-anchor="start">Clusters</text>
+<text class="m s" x="52" y="196" text-anchor="start">images, what&#x27;s public</text>
+<rect class="box" x="40" y="218" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="239" text-anchor="start">Cluster nodes</text>
+<text class="m s" x="52" y="258" text-anchor="start">kernel, modules, CPU</text>
+<rect class="card" x="24" y="316" width="226" height="60" rx="8"/>
+<text class="t h" x="40" y="341" text-anchor="start">Package lists</text>
+<text class="m s" x="40" y="360" text-anchor="start">from CI, or with no scout</text>
+<path class="ln" d="M250 112 L326 112" stroke-width="1.5"/>
+<polygon class="ah" points="326,112 318,107 318,117"/>
+<text class="m s" x="288" y="102" text-anchor="middle">facts</text>
+<path class="ln" d="M326 192 L250 192" stroke-width="1.5"/>
+<polygon class="ah" points="250,192 258,187 258,197"/>
+<text class="m s" x="288" y="182" text-anchor="middle">check this</text>
+<path class="ln" d="M250 346 L288 346 L288 262 L326 262" stroke-width="1.5"/>
+<polygon class="ah" points="326,262 318,257 318,267"/>
+<rect class="card" x="326" y="24" width="244" height="268" rx="8"/>
+<text class="t xl" x="342" y="54" text-anchor="start">Hub</text>
+<text class="m s" x="342" y="75" text-anchor="start">always on, in your cluster</text>
+<rect class="box" x="342" y="94" width="212" height="52" rx="6"/>
+<text class="t h" x="354" y="115" text-anchor="start">Finds</text>
+<text class="m s" x="354" y="134" text-anchor="start">new exploits, every hour</text>
+<rect class="box" x="342" y="156" width="212" height="52" rx="6"/>
+<text class="t h" x="354" y="177" text-anchor="start">Matches</text>
+<text class="m s" x="354" y="196" text-anchor="start">them with the facts</text>
+<rect class="box" x="342" y="218" width="212" height="52" rx="6"/>
+<text class="t h" x="354" y="239" text-anchor="start">Checks</text>
+<text class="m s" x="354" y="258" text-anchor="start">what Claude says</text>
+<rect class="hi" x="326" y="316" width="244" height="60" rx="8"/>
+<text class="t h" x="448" y="341" text-anchor="middle">Claude</text>
+<text class="m s" x="448" y="360" text-anchor="middle">no access to your systems</text>
+<path class="ln" d="M430 292 L430 316" stroke-width="1.5"/>
+<polygon class="ah" points="430,316 425,308 435,308"/>
+<path class="ln" d="M466 316 L466 292" stroke-width="1.5"/>
+<polygon class="ah" points="466,292 461,300 471,300"/>
+<rect class="card" x="646" y="24" width="210" height="68" rx="8"/>
+<text class="t h" x="751" y="53" text-anchor="middle">Exploit sources</text>
+<text class="m s" x="751" y="73" text-anchor="middle">CVE list, CISA, vendors</text>
+<rect class="card" x="646" y="124" width="210" height="68" rx="8"/>
+<text class="t h" x="751" y="153" text-anchor="middle">Slack</text>
+<text class="m s" x="751" y="173" text-anchor="middle">only when you need to act</text>
+<rect class="card" x="646" y="224" width="210" height="68" rx="8"/>
+<text class="t h" x="751" y="253" text-anchor="middle">CLI on your laptop</text>
+<text class="m s" x="751" y="273" text-anchor="middle">shows why. Works alone too</text>
+<path class="ln" d="M646 58 L570 58" stroke-width="1.5"/>
+<polygon class="ah" points="570,58 578,53 578,63"/>
+<path class="ln" d="M570 158 L646 158" stroke-width="1.5"/>
+<polygon class="ah" points="646,158 638,153 638,163"/>
+<path class="ln" d="M570 248 L646 248" stroke-width="1.5"/>
+<polygon class="ah" points="646,248 638,243 638,253"/>
+<path class="ln" d="M646 268 L570 268" stroke-width="1.5"/>
+<polygon class="ah" points="570,268 578,263 578,273"/>
+</svg>

@@ -65,53 +65,79 @@ class SVG:
 
 
 def how_it_works():
-    s = SVG(880, 372, "smm scan records what you run; smm watch matches new exploits against it, "
-                      "asks Claude, checks the answer and tells you only when you need to act")
-    s.rect(24, 24, 220, 324)
-    s.text(40, 54, "smm scan", "t xl")
-    s.text(40, 75, "where you have access", "m s")
-    for i, (kind, what) in enumerate((("Repos", "lockfiles, Dockerfiles"), ("Images", "installed packages"),
-                                      ("Linux hosts", "kernel, modules"), ("Clusters", "images, what's public"))):
-        y = 94 + i * 61
-        s.rect(40, y, 188, 51, "box", 6)
-        s.text(52, y + 21, kind, "t h")
-        s.text(52, y + 39, what, "m s")
-
-    s.arrow((244, 173), (304, 173))
-    s.text(274, 163, "inventory", "m s", "middle")
-
-    s.rect(304, 24, 552, 324)
-    s.text(320, 54, "smm watch", "t xl")
-    s.text(320, 75, "every hour, with no access to your systems", "m s")
-    steps = (("Sources", "new CVEs,", "exploits, fixes", "code"), ("Match", "drop what you", "don't run", "code"),
-             ("Judge", "from evidence,", "with no tools", "Claude"), ("Check", "every claim has", "a real quote", "code"))
+    s = SVG(880, 178, "Six steps: collect what you run, Claude reads advisories, code matches, Claude judges, "
+                      "code checks the answer, you are told")
+    steps = (("Collect", "what you run", "", "code"), ("Read", "advisories, for", "what to look for", "Claude"),
+             ("Match", "drop what you", "don't run", "code"), ("Judge", "from evidence,", "with no tools", "Claude"),
+             ("Check", "every claim has", "a real quote", "code"), ("Tell", "in the terminal", "or Slack", "code"))
     for i, (name, a, b, who) in enumerate(steps):
-        x = 320 + i * 135
+        x = 24 + i * 142
         claude = who == "Claude"
-        s.rect(x, 110, 115, 126, "hi" if claude else "box", 6)
-        s.text(x + 57.5, 135, name, "t h", "middle")
-        s.text(x + 57.5, 158, a, "m s", "middle")
-        s.text(x + 57.5, 175, b, "m s", "middle")
-        s.pill(x + 25, 196, 65, who, "acc" if claude else "neu", 24)
+        s.rect(x, 24, 122, 130, "hi" if claude else "card")
+        s.text(x + 61, 51, name, "t xl", "middle")
+        s.text(x + 61, 76, a, "m s", "middle")
+        s.text(x + 61, 93, b, "m s", "middle")
+        s.pill(x + 28, 114, 66, who, "acc" if claude else "neu", 24)
         if i:
-            s.arrow((x - 20, 173), (x, 173))
-    s.line((782.5, 236), (782.5, 254), (447.5, 254))
-    s.arrow((447.5, 254), (447.5, 276))
-    s.arrow((717.5, 254), (717.5, 276))
-    for x, name, what in ((320, "Slack", "only when you need to act"),
-                          (590, "smm report", "everything, with the evidence")):
-        s.rect(x, 276, 250, 56, "box", 6)
-        s.text(x + 125, 299, name, "t h", "middle")
-        s.text(x + 125, 318, what, "m s", "middle")
+            s.arrow((x - 20, 89), (x, 89))
+    return s
+
+
+def architecture():
+    s = SVG(880, 400, "Scouts on servers, clusters and nodes report facts to the hub. The hub reads exploit "
+                      "sources, asks Claude, alerts Slack and answers the CLI")
+    s.rect(24, 24, 226, 268)
+    s.text(40, 54, "Scouts", "t xl")
+    s.text(40, 75, "one on each system", "m s")
+    for i, (kind, what) in enumerate((("Servers and VMs", "packages, kernel, modules"),
+                                      ("Clusters", "images, what's public"), ("Cluster nodes", "kernel, modules, CPU"))):
+        y = 94 + i * 62
+        s.rect(40, y, 194, 52, "box", 6)
+        s.text(52, y + 21, kind, "t h")
+        s.text(52, y + 40, what, "m s")
+    s.rect(24, 316, 226, 60)
+    s.text(40, 341, "Package lists", "t h")
+    s.text(40, 360, "from CI, or with no scout", "m s")
+
+    s.arrow((250, 112), (326, 112))
+    s.text(288, 102, "facts", "m s", "middle")
+    s.arrow((326, 192), (250, 192))
+    s.text(288, 182, "check this", "m s", "middle")
+    s.arrow((250, 346), (288, 346), (288, 262), (326, 262))
+
+    s.rect(326, 24, 244, 268)
+    s.text(342, 54, "Hub", "t xl")
+    s.text(342, 75, "always on, in your cluster", "m s")
+    for i, (kind, what) in enumerate((("Finds", "new exploits, every hour"), ("Matches", "them with the facts"),
+                                      ("Checks", "what Claude says"))):
+        y = 94 + i * 62
+        s.rect(342, y, 212, 52, "box", 6)
+        s.text(354, y + 21, kind, "t h")
+        s.text(354, y + 40, what, "m s")
+    s.rect(326, 316, 244, 60, "hi")
+    s.text(448, 341, "Claude", "t h", "middle")
+    s.text(448, 360, "no access to your systems", "m s", "middle")
+    s.arrow((430, 292), (430, 316))
+    s.arrow((466, 316), (466, 292))
+
+    for y, name, what in ((24, "Exploit sources", "CVE list, CISA, vendors"), (124, "Slack", "only when you need to act"),
+                          (224, "CLI on your laptop", "shows why. Works alone too")):
+        s.rect(646, y, 210, 68)
+        s.text(751, y + 29, name, "t h", "middle")
+        s.text(751, y + 49, what, "m s", "middle")
+    s.arrow((646, 58), (570, 58))
+    s.arrow((570, 158), (646, 158))
+    s.arrow((570, 248), (646, 248))
+    s.arrow((646, 268), (570, 268))
     return s
 
 
 def claude_call():
-    s = SVG(880, 270, "Evidence goes to Claude, which has no tools. Code checks the quotes in its answer, "
-                      "and the verdict is affected, not affected or unknown")
+    s = SVG(880, 270, "Evidence goes to Claude, which has no tools. Code checks the quotes in its answer. "
+                      "The verdict is affected, not affected or not sure")
     s.rect(24, 24, 214, 222)
     s.text(40, 52, "Evidence", "t xl")
-    for i, e in enumerate(("advisory", "exploit status", "installed version", "config", "who can reach it")):
+    for i, e in enumerate(("advisory", "exploit status", "installed version", "settings", "who can reach it")):
         s.text(40, 85 + i * 32, f"E{i + 1}", "acc mono")
         s.text(72, 85 + i * 32, e)
     s.arrow((238, 135), (274, 135))
@@ -129,7 +155,7 @@ def claude_call():
 
     s.line((662, 135), (684, 135))
     s.line((684, 69), (684, 201))
-    for y, label, tone in ((54, "affected", "bad"), (120, "not affected", "ok"), (186, "unknown", "warn")):
+    for y, label, tone in ((54, "affected", "bad"), (120, "not affected", "ok"), (186, "not sure", "warn")):
         s.arrow((684, y + 15), (706, y + 15))
         s.pill(706, y, 150, label, tone, 30)
     s.text(781, 234, "also if a check fails", "m s", "middle")
@@ -137,54 +163,102 @@ def claude_call():
 
 
 def walkthrough():
-    s = SVG(880, 452, "Timeline: an nginx exploit is announced at 02:10, found at 03:00, judged and checked by 03:02, "
-                      "one Slack message is sent, you settle and fix it in the morning, and nothing more is sent when attacks begin")
+    s = SVG(880, 502, "Timeline of an invented nginx exploit: announced at 02:10, judged and one Slack message by 03:02, "
+                      "looked into at 07:30, fixed at 08:15. No alert when attacks begin two days later")
     rows = (("02:10", "Announced", "QuicSand: remote code execution in nginx's HTTP/3", "internet", "bad"),
-            ("03:00", "Found", "9 new CVEs: 8 dropped, the nginx one kept", "code", "neu"),
-            ("03:01", "Judged", "the shop, the wiki and the monitoring server", "Claude", "acc"),
-            ("03:01", "Checked", "the wiki becomes \"unknown\": a blog can't prove it's safe", "code", "neu"),
-            ("03:02", "One Slack message", "shop affected, wiki unknown", "code", "neu"),
-            ("07:30", "Settled", "you ask in chat: the wiki has HTTP/3 off", "you + Claude", "acc"),
-            ("08:15", "Fixed", "the shop runs nginx 1.30.2, confirmed by smm verify", "you", "ok"),
+            ("03:00", "Read", "six serious advisories. This one needs HTTP/3 on", "Claude", "acc"),
+            ("03:00", "Matched", "three of your four systems run nginx", "code", "neu"),
+            ("03:01", "One more fact", "is HTTP/3 on? shop: yes. wiki: can't see", "scouts", "neu"),
+            ("03:02", "Judged and checked", "shop affected, monitor fine, wiki not sure", "Claude + code", "acc"),
+            ("03:02", "One Slack message", "about the shop and the wiki", "code", "neu"),
+            ("07:30", "You look", "the wiki has HTTP/3 off, so it's fine", "you", "ok"),
+            ("08:15", "Fixed", "the shop now runs nginx 1.30.2", "you", "ok"),
             ("2 days on", "Attacks begin", "nothing is at risk, so no alert", "code", "neu"))
-    s.rect(16, 16, 848, 262, "card")
+    s.rect(16, 16, 848, 312, "card")
     s.text(848, 40, "you're asleep", "m s", "end")
-    s.line((118, 54), (118, 418))
+    s.line((118, 54), (118, 468))
     for i, (time, title, what, who, tone) in enumerate(rows):
-        y = 54 + i * 50 + (14 if i > 4 else 0)
+        y = 54 + i * 50 + (14 if i > 5 else 0)
         s.text(100, y + 5, time, "m mono", "end")
         s.o.append(f'<circle class="{tone}" cx="118" cy="{y}" r="6"/>')
         s.text(142, y + 5, title, "t h")
-        s.text(298, y + 5, what, "m")
+        s.text(308, y + 5, what, "m")
         if i:
-            s.pill(748, y - 12, 100, who, tone, 24)
+            s.pill(740, y - 12, 108, who, tone, 24)
     return s
 
 
 def explain():
-    s = SVG(880, 280, "smm explain CVE-2026-109618: an image is affected, a repo is unknown, a host is not affected, "
-                      "and a command is shown that would settle the unknown one")
+    s = SVG(880, 268, "smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. "
+                      "It offers to check the blog's PHP version")
     s.text(28, 40, "$", "m mono")
     s.text(46, 40, "smm explain CVE-2026-109618", "t mono h")
-    s.text(28, 70, "PHP2Shell - remote code execution in PHP. Public exploit, used in attacks", "t mono")
-    for x, h in ((58, "TARGET"), (218, "VERDICT"), (358, "WHY")):
-        s.text(x, 106, h, "m mono")
+    s.text(28, 70, "PHP2Shell: attackers can run code on servers that use PHP. Used in attacks", "t mono")
     for i, (glyph, target, verdict, why, tone) in enumerate((
-            ("✗", "acme/shop:2.4", "affected", "php7.3-fpm 7.3.33-34 installed, fixed in 7.3.33-35", "bad"),
-            ("?", "~/work/shop", "unknown", "the Dockerfile doesn't pin a PHP version", "warn"),
+            ("✗", "shop", "affected", "PHP 7.3.33-34 installed. Upgrade to 7.3.33-35", "bad"),
+            ("?", "blog", "not sure", "can't see which PHP version is installed", "warn"),
             ("✓", "monitor", "not affected", "PHP isn't installed", "ok"))):
-        y = 132 + i * 26
+        y = 106 + i * 26
         s.text(28, y, glyph, f"{tone} mono h")
         s.text(58, y, target, "t mono")
-        s.text(218, y, verdict, f"{tone} mono h")
-        s.text(358, y, why, "t mono")
-    s.text(28, 224, "To settle ~/work/shop, run this in the built image and pass the output to smm settle:", "m mono")
-    s.text(46, 254, "dpkg-query -W php7.3-fpm", "acc mono")
+        s.text(158, y, verdict, f"{tone} mono h")
+        s.text(298, y, why, "t mono")
+    s.text(28, 194, "Covers 3 of 3 systems", "m mono")
+    s.text(28, 230, "Check the blog's PHP version now? This only reads it. [Y/n]", "acc mono")
+    return s
+
+
+def triage():
+    s = SVG(880, 206, "By hand, each vulnerability means reading the advisory, finding where it runs, checking versions "
+                      "and settings, deciding, then fixing. With smm the first four are automated")
+    s.text(24, 66, "By hand", "t h")
+    s.text(24, 84, "for each one", "m s")
+    s.text(24, 150, "With smm", "t h")
+    s.text(24, 168, "for each one", "m s")
+    for i, (name, what) in enumerate((("Read", "the advisory"), ("Find", "where it runs"), ("Check", "version, settings"),
+                                      ("Decide", "is it exposed?"), ("Fix", "patch or mitigate"))):
+        x = 130 + i * 149
+        s.rect(x, 38, 130, 56)
+        s.text(x + 65, 62, name, "t h", "middle")
+        s.text(x + 65, 81, what, "m s", "middle")
+        if i:
+            s.arrow((x - 19, 66), (x, 66))
+    s.rect(130, 122, 577, 56, "hi")
+    s.text(418.5, 146, "Automated", "t h", "middle")
+    s.text(418.5, 165, "a verdict for every system, with the evidence and the fix", "m s", "middle")
+    s.arrow((707, 150), (726, 150))
+    s.rect(726, 122, 130, 56)
+    s.text(791, 146, "Fix", "t h", "middle")
+    s.text(791, 165, "patch or mitigate", "m s", "middle")
+    return s
+
+
+def workflows():
+    s = SVG(880, 276, "Three workflows: a daily check with smm check, investigating one CVE with smm explain, "
+                      "continuous monitoring where the hub alerts Slack")
+    lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("Verdicts", "for each system"),
+                                           ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
+             ("One CVE", "local CLI or hub", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
+                                              ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
+             ("Continuous", "hub and scouts", (("Hub finds a match", "checks every hour"), ("Slack alert", "if action is needed"),
+                                               ("smm explain CVE", "shows the evidence"), ("Fix", "a scout confirms it"))))
+    for r, (name, where, steps) in enumerate(lanes):
+        y = 24 + r * 80
+        s.text(24, y + 31, name, "t h")
+        s.text(24, y + 50, where, "m s")
+        for i, (title, what) in enumerate(steps):
+            x = 150 + i * 181
+            cmd = title.startswith("smm")
+            s.rect(x, y, 163, 68, "hi" if cmd else "card")
+            s.text(x + 81.5, y + 31, title, "t mono h" if cmd else "t h", "middle")
+            s.text(x + 81.5, y + 50, what, "m s", "middle")
+            if i:
+                s.arrow((x - 18, y + 34), (x, y + 34))
     return s
 
 
 if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1])
-    for name, draw in (("how-it-works", how_it_works), ("claude-call", claude_call),
-                       ("walkthrough", walkthrough), ("explain", explain)):
+    for name, draw in (("architecture", architecture), ("how-it-works", how_it_works), ("claude-call", claude_call),
+                       ("walkthrough", walkthrough), ("explain", explain), ("triage", triage), ("workflows", workflows)):
         draw().write(out / f"{name}.svg")

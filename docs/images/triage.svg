@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="206" viewBox="0 0 880 206" role="img" aria-label="By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated"><title>By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated</title><style>
+  .bg{fill:#ffffff;stroke:#d0d7de} .card{fill:#f6f8fa;stroke:#d0d7de} .box{fill:#ffffff;stroke:#d0d7de} .hi{fill:#ddf4ff;stroke:#54aeff}
+  .t{fill:#1f2328} .m{fill:#59636e} .ln{stroke:#8c959f;fill:none} .ah{fill:#8c959f}
+  .ok{fill:#1a7f37} .warn{fill:#9a6700} .bad{fill:#cf222e} .acc{fill:#0969da} .neu{fill:#59636e}
+  .okb{fill:#dafbe1} .warnb{fill:#fff8c5} .badb{fill:#ffebe9} .neub{fill:#eaeef2} .accb{fill:#ddf4ff}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#0d1117;stroke:#30363d} .card{fill:#161b22;stroke:#30363d} .box{fill:#0d1117;stroke:#30363d} .hi{fill:#0c2d4b;stroke:#1f6feb}
+    .t{fill:#e6edf3} .m{fill:#9198a1} .ln{stroke:#6e7681} .ah{fill:#6e7681}
+    .ok{fill:#3fb950} .warn{fill:#d29922} .bad{fill:#ff7b72} .acc{fill:#58a6ff} .neu{fill:#9198a1}
+    .okb{fill:#12261e} .warnb{fill:#2b2111} .badb{fill:#2d1517} .neub{fill:#21262d} .accb{fill:#0c2d4b}
+  }
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="205" rx="10"/>
+<text class="t h" x="24" y="66" text-anchor="start">By hand</text>
+<text class="m s" x="24" y="84" text-anchor="start">for each one</text>
+<text class="t h" x="24" y="150" text-anchor="start">With smm</text>
+<text class="m s" x="24" y="168" text-anchor="start">for each one</text>
+<rect class="card" x="130" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="195" y="62" text-anchor="middle">Read</text>
+<text class="m s" x="195" y="81" text-anchor="middle">the advisory</text>
+<rect class="card" x="279" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="344" y="62" text-anchor="middle">Find</text>
+<text class="m s" x="344" y="81" text-anchor="middle">where it runs</text>
+<path class="ln" d="M260 66 L279 66" stroke-width="1.5"/>
+<polygon class="ah" points="279,66 271,61 271,71"/>
+<rect class="card" x="428" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="493" y="62" text-anchor="middle">Check</text>
+<text class="m s" x="493" y="81" text-anchor="middle">version, settings</text>
+<path class="ln" d="M409 66 L428 66" stroke-width="1.5"/>
+<polygon class="ah" points="428,66 420,61 420,71"/>
+<rect class="card" x="577" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="642" y="62" text-anchor="middle">Decide</text>
+<text class="m s" x="642" y="81" text-anchor="middle">is it exposed?</text>
+<path class="ln" d="M558 66 L577 66" stroke-width="1.5"/>
+<polygon class="ah" points="577,66 569,61 569,71"/>
+<rect class="card" x="726" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="791" y="62" text-anchor="middle">Fix</text>
+<text class="m s" x="791" y="81" text-anchor="middle">patch or mitigate</text>
+<path class="ln" d="M707 66 L726 66" stroke-width="1.5"/>
+<polygon class="ah" points="726,66 718,61 718,71"/>
+<rect class="hi" x="130" y="122" width="577" height="56" rx="8"/>
+<text class="t h" x="418.5" y="146" text-anchor="middle">Automated</text>
+<text class="m s" x="418.5" y="165" text-anchor="middle">a verdict for every system, with the evidence and the fix</text>
+<path class="ln" d="M707 150 L726 150" stroke-width="1.5"/>
+<polygon class="ah" points="726,150 718,145 718,155"/>
+<rect class="card" x="726" y="122" width="130" height="56" rx="8"/>
+<text class="t h" x="791" y="146" text-anchor="middle">Fix</text>
+<text class="m s" x="791" y="165" text-anchor="middle">patch or mitigate</text>
+</svg>

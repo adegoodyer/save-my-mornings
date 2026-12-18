@@ -6,18 +6,18 @@ body:
     id: what
     attributes:
       label: What's wrong?
-      description: For a verdict, include the CVE, the verdict and its evidence. Remove credentials and real target names.
+      description: For a verdict, include the CVE, the verdict and its evidence. Remove credentials and real system names.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: What should it be?
-      description: What you expected, and how you know
+      description: What you expected and how you know
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version
-      description: Output of `smm --version`, if it's about the command
+      description: Output of `smm --version`. Once it exists, `smm doctor --redact` helps too, if it's about the command

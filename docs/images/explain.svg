@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="280" viewBox="0 0 880 280" role="img" aria-label="smm explain CVE-2026-109618: an image is affected, a repo is unknown, a host is not affected, and a command is shown that would settle the unknown one"><title>smm explain CVE-2026-109618: an image is affected, a repo is unknown, a host is not affected, and a command is shown that would settle the unknown one</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="268" viewBox="0 0 880 268" role="img" aria-label="smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog&#x27;s PHP version"><title>smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog&#x27;s PHP version</title><style>
   .bg{fill:#ffffff;stroke:#d0d7de} .card{fill:#f6f8fa;stroke:#d0d7de} .box{fill:#ffffff;stroke:#d0d7de} .hi{fill:#ddf4ff;stroke:#54aeff}
   .t{fill:#1f2328} .m{fill:#59636e} .ln{stroke:#8c959f;fill:none} .ah{fill:#8c959f}
   .ok{fill:#1a7f37} .warn{fill:#9a6700} .bad{fill:#cf222e} .acc{fill:#0969da} .neu{fill:#59636e}
@@ -12,25 +12,22 @@
   text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
   .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
   .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
-</style><rect class="bg" x="0.5" y="0.5" width="879" height="279" rx="10"/>
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="267" rx="10"/>
 <text class="m mono" x="28" y="40" text-anchor="start">$</text>
 <text class="t mono h" x="46" y="40" text-anchor="start">smm explain CVE-2026-109618</text>
-<text class="t mono" x="28" y="70" text-anchor="start">PHP2Shell - remote code execution in PHP. Public exploit, used in attacks</text>
-<text class="m mono" x="58" y="106" text-anchor="start">TARGET</text>
-<text class="m mono" x="218" y="106" text-anchor="start">VERDICT</text>
-<text class="m mono" x="358" y="106" text-anchor="start">WHY</text>
-<text class="bad mono h" x="28" y="132" text-anchor="start">✗</text>
-<text class="t mono" x="58" y="132" text-anchor="start">acme/shop:2.4</text>
-<text class="bad mono h" x="218" y="132" text-anchor="start">affected</text>
-<text class="t mono" x="358" y="132" text-anchor="start">php7.3-fpm 7.3.33-34 installed, fixed in 7.3.33-35</text>
-<text class="warn mono h" x="28" y="158" text-anchor="start">?</text>
-<text class="t mono" x="58" y="158" text-anchor="start">~/work/shop</text>
-<text class="warn mono h" x="218" y="158" text-anchor="start">unknown</text>
-<text class="t mono" x="358" y="158" text-anchor="start">the Dockerfile doesn&#x27;t pin a PHP version</text>
-<text class="ok mono h" x="28" y="184" text-anchor="start">✓</text>
-<text class="t mono" x="58" y="184" text-anchor="start">monitor</text>
-<text class="ok mono h" x="218" y="184" text-anchor="start">not affected</text>
-<text class="t mono" x="358" y="184" text-anchor="start">PHP isn&#x27;t installed</text>
-<text class="m mono" x="28" y="224" text-anchor="start">To settle ~/work/shop, run this in the built image and pass the output to smm settle:</text>
-<text class="acc mono" x="46" y="254" text-anchor="start">dpkg-query -W php7.3-fpm</text>
+<text class="t mono" x="28" y="70" text-anchor="start">PHP2Shell: attackers can run code on servers that use PHP. Used in attacks</text>
+<text class="bad mono h" x="28" y="106" text-anchor="start">✗</text>
+<text class="t mono" x="58" y="106" text-anchor="start">shop</text>
+<text class="bad mono h" x="158" y="106" text-anchor="start">affected</text>
+<text class="t mono" x="298" y="106" text-anchor="start">PHP 7.3.33-34 installed. Upgrade to 7.3.33-35</text>
+<text class="warn mono h" x="28" y="132" text-anchor="start">?</text>
+<text class="t mono" x="58" y="132" text-anchor="start">blog</text>
+<text class="warn mono h" x="158" y="132" text-anchor="start">not sure</text>
+<text class="t mono" x="298" y="132" text-anchor="start">can&#x27;t see which PHP version is installed</text>
+<text class="ok mono h" x="28" y="158" text-anchor="start">✓</text>
+<text class="t mono" x="58" y="158" text-anchor="start">monitor</text>
+<text class="ok mono h" x="158" y="158" text-anchor="start">not affected</text>
+<text class="t mono" x="298" y="158" text-anchor="start">PHP isn&#x27;t installed</text>
+<text class="m mono" x="28" y="194" text-anchor="start">Covers 3 of 3 systems</text>
+<text class="acc mono" x="28" y="230" text-anchor="start">Check the blog&#x27;s PHP version now? This only reads it. [Y/n]</text>
 </svg>

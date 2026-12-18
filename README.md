@@ -1,67 +1,128 @@
 # save-my-mornings
 
-**Find out whether last night's exploit is your problem, before you've had your coffee.**
+**Automated exploit triage for repositories, container images, Linux servers and Kubernetes clusters.**
 
-[![Status: design](https://img.shields.io/badge/status-design-orange.svg)](docs/design.md#roadmap)
+[![Status: design](https://img.shields.io/badge/status-design-orange.svg)](docs/04-roadmap.md)
 [![Last commit](https://img.shields.io/github/last-commit/adegoodyer/save-my-mornings)](https://github.com/adegoodyer/save-my-mornings/commits)
 [![Issues](https://img.shields.io/github/issues/adegoodyer/save-my-mornings)](https://github.com/adegoodyer/save-my-mornings/issues)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-`smm` watches for new exploits, compares them with what you run, and uses Claude to work out whether you're affected. It covers repos, container images, Linux hosts and Kubernetes clusters.
+`smm` monitors newly published vulnerabilities and exploits, compares them with the software you run and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
 
 > [!IMPORTANT]
-> Nothing to install yet: the design is written and the code isn't. Commands and output below show the plan. [Comments on the design](https://github.com/adegoodyer/save-my-mornings/issues) are welcome.
+> This project is at the design stage and can't be installed yet. The commands and output below show the intended behaviour.
 
-![smm explain CVE-2026-109618: an image is affected, a repo is unknown, a host is not affected, and a command is shown that would settle the unknown one](docs/images/explain.svg)
-
-- [Why](#why)
-- [How It Works](#how-it-works)
-- [What It Won't Do](#what-it-wont-do)
-- [Docs](#docs)
+- [The Problem](#the-problem)
+- [The Solution](#the-solution)
+- [Architecture](#architecture)
+- [Workflows](#workflows)
+- [Commands](#commands)
+- [Installation](#installation)
+- [Limits](#limits)
+- [Documentation](#documentation)
 - [Contributing](#contributing)
 - [Licence](#licence)
 
-## Why
-- exploits now appear within hours of a vulnerability being published, sometimes before
-- the news is public quickly; knowing whether it matters to you is the slow part
-- scanners match version numbers. The real answer is often elsewhere: a package changelog, a loaded kernel module, whether anything can reach the service
+## The Problem
+Attackers now use AI to find and exploit vulnerabilities. Patching that could once be planned over days or weeks may now be needed within hours.
 
-## How It Works
-![smm scan records what you run; smm watch matches new exploits against it, asks Claude, checks the answer and tells you only when you need to act](docs/images/how-it-works.svg)
+- **Speed**: in the first half of 2026, 23% of known exploited vulnerabilities were attacked on or before the day their CVE was published ([VulnCheck](https://www.vulncheck.com/blog/state-of-exploitation-1h-2026))
+- **Volume**: well over 100 CVEs are published on an average day. Few of them apply to any one environment
+- **Toil**: each one needs the same manual work to find out. It's repetitive, it's never finished and it grows with every system
 
-1. **`smm scan`** records what you run. Run it wherever you already have access: a laptop, CI, a cluster
-2. **`smm watch`** checks for new exploits every hour, and drops what you don't run
-3. **Claude** judges what's left from the evidence `smm` collected, through your own Claude Code login
-4. **`smm` checks the answer**: every claim has to quote its evidence
-5. **you hear about it only when there's something to do**
+Version scanners help, but a version number is often not enough. The answer can depend on a distribution's backported fix, a loaded kernel module or a single setting.
 
-Every verdict is one of:
+## The Solution
+`smm` automates the triage and leaves the fix to you.
 
-| Verdict          | Means                                                      |
-| ---------------- | ---------------------------------------------------------- |
-| **affected**     | you run it, and it isn't fixed                             |
-| **not affected** | there is evidence for it, and you can see it               |
-| **unknown**      | not enough to say, with a command to run that would settle it |
+![By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated](docs/images/triage.svg)
 
-See it step by step in the [walkthrough](docs/walkthrough.md).
+It uses AI for defence in the same way attackers use it for offence. Claude reads advisories and weighs the evidence, at a speed and scale that isn't practical by hand. Everything that can be done reliably in code is done in code, including checking Claude's answers.
 
-## What It Won't Do
-- **change anything**: it reports, you decide
-- **call something safe because it found nothing**: that's "unknown"
-- **store your cluster, cloud or Claude logins**: it uses the ones already on your machine
-- **replace patching or hardening**: some attacks start before anything is published
+![Collect what you run, read advisories, match, judge, check the answer, report](docs/images/how-it-works.svg)
 
-## Docs
-| Doc | What's in it |
+| Verdict | Meaning |
 | --- | --- |
-| [Design](docs/design.md) | commands, targets, profiles, sources, alerts, decisions and roadmap |
-| [Walkthrough](docs/walkthrough.md) | one invented exploit, from announcement to fix |
-| [How Claude is used](docs/claude.md) | what is sent, what comes back, how it's checked, with real examples |
-| [Security policy](SECURITY.md) | reporting a vulnerability, and what counts as one |
-| [Changelog](CHANGELOG.md) | what changed |
+| **affected** | the vulnerable software is present and unfixed |
+| **not affected** | there is evidence that the system is safe |
+| **not sure** | there isn't enough evidence. `smm` offers to collect what's missing |
+
+A system is never reported as safe because nothing was found.
+
+## Architecture
+![Scouts on servers and clusters report facts to the hub. The hub reads exploit sources, asks Claude, alerts Slack and answers the CLI](docs/images/architecture.svg)
+
+| Component | Purpose | Installed with |
+| --- | --- | --- |
+| **CLI** | checks systems from your machine, or queries the hub | Go, release archive |
+| **Hub** | collects facts, finds exploits, requests verdicts, sends alerts | Helm chart |
+| **Scouts** | report what each system runs | `.deb`, `.rpm`, container, Helm chart |
+
+- the CLI works without a hub
+- scouts connect out to the hub, so they need no inbound access or shared credentials
+- scouts can only run a fixed set of read-only checks
+- Claude has no access to your systems
+
+## Workflows
+![Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the hub alerts Slack](docs/images/workflows.svg)
+
+Example output:
+
+![smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog's PHP version](docs/images/explain.svg)
+
+The [walkthrough](docs/walkthrough.md) follows one exploit from announcement to fix.
+
+## Commands
+| Command | Purpose |
+| --- | --- |
+| **Triage** | |
+| `smm status` | show current verdicts and anything that needs action |
+| `smm check` | look for new exploits that affect your systems |
+| `smm explain <CVE>` | assess one CVE and show the evidence |
+| `smm history [CVE]` | show past exploits and how they were resolved |
+| **Setup** | |
+| `smm config` | view and change settings |
+| `smm doctor` | diagnose configuration and access problems |
+| `smm sources` | manage the sources of vulnerability data |
+| **Hub and scouts** | |
+| `smm login <hub>` | connect the CLI to a hub |
+| `smm mute <CVE>` | pause alerts for a CVE until a set date |
+| `smm upload <file>` | send a package list (SBOM) to the hub |
+| `smm hub` | run the hub and manage scouts |
+| `smm scout` | join a hub and report to it |
+
+## Installation
+Not available yet. The CLI will need [Claude Code](https://code.claude.com/docs) and [Syft](https://github.com/anchore/syft). It will use your existing SSH, Kubernetes and registry credentials.
+
+```bash
+go install github.com/adegoodyer/save-my-mornings/cmd/smm@latest
+
+smm config init   # choose the systems to check
+smm doctor        # confirm everything is reachable
+smm check
+```
+
+## Limits
+- **reports only**: it never changes a system
+- **published vulnerabilities only**: it can't detect an attack that uses an unknown one
+- **new vulnerabilities only**: scanners such as Trivy and Grype cover the existing backlog
+- **visible systems only**: anything without a scout or a package list isn't covered, which `smm status` shows
+
+## Documentation
+| Document | Contents |
+| --- | --- |
+| [Requirements](docs/01-requirements.md) | what it must do, how well and what's out of scope |
+| [Design](docs/02-design.md) | components, how verdicts are made, security, decisions |
+| [Acceptance tests](docs/03-user-acceptance-tests.md) | the definition of done for each phase |
+| [Roadmap](docs/04-roadmap.md) | what is built and in what order |
+| [Walkthrough](docs/walkthrough.md) | one example exploit, from announcement to fix |
+| [How Claude is used](docs/claude.md) | what is sent, what is returned, how it's checked |
+| [Configuration](docs/configuration.md) | settings and defaults |
+| [Security policy](SECURITY.md) | reporting a vulnerability |
+| [Changelog](CHANGELOG.md) | changes in each release |
 
 ## Contributing
-Ideas and design comments are the most useful thing right now: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Comments on the design are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
-[MIT](LICENSE). Not made by or connected with Anthropic.
+[MIT](LICENSE). Not affiliated with Anthropic.

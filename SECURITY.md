@@ -6,17 +6,19 @@
 ## Reporting a vulnerability
 - report it privately through [GitHub security advisories](https://github.com/adegoodyer/save-my-mornings/security/advisories/new), not as a public issue
 - include the version, your operating system and steps to reproduce
-- leave out credentials, inventories and real target names
+- leave out credentials, facts about real systems
 - expect a reply within 7 days
 
 Problems in the design count too.
 
 ## In scope
-- text from an advisory, source or target that makes `smm` run something, reach something, or say "not affected"
+- text from an advisory, source or system that makes `smm` run something, reach something, or say "not affected"
 - a "not affected" verdict without evidence for it
+- a scout doing anything beyond its fixed checks, or a way for the hub to control a system
+- a scout joining without a valid code, or one posing as another
 - one profile's data, login or alerts reaching another
-- exposure of credentials or inventories: in output, logs, alerts or what is sent to Claude
-- `smm` changing a target
+- exposure of logins, passwords or facts: in output, logs, alerts or what is sent to Claude
+- `smm` changing a system
 - text from outside that can control the terminal
 
 ## Out of scope

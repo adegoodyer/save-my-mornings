@@ -3,4 +3,5 @@
 ## [Unreleased]
 
 ### Added
-- the design: what `smm` will do, how it uses Claude, a walkthrough and the roadmap
+- requirements, design, acceptance tests and roadmap, for a local CLI first, then a hub with scouts
+- how Claude is used, with real examples, a walkthrough and the configuration
