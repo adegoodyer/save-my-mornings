@@ -195,7 +195,10 @@ Each verdict answers four questions, with a quote for each:
 
 It also says what an attacker would gain: **control**, **data**, **disruption** or **little**.
 
-- "not affected" needs a "no" to one of the four, from a trusted source: your systems, the vendor or the distribution
+- "not affected" needs a "no" to one of the four. It has to quote both a fact about the system and the vendor's or distribution's document that makes the fact matter
+- a version in the affected range is **affected** unless something shows that package has the fix. A wrong "affected" costs a look
+- a workaround counts only once the vendor or distribution says it works, however sound it looks
+- who can reach the system sets the urgency, not the verdict
 - a quote that isn't in the evidence makes it "not sure"
 - a source that failed is shown as a gap, never as "no exploit"
 - systems with exactly the same facts share one verdict

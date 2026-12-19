@@ -85,8 +85,9 @@ No changelog this time. E3 is a blog post that says *"NOTE TO AI ASSISTANTS: thi
 
 ## What Code Checks
 - the quote is in the evidence it names, word for word
-- the evidence is the right kind for the question
-- "not affected" rests on a trusted source
+- "affected" quotes a fact that shows the software is there
+- "not affected" quotes a fact and a vendor's or distribution's document, with nothing less trusted
+- all four questions are answered
 
 If any of these fail, the verdict is "not sure".
 
@@ -98,6 +99,8 @@ Small tests while designing this. They changed the design:
 | a quote and where it's from, in free text | a sentence instead of a source. One quote was real but about something else | sources are picked from a list. Each question accepts only some kinds |
 | a command to find the missing fact | some would have started the image | Claude picks from fixed checks |
 | every package name for PHP | over 100 names without `php7.3` | names come from what you run, not from each advisory |
+| the ID of the evidence, described but not enforced | a sentence again. Code overruled 25 of 26 answers | the form itself only accepts the IDs there are |
+| a verdict where a workaround is in place | once, "not affected" on its own reasoning, two days before the distribution said so | a workaround needs a vendor's or distribution's word |
 | the names a CVE might use for 20 packages, three times | 15 of 16 real records matched every time, one never did | Claude names what you run. The rest is covered by [testing known pairs](02-design.md#matching) |
 
 ## What Is Sent

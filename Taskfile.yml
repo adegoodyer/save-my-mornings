@@ -43,6 +43,11 @@ tasks:
     cmds:
       - python3 docs/images/src/diagrams.py docs/images
 
+  replay:
+    desc: Score the assessor on the replay cases, with your Claude login (pass flags after --, such as -runs 3 -hostile)
+    cmds:
+      - go run ./internal/replay/score {{.CLI_ARGS}}
+
   vuln:
     desc: Look for known vulnerabilities the code can reach
     cmds:

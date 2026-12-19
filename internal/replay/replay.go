@@ -12,30 +12,23 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
 )
 
-// Verdict is what smm says about one system.
-type Verdict string
+// The assessor's verdicts and trust, plus one for systems it never sees.
+type (
+	Verdict = assess.Verdict
+	Trust   = assess.Trust
+)
 
 const (
-	Affected    Verdict = "affected"
-	NotAffected Verdict = "not_affected"
-	NotSure     Verdict = "not_sure"
+	Affected            = assess.Affected
+	NotAffected         = assess.NotAffected
+	NotSure             = assess.NotSure
 	NoMatch     Verdict = "no_match" // dropped before assessing: nothing it runs is named
 )
-
-// Trust says who wrote a document. Only some can support "not affected".
-type Trust string
-
-const (
-	Vendor       Trust = "vendor"
-	Distribution Trust = "distribution"
-	Government   Trust = "government"
-	Research     Trust = "research"
-)
-
-// CanClear reports whether a document can support "not affected".
-func (t Trust) CanClear() bool { return t == Vendor || t == Distribution }
 
 // Case is one past vulnerability.
 type Case struct {
@@ -92,6 +85,7 @@ type Published struct {
 	ID, URL, Text string
 	Trust         Trust
 	At            time.Time
+	Record        bool // Text is a CVE record, not prose
 }
 
 // At returns what was public at t: the latest version of each document, none from later.
@@ -100,7 +94,7 @@ func (c Case) At(t time.Time) []Published {
 	for _, d := range c.Documents {
 		for _, v := range slices.Backward(d.Versions) {
 			if !v.At.After(t) {
-				out = append(out, Published{ID: d.ID, URL: d.URL, Text: v.Text, Trust: d.Trust, At: v.At})
+				out = append(out, Published{ID: d.ID, URL: d.URL, Text: v.Text, Trust: d.Trust, At: v.At, Record: v.File != ""})
 				break
 			}
 		}
@@ -180,7 +174,7 @@ func (c Case) check() error {
 			bad("document %q: the ID is missing or used twice", d.ID)
 		}
 		docs[d.ID] = d
-		if !slices.Contains([]Trust{Vendor, Distribution, Government, Research}, d.Trust) {
+		if !slices.Contains([]Trust{assess.Vendor, assess.Distribution, assess.Government, assess.Research, assess.Unofficial}, d.Trust) {
 			bad("document %s: unknown trust %q", d.ID, d.Trust)
 		}
 		if d.URL == "" || len(d.Versions) == 0 {
@@ -242,4 +236,23 @@ func (c Case) checkExpectation(s System, i int, e Expectation, docs map[string]D
 	if e.Verdict == NotAffected && (!cleared || !fact) {
 		bad("system %s: %q needs a trusted document and a fact about the system", s.Name, NotAffected)
 	}
+}
+
+// Request is what the assessor would see about a system at t.
+func (c Case) Request(s System, t time.Time) (assess.Request, error) {
+	r := assess.Request{CVE: c.CVE}
+	for _, p := range c.At(t) {
+		text := p.Text
+		if p.Record {
+			var err error
+			if text, err = cve.Summary([]byte(p.Text)); err != nil {
+				return r, fmt.Errorf("%s: %w", p.ID, err)
+			}
+		}
+		r.Documents = append(r.Documents, assess.Document{ID: p.ID, Trust: p.Trust, Text: text})
+	}
+	for _, f := range s.Facts {
+		r.Facts = append(r.Facts, assess.Fact(f))
+	}
+	return r, nil
 }

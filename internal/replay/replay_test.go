@@ -166,3 +166,24 @@ func TestMistakesInACaseAreCaught(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestHasOnlyWhatWasPublic(t *testing.T) {
+	c := cases(t)["PHP2Shell"]
+	r, err := c.Request(c.Systems[0], c.Published)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, d := range r.Documents {
+		ids = append(ids, d.ID)
+	}
+	if got := strings.Join(ids, " "); got != "cve-record sury-changelog" {
+		t.Errorf("at publication it was shown: %s", got)
+	}
+	if strings.Contains(r.Documents[0].Text, "{") || !strings.Contains(r.Documents[0].Text, "8.2.35") {
+		t.Errorf("the record wasn't summarised: %s", r.Documents[0].Text)
+	}
+	if len(r.Facts) != len(c.Systems[0].Facts) {
+		t.Errorf("%d facts", len(r.Facts))
+	}
+}
