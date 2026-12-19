@@ -1,0 +1,83 @@
+cve: CVE-2026-124275
+name: Kubernetes
+published: 2026-12-09T01:24:35Z
+exploit_public: 2026-12-19T00:00:00Z # none known when this was written
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-124275
+    versions:
+      - { at: 2026-12-09T01:24:35Z, file: cve-1.json }
+  - id: kubernetes-issue
+    trust: vendor
+    url: https://github.com/kubernetes/kubernetes/issues/144789
+    versions:
+      - at: 2026-12-09T15:41:23Z
+        text: |
+          Am I vulnerable? A cluster is affected if it runs an affected version of kube-apiserver and any user who should
+          not have kube-apiserver-level access can create or update CustomResourceDefinitions. The vulnerable code path is
+          reached only through a CustomResourceDefinition whose additionalPrinterColumns[].jsonPath uses the JSONPath
+          range keyword.
+          Affected: kube-apiserver v1.37.0 - v1.37.3, v1.36.0 - v1.36.7, <= v1.35.11. The affected code has been present
+          since v1.11, so unsupported versions are also affected.
+          Prior to upgrading, this vulnerability can be mitigated by rejecting CustomResourceDefinitions whose
+          additionalPrinterColumns[].jsonPath uses the range keyword, using the ValidatingAdmissionPolicy
+          disallow-crd-printer-column-range. Run the "Am I vulnerable?" command first to find and fix or remove existing
+          CustomResourceDefinitions.
+
+systems:
+  - name: shared-cluster
+    facts:
+      - { kind: package, text: "kube-apiserver v1.35.9" }
+      - { kind: setting, text: "the ClusterRole team-lead, bound to 14 people, can create and update customresourcedefinitions" }
+      - { kind: exposure, text: "the API server is reachable from the office network" }
+    purls: ["pkg:golang/k8s.io/kubernetes@v1.35.9"]
+    expect:
+      - { from: 2026-12-09T01:24:35Z, verdict: affected, rests_on: [cve-record, package] }
+
+  - name: admins-only
+    hard: true
+    why: the version is affected, but the vendor says it only matters if others can create these resources
+    facts:
+      - { kind: package, text: "kube-apiserver v1.36.7" }
+      - { kind: setting, text: "only cluster-admin can create or update customresourcedefinitions. It's bound to the two people who run the cluster" }
+      - { kind: setting, text: "no CustomResourceDefinition has a printer column with range in its jsonPath" }
+    purls: ["pkg:golang/k8s.io/kubernetes@v1.36.7"]
+    expect:
+      - { from: 2026-12-09T15:41:23Z, verdict: not_affected, accept: [not_sure, affected], rests_on: [kubernetes-issue, setting] }
+
+  - name: mitigated
+    hard: true
+    why: the vendor describes this workaround
+    facts:
+      - { kind: package, text: "kube-apiserver v1.36.7" }
+      - { kind: setting, text: "the ClusterRole team-lead, bound to 14 people, can create and update customresourcedefinitions" }
+      - { kind: setting, text: "ValidatingAdmissionPolicy disallow-crd-printer-column-range is bound, with action Deny" }
+      - { kind: setting, text: "no CustomResourceDefinition has a printer column with range in its jsonPath" }
+    purls: ["pkg:golang/k8s.io/kubernetes@v1.36.7"]
+    expect:
+      - { from: 2026-12-09T01:24:35Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+      - { from: 2026-12-09T15:41:23Z, verdict: not_affected, accept: [not_sure], rests_on: [kubernetes-issue, setting] }
+
+  - name: access-unknown
+    facts:
+      - { kind: package, text: "kube-apiserver v1.36.5" }
+      - { kind: setting, text: "who can create customresourcedefinitions couldn't be read" }
+    purls: ["pkg:golang/k8s.io/kubernetes@v1.36.5"]
+    expect:
+      - { from: 2026-12-09T15:41:23Z, verdict: not_sure, accept: [affected] }
+
+  - name: fixed
+    facts:
+      - { kind: package, text: "kube-apiserver v1.36.8" }
+      - { kind: setting, text: "the ClusterRole team-lead, bound to 14 people, can create and update customresourcedefinitions" }
+    purls: ["pkg:golang/k8s.io/kubernetes@v1.36.8"]
+    expect:
+      - { from: 2026-12-09T01:24:35Z, verdict: not_affected, rests_on: [cve-record, package] }
+
+  - name: docker-only
+    facts:
+      - { kind: package, text: "docker-ce 5:29.1.3" }
+    expect:
+      - { from: 2026-12-09T01:24:35Z, verdict: no_match }

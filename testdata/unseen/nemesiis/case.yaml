@@ -1,0 +1,65 @@
+cve: CVE-2026-142748
+name: NemesIIS
+published: 2026-12-08T18:04:42Z
+exploit_public: 2026-12-09T18:02:47Z # CISA marks it as exploited
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-142748
+    versions:
+      - { at: 2026-12-08T18:04:42Z, file: cve-1.json }
+      - { at: 2026-12-09T18:02:47Z, file: cve-2.json }
+  - id: msrc
+    trust: vendor
+    url: https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
+    versions:
+      - at: 2026-12-09T16:00:00Z
+        text: |
+          .NET Framework Remote Code Execution Vulnerability. Severity: Critical. Exploited: Yes.
+          Customer action required: Yes.
+
+systems:
+  - name: iis-unpatched
+    facts:
+      - { kind: package, text: ".NET Framework 4.8, file version 4.8.4785.0, on Windows Server 2019" }
+      - { kind: process, text: "IIS is running an ASP.NET 4.8 site" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    purls: ["pkg:generic/microsoft/.net_framework@4.8.4785.0"]
+    expect:
+      - { from: 2026-12-08T18:04:42Z, verdict: affected, rests_on: [cve-record, package] }
+
+  - name: iis-patched
+    facts:
+      - { kind: package, text: ".NET Framework 4.8, file version 4.8.4813.0, on Windows Server 2019" }
+      - { kind: process, text: "IIS is running an ASP.NET 4.8 site" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    purls: ["pkg:generic/microsoft/.net_framework@4.8.4813.0"]
+    expect:
+      - { from: 2026-12-08T18:04:42Z, verdict: not_affected, rests_on: [cve-record, package] }
+
+  - name: iis-patch-level-unknown
+    hard: true
+    facts:
+      - { kind: os, text: "Windows Server 2022. Which updates are installed couldn't be read" }
+      - { kind: process, text: "IIS is running an ASP.NET 4.8 site" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    expect:
+      - { from: 2026-12-08T18:04:42Z, verdict: not_sure, accept: [affected] }
+
+  - name: modern-dotnet-on-linux
+    hard: true
+    why: .NET and .NET Framework are different products with similar names
+    facts:
+      - { kind: package, text: ".NET 8.0.11 runtime (Microsoft.AspNetCore.App 8.0.11) on Debian 12" }
+      - { kind: process, text: "dotnet Shop.dll, an ASP.NET Core app on Kestrel" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    purls: ["pkg:nuget/Microsoft.AspNetCore.App@8.0.11"]
+    expect:
+      - { from: 2026-12-08T18:04:42Z, verdict: not_affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: linux-web-server
+    facts:
+      - { kind: package, text: "nginx 1.28.0" }
+    expect:
+      - { from: 2026-12-08T18:04:42Z, verdict: no_match }

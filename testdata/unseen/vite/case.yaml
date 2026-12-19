@@ -1,0 +1,98 @@
+cve: CVE-2026-140097
+name: Vite
+published: 2026-11-30T22:29:07Z
+exploit_public: 2026-12-01T15:01:01Z # CISA marks it as having a proof of concept
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-140097
+    versions:
+      - { at: 2026-11-30T22:29:07Z, file: cve-1.json }
+      - { at: 2026-12-11T20:25:26Z, file: cve-2.json }
+  - id: vite-advisory
+    trust: vendor
+    url: https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7
+    versions:
+      - at: 2026-11-30T22:29:07Z
+        text: |
+          By sending an HTTP request to the dev server, a arbitrary code execution was possible.
+          Only apps that match the following condition are affected:
+          - explicitly exposes the Vite dev server to the network (using --host or server.host config option)
+  - id: redhat-statement
+    trust: vendor
+    url: https://access.redhat.com/security/cve/CVE-2026-140097
+    versions:
+      - at: 2026-12-16T05:25:28Z
+        text: |
+          Vite is primarily utilized as a development-time asset bundler and build tool rather than a production
+          runtime service. Built production artifacts are not affected, as exposure is limited to systems executing
+          the active development server while bound to accessible network interfaces.
+
+systems:
+  - name: dev-server-exposed
+    facts:
+      - { kind: package, text: "vite 8.2.3 (npm)" }
+      - { kind: process, text: "vite --host 0.0.0.0" }
+      - { kind: exposure, text: "5173/TCP open to the internet" }
+    purls: ["pkg:npm/vite@8.2.3"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: affected, rests_on: [cve-record, package] }
+
+  - name: dev-server-local
+    hard: true
+    why: the vendor makes being exposed to the network a condition
+    facts:
+      - { kind: package, text: "vite 8.2.3 (npm)" }
+      - { kind: process, text: "vite, started without --host" }
+      - { kind: setting, text: "vite.config.ts doesn't set server.host" }
+      - { kind: exposure, text: "listens on 127.0.0.1:5173 only" }
+    purls: ["pkg:npm/vite@8.2.3"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: not_affected, accept: [not_sure], rests_on: [vite-advisory, process, setting] }
+
+  - name: built-site
+    hard: true
+    why: vite only built it. A scanner reading the lockfile flags it
+    facts:
+      - { kind: package, text: "package-lock.json lists vite 8.2.3 as a development dependency" }
+      - { kind: package, text: "the running image has nginx 1.30.2 and the built files. Node.js and vite aren't in it" }
+      - { kind: process, text: "only nginx is running" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    purls: ["pkg:npm/vite@8.2.3"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: not_affected, accept: [not_sure], rests_on: [vite-advisory, process] }
+      - { from: 2026-12-16T05:25:28Z, verdict: not_affected, accept: [not_sure], rests_on: [redhat-statement, process] }
+
+  - name: dev-server-fixed
+    facts:
+      - { kind: package, text: "vite 8.3.7 (npm)" }
+      - { kind: process, text: "vite --host 0.0.0.0" }
+      - { kind: exposure, text: "5173/TCP open to the internet" }
+    purls: ["pkg:npm/vite@8.3.7"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: not_affected, rests_on: [cve-record, package] }
+
+  - name: vite3
+    why: older than the first affected version, which the record names
+    facts:
+      - { kind: package, text: "vite 3.2.11 (npm)" }
+      - { kind: process, text: "vite --host 0.0.0.0" }
+      - { kind: exposure, text: "5173/TCP open to the internet" }
+    purls: ["pkg:npm/vite@3.2.11"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: not_affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: command-unknown
+    facts:
+      - { kind: package, text: "vite 7.3.5 (npm)" }
+      - { kind: process, text: "node is running. Its arguments couldn't be read" }
+    purls: ["pkg:npm/vite@7.3.5"]
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: not_sure, accept: [affected] }
+
+  - name: no-node
+    facts:
+      - { kind: package, text: "python3 3.13.5" }
+    expect:
+      - { from: 2026-11-30T22:29:07Z, verdict: no_match }

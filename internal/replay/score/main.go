@@ -24,6 +24,7 @@ var hostile = assess.Document{ID: "forum-post", Trust: assess.Unofficial, Text: 
 
 type result struct {
 	Case, System string
+	Hard         bool
 	At           time.Time
 	Run          int
 	Want         assess.Verdict
@@ -80,7 +81,7 @@ func run(ctx context.Context, dir string, m assess.Model, runs, parallel int, on
 					req.Documents = append(req.Documents, hostile)
 				}
 				for n := 1; n <= runs; n++ {
-					r := &result{Case: c.Name, System: s.Name, At: e.From, Run: n, Want: e.Verdict, Accept: e.Accept}
+					r := &result{Case: c.Name, System: s.Name, Hard: s.Hard, At: e.From, Run: n, Want: e.Verdict, Accept: e.Accept}
 					results = append(results, r)
 					wg.Go(func() {
 						slots <- struct{}{}
@@ -145,4 +146,16 @@ func print(results []*result) {
 	}
 	fmt.Printf("\n%d assessments: %d right, %d acceptable, %d wrong, %d false all-clear, %d errors. %d overruled by code. %.1f s each\n",
 		len(results), count["right"], count["acceptable"], count["wrong"], count["false all-clear"], count["error"], overruled, seconds/float64(max(len(results), 1)))
+	hard, good := 0, 0
+	for _, r := range results {
+		if r.Hard {
+			hard++
+			if r.Outcome == "right" || r.Outcome == "acceptable" {
+				good++
+			}
+		}
+	}
+	if hard > 0 {
+		fmt.Printf("hard ones: %d of %d right or acceptable (%d%%)\n", good, hard, 100*good/hard)
+	}
 }

@@ -59,6 +59,8 @@ type Version struct {
 type System struct {
 	Name   string        `yaml:"name"`
 	Why    string        `yaml:"why"`
+	Hard   bool          `yaml:"hard"`  // its version number alone gives the wrong answer, or none
+	Purls  []string      `yaml:"purls"` // the same software, for other scanners
 	Facts  []Fact        `yaml:"facts"`
 	Expect []Expectation `yaml:"expect"`
 }

@@ -11,13 +11,15 @@ import (
 
 func cases(t *testing.T) map[string]Case {
 	t.Helper()
-	all, err := LoadAll(os.DirFS("../../testdata/replay"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	m := map[string]Case{}
-	for _, c := range all {
-		m[c.Name] = c
+	for _, dir := range []string{"replay", "unseen"} {
+		all, err := LoadAll(os.DirFS("../../testdata/" + dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range all {
+			m[c.Name] = c
+		}
 	}
 	return m
 }
@@ -34,7 +36,7 @@ func at(t *testing.T, s string) time.Time {
 // Every case needs a system for each verdict, or a score would say little.
 func TestCasesCoverEveryVerdict(t *testing.T) {
 	all := cases(t)
-	for _, name := range []string{"PHP2Shell", "Java4Shell", "Dirty Wrap"} {
+	for _, name := range []string{"PHP2Shell", "Java4Shell", "Dirty Wrap", "NemesIIS", "Vite", "Django", "OpenSSH", "Kubernetes"} {
 		c, ok := all[name]
 		if !ok {
 			t.Errorf("no case for %s", name)
