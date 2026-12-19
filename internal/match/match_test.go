@@ -89,11 +89,75 @@ func TestMatch(t *testing.T) {
 		{"a library and a plugin named after it", pkg("npm", "axios", ""), product("someone", "Axios for WordPress"), false},
 		{"a general word", pkg("deb", "server", ""), product("x", "Backup Server"), false},
 		{"part of a word", pkg("deb", "git", ""), product("x", "GitLab"), false},
+		{"a repo named after the library", pkg("npm", "tar", ""), product("isaacs", "node-tar"), true},
+		{"and after its language", pkg("pypi", "msgpack", ""), product("msgpack", "msgpack-python"), true},
+		{"in another language", pkg("npm", "msgpack", ""), product("msgpack", "msgpack-python"), false},
+		{"a module in a repo", pkg("golang", "github.com/moby/sys/user", ""), product("moby", "sys"), true},
+		{"another module in it, which the record names", pkg("golang", "github.com/moby/sys/user", ""), about("", cve.Affected{Vendor: "moby", Product: "sys", PackageName: "github.com/moby/sys/mountinfo"}), false},
+		{"a part named after the whole", pkg("deb", "libsystemd0", "systemd"), product("systemd", "systemd-oomd"), true},
+		{"Debian's number in a name", pkg("deb", "libglib2.0-0t64", "glib2.0"), about("", cve.Affected{Vendor: "Red Hat", Product: "Red Hat Enterprise Linux 10", PackageName: "glib2"}), true},
+		{"Perl itself", pkg("deb", "perl-base", "perl"), product("", "perl"), true},
+		{"a general word as the whole name, of no vendor", pkg("container image", "hub", ""), product("n/a", "Hub"), true},
+		{"no product or title, so by the description", pkg("deb", "libsqlite3-0", "sqlite3"), described1("An issue in sqlite3 before 3.50 allows a local attacker to"), true},
+		{"nor a name, so by its repo", pkg("golang", "github.com/coredns/coredns", ""), func() cve.Record {
+			r := described1("An issue was discovered in the cache")
+			r.Containers.CNA.References = []cve.Reference{{URL: "https://github.com/coredns/coredns/issues/1"}}
+			return r
+		}(), true},
+		{"a Perl module", pkg("deb", "libhttp-message-perl", ""), described1("HTTP::Message versions before 6.46 for Perl"), true},
+		{"a longer Perl module", pkg("deb", "libhttp-message-perl", ""), described1("HTTP::Message::Signature versions before 0.0.4 for Perl"), false},
+		{"a word in a Perl module", pkg("apk", "libxcrypt", ""), described1("Crypt::JWT versions before 0.024 for Perl"), false},
+		{"a repo in another registry", pkg("npm", "mime", ""), product("Symfony", "symfony/mime"), false},
+		{"a repo as the product", pkg("rpm", "vim-minimal", "vim"), product("vim", "vim/vim"), true},
+		{"Node, by a vendor named after it", pkg("binary", "node", ""), product("NodeJS", "Node"), true},
+		{"PHP's official image, with nothing learned", pkg("binary", "php-fpm", ""), product("PHP Group", "PHP"), true},
+		{"an everyday word in a description", pkg("container image", "server", ""), described1("Net::Server versions through 2.018 for Perl"), false},
+		{"an edition", pkg("binary", "grafana", ""), product("Grafana", "Grafana OSS"), true},
+		{"a jar by its Maven name", pkg("java-archive", "commons-compress", ""), about("", cve.Affected{Vendor: "Apache Software Foundation", Product: "Apache Commons Compress", PackageName: "org.apache.commons:commons-compress"}), true},
+		{"a jar by its product", pkg("java-archive", "spring-security-web", ""), product("Spring", "Spring Security"), true},
+		{"another product of the same makers", pkg("java-archive", "spring-web", ""), product("Spring", "Spring Security"), false},
+		{"Jenkins itself", pkg("java-archive", "jenkins-core", ""), product("Jenkins Project", "Jenkins"), true},
+		{"a jar of a server", pkg("java-archive", "tomcat-coyote", ""), product("Apache Software Foundation", "Apache Tomcat"), true},
+		{"a library in a description", pkg("npm", "got", ""), described1("The got package before 12.1.0 for Node.js allows a redirect"), true},
+		{"the same words about something else", pkg("npm", "got", ""), described1("Attackers got 12.1.0 to crash"), false},
+		{"Go, in a description", pkg("golang", "stdlib", ""), described1("archive/zip in Go before 1.17.8 allows"), true},
+		{"a description that mentions it in passing", pkg("deb", "nginx", ""), described1("Foo 1.2 allows attackers to crash it when behind nginx and others"), false},
 		{"nothing alike", pkg("deb", "nginx", ""), record(t, "unseen/django/cve-1.json"), false},
 	} {
 		if got := matches(tt.p, book, tt.r); got != tt.want {
 			t.Errorf("%s: %s and %v: got %v", tt.name, tt.p.Name, tt.r.Containers.CNA.Affected[0].Product, got)
 		}
+	}
+}
+
+// described1 is a record with nothing but a description.
+func described1(text string) cve.Record {
+	r := about("", cve.Affected{Vendor: "n/a", Product: "n/a"})
+	r.Containers.CNA.Descriptions = []struct{ Lang, Value string }{{"en", text}}
+	return r
+}
+
+func TestDotNet(t *testing.T) {
+	r := about("", cve.Affected{Vendor: "Microsoft", Product: ".NET 10.0 installed on Linux"})
+	for version, want := range map[string]bool{"10.0.4": true, "8.0.1": false} {
+		p := collect.Package{Type: "nuget", Name: "Microsoft.NETCore.App.Runtime.linux-x64", Version: version}
+		if matches(p, Book{}, r) != want {
+			t.Errorf("the runtime %s: want %t", version, want)
+		}
+	}
+}
+
+func TestListed(t *testing.T) {
+	ix := NewIndex([]collect.Inventory{{Packages: []collect.Package{
+		{Type: "deb", Name: "python3-pip", Source: "python-pip"}, {Type: "pypi", Name: "pip"}, {Type: "npm", Name: "@sigstore/core"},
+		{Type: "golang", Name: "helm.sh/helm/v3"}, {Type: "cargo", Name: "pip"},
+	}}}, Book{})
+	var got []string
+	for _, h := range ix.Listed([]string{"python-pip", "other"}, []Library{{"npm", "@sigstore/core"}, {"Go", "helm.sh/helm"}, {"PyPI", "core"}}) {
+		got = append(got, h.Package.Name)
+	}
+	if want := []string{"python3-pip", "@sigstore/core", "helm.sh/helm/v3"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -130,7 +194,10 @@ func TestPastEveryFix(t *testing.T) {
 		want    bool
 	}{
 		{"8.5.12", below("8.2.35", "8.5.12"), true},
-		{"9.0.0", below("8.2.35", "8.5.12"), true},
+		{"9.0.0", below("8.2.35", "8.5.12"), false}, // probably, but see the next one
+		{"v0.0.0-20220411220226-7b82a4e95df4", below("0.0.0-20220525230936-793ad666bf5e"), false},
+		{"2:8.2.2637-20.el9_1", below("8.2"), false}, // the fix was in 8.2.3923
+		{"2.6.10+dfsg-1", below("0.9.34"), false},    // OpenLDAP's version and a fix in LMDB, which comes with it
 		{"8.2.35", below("8.2.35", "8.5.12"), false}, // fixed, but a person or Claude has to say so
 		{"8.2.35-1~deb12u1", below("8.2.35"), true},
 		{"1:3.0.13-0ubuntu3.6", below("3.0.15"), false},
@@ -170,21 +237,39 @@ func TestLearn(t *testing.T) {
 		{Type: "npm", Name: "axios"},
 		{Type: "kernel", Name: "linux"},
 		{Type: "container image", Name: "payroll", Private: true},
+		{Type: "golang", Name: "helm.sh/helm/v3"},
+		{Type: "golang", Name: "git.example.com/payroll/ledger"}, // might be private, so it stays here
 	}}}
 	b := Book{"package nginx": {Same: []string{"F5 NGINX"}}}
 	keys := b.Unknown(systems)
-	if !slices.Equal(keys, []string{"package openssl"}) {
+	if !slices.Equal(keys, []string{"golang helm.sh/helm/v3", "package openssl"}) {
 		t.Fatalf("it would ask about %q", keys)
 	}
 	var asked string
 	if err := b.Learn(t.Context(), model(func(in string) (string, error) {
 		asked = in
 		return `{"packages":[{"package":"package openssl","same":["OpenSSL"],"part_of":[]},{"package":"deb other","same":["x"],"part_of":[]}]}`, nil
-	}), keys, 40, 2); err != nil {
+	}), keys[1:], 40, 1); err != nil {
 		t.Fatal(err)
 	}
-	if asked != `["package openssl"]` || len(b) != 2 || len(b.Unknown(systems)) != 0 {
+	if asked != `["package openssl"]` || len(b) != 2 || len(b.Unknown(systems)) != 1 {
 		t.Errorf("asked %s, now knows %v", asked, b)
+	}
+}
+
+// Claude once called PHP something that php-fpm is only part of. Silence is the result of one
+// bad answer, so there are two and either will do.
+func TestLearnAsksTwice(t *testing.T) {
+	b, n := Book{}, 0
+	err := b.Learn(t.Context(), model(func(string) (string, error) {
+		n++
+		if n == 1 {
+			return `{"packages":[{"package":"binary thing","same":["thing"],"part_of":["Great Thing"]}]}`, nil
+		}
+		return `{"packages":[{"package":"binary thing","same":["Great Thing","Thing"],"part_of":[]}]}`, nil
+	}), []string{"binary thing"}, 40, 1)
+	if got := b["binary thing"].Same; err != nil || n != 2 || !slices.Equal(got, []string{"thing", "Great Thing"}) {
+		t.Errorf("asked %d times, got %q, %v", n, got, err)
 	}
 }
 

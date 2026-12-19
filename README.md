@@ -29,7 +29,7 @@
 Attackers now use AI to find and exploit vulnerabilities. Patching that could once be planned over days or weeks may now be needed within hours.
 
 - **Speed**: in the first half of 2026, 23% of known exploited vulnerabilities were attacked on or before the day their CVE was published ([VulnCheck](https://www.vulncheck.com/blog/state-of-exploitation-1h-2026))
-- **Volume**: about 700 CVEs are published a day. In one real setup, 27 of them named something it ran ([measurements](docs/measurements.md))
+- **Volume**: about 700 CVEs are published a day. In one real setup, about 33 of them named something it ran ([measurements](docs/measurements.md))
 - **Signal**: half of the CVEs that turned out to be exploited showed no public sign of it on the first day. A fifth weren't rated high or critical
 - **Toil**: each one needs the same manual work to find out. It's repetitive, it's never finished and it grows with every system
 

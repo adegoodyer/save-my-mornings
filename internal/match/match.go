@@ -3,6 +3,7 @@
 package match
 
 import (
+	"cmp"
 	"path"
 	"regexp"
 	"slices"
@@ -15,8 +16,11 @@ import (
 
 // Index finds packages by any name a CVE record might use.
 type Index struct {
-	byName map[string][]entry // by the name, squashed
-	partOf map[string][]entry // by a larger product's name
+	byRepo   map[string][]entry // Go modules by their GitHub repo
+	bySource map[string][]entry // a distribution's packages by source package
+	byLib    map[string][]entry // libraries by kind and exact name
+	byName   map[string][]entry // by the name, squashed
+	partOf   map[string][]entry // by a larger product's name
 }
 
 type entry struct {
@@ -39,12 +43,24 @@ var libraries = []string{"cargo", "composer", "gem", "go-module", "golang", "jav
 
 // NewIndex indexes what runs on the systems. The book has the other names.
 func NewIndex(systems []collect.Inventory, book Book) *Index {
-	ix := &Index{byName: map[string][]entry{}, partOf: map[string][]entry{}}
+	ix := &Index{byName: map[string][]entry{}, partOf: map[string][]entry{}, byRepo: map[string][]entry{}, bySource: map[string][]entry{}, byLib: map[string][]entry{}}
 	for s := range systems {
 		for p := range systems[s].Packages {
 			pkg := &systems[s].Packages[p]
 			other := book[Key(*pkg)]
-			e := entry{s, pkg, slices.Contains(libraries, pkg.Type), map[string]bool{}}
+			e := entry{s, pkg, slices.Contains(libraries, pkg.Type) && !dotnet.MatchString(pkg.Name), map[string]bool{}}
+			switch {
+			case pkg.Type == "deb" || pkg.Type == "rpm" || pkg.Type == "apk":
+				k := strings.ToLower(cmp.Or(pkg.Source, pkg.Name))
+				ix.bySource[k] = append(ix.bySource[k], e)
+			case e.library:
+				k := pkg.Type + " " + strings.ToLower(pkg.Name)
+				ix.byLib[k] = append(ix.byLib[k], e)
+			}
+			if p := strings.Split(pkg.Name, "/"); len(p) >= 3 && p[0] == "github.com" {
+				k := squash(p[1] + "/" + p[2])
+				ix.byRepo[k] = append(ix.byRepo[k], e)
+			}
 			for _, n := range append(ownNames(*pkg), other.Same...) {
 				if k := squash(n); k != "" && !e.names[k] {
 					e.names[k] = true
@@ -63,7 +79,7 @@ func NewIndex(systems []collect.Inventory, book Book) *Index {
 
 // ownNames are the names a package already goes by.
 func ownNames(p collect.Package) []string {
-	names := []string{p.Name}
+	names := append([]string{p.Name}, wellKnown[strings.ToLower(p.Name)]...)
 	if p.Source != "" {
 		names = append(names, p.Source)
 	}
@@ -85,15 +101,60 @@ func ownNames(p collect.Package) []string {
 		if p.Name == "stdlib" {
 			names = append(names, "Go standard library", "Go")
 		}
+	case "nuget", "dotnet":
+		// records call the runtime ".NET 10.0 installed on Linux"
+		if m := dotnet.FindStringSubmatch(p.Name); m != nil {
+			if v := strings.SplitN(p.Version, ".", 3); len(v) == 3 {
+				names = append(names, ".NET "+v[0]+"."+v[1])
+				if m[1] == "AspNetCore" {
+					names = append(names, "ASP.NET Core "+v[0]+"."+v[1])
+				}
+			}
+		}
+	case "deb", "rpm", "apk":
+		// libhttp-message-perl and perl-HTTP-Message are HTTP::Message
+		if m := perlModule.FindStringSubmatch(p.Name); m != nil {
+			names = append(names, m[1]+m[2])
+		}
+		// Debian's glib2.0 is glib2 to Red Hat
+		for _, n := range names {
+			if short, ok := strings.CutSuffix(n, ".0"); ok {
+				names = append(names, short)
+			}
+		}
 	case "npm", "composer", "php-composer":
 		if strings.Contains(p.Name, "/") {
 			names = append(names, strings.TrimPrefix(p.Name, "@"))
 		}
 	case "maven", "java-archive":
 		names = append(names, path.Base(strings.ReplaceAll(p.Name, ":", "/")))
+		for _, jar := range jars {
+			if strings.HasPrefix(p.Name, jar.prefix) {
+				names = append(names, jar.products...)
+				break
+			}
+		}
 	}
 	return names
 }
+
+// jars are products that come as a folder of them, such as tomcat-coyote.jar. The longest
+// prefix goes first: Spring Security isn't the Spring Framework.
+var jars = []struct {
+	prefix   string
+	products []string
+}{
+	{"spring-security-", []string{"Spring Security"}}, {"spring-boot", []string{"Spring Boot"}}, {"spring-", []string{"Spring Framework", "Spring"}},
+	{"tomcat-", []string{"Apache Tomcat"}}, {"jetty-", []string{"Eclipse Jetty", "Jetty", "jetty.project"}}, {"netty-", []string{"Netty"}}, {"log4j-", []string{"Apache Log4j"}},
+	{"jenkins-core", []string{"Jenkins"}}, {"bcprov", []string{"Bouncy Castle", "BC-JAVA", "bc-java"}}, {"bcpkix", []string{"Bouncy Castle", "BC-JAVA", "bc-java"}},
+	{"sshd-", []string{"Apache MINA SSHD"}}, {"jackson-", []string{"jackson-databind"}},
+}
+
+var edition = regexp.MustCompile(`(?i)\s+(oss|open source( \w+)*|community( edition)?|enterprise( edition)?|ce|ee|server)$`)
+
+var perlModule = regexp.MustCompile(`^(?:lib(.+)-perl|perl-(.+))$`)
+
+var dotnet = regexp.MustCompile(`^Microsoft\.(NETCore|AspNetCore)\.App\.Runtime\.`)
 
 // generic words name no software by themselves when they're only part of a product's name.
 var generic = set("agent api app apps auth base browser build builder cache client cloud common config connector console container " +
@@ -150,7 +211,10 @@ func (ix *Index) named(a cve.Affected, r cve.Record) []entry {
 	add := func(phrase string, exact bool) {
 		k := squash(phrase)
 		// a general word only counts with its vendor: JetBrains Hub, not Hub
-		if k == "" || done[k] || vendor[k] && squash(a.Product) != k || generic[k] || !exact && len(k) < 4 {
+		// "perl" is only Perl when no vendor claims the word or one named after it does
+		own := exact && squash(a.Product) == k && (unnamed(a.Vendor) || strings.HasPrefix(squash(a.Vendor), k))
+		general := generic[k] && !own
+		if k == "" || done[k] || vendor[k] && squash(a.Product) != k || general || !exact && len(k) < 4 {
 			return
 		}
 		done[k] = true
@@ -171,6 +235,37 @@ func (ix *Index) named(a cve.Affected, r cve.Record) []entry {
 			add(w, true)
 		}
 	}
+	// vim/vim and pypa/setuptools are repos
+	if owner, repo, ok := strings.Cut(a.Product, "/"); ok && !strings.Contains(repo, "/") && !strings.Contains(owner, ".") {
+		for _, e := range ix.byName[squash(repo)] {
+			// symfony/mime isn't npm's mime
+			if !e.library && !generic[squash(repo)] && !strings.HasPrefix(owner, "@") {
+				found = append(found, e)
+			}
+		}
+	}
+	// systemd's systemd-oomd is in systemd
+	if v := squash(a.Vendor); len(v) > 3 && strings.HasPrefix(strings.ToLower(a.Product), strings.ToLower(a.Vendor)+"-") {
+		delete(vendor, v)
+		add(a.Vendor, false)
+	}
+	// Grafana OSS and Grafana Enterprise are Grafana, but Oracle Database isn't Oracle
+	if v := edition.ReplaceAllString(a.Product, ""); v != a.Product && squash(v) == squash(a.Vendor) {
+		delete(vendor, squash(v))
+		add(v, true)
+	}
+	if unnamed(a.PackageName) {
+		// a repo's name stands for every module in it
+		found = append(found, ix.byRepo[squash(a.Vendor+"/"+a.Product)]...)
+		for _, e := range ix.repoNamed(a) {
+			if !slices.ContainsFunc(found, func(f entry) bool { return f.pkg == e.pkg }) {
+				found = append(found, e)
+			}
+		}
+	}
+	if _, artifact, ok := strings.Cut(a.PackageName, ":"); ok {
+		add(artifact, true) // org.apache.commons:commons-compress
+	}
 	for _, p := range []string{a.PackageName, a.Product} {
 		// Go's records name a package inside a module: golang.org/x/net/html is in golang.org/x/net
 		for host, _, ok := strings.Cut(p, "/"); ok && strings.Contains(host, ".") && strings.Count(p, "/") > 1; {
@@ -186,6 +281,25 @@ func (ix *Index) named(a cve.Affected, r cve.Record) []entry {
 	}
 	for _, phrase := range phrases(whole[0]) {
 		add(phrase, false)
+	}
+	if unnamed(whole[0]) {
+		for _, phrase := range described(r.Description()) {
+			add(phrase, false)
+			if k := squash(phrase); len(wellKnown[k]) > 0 && generic[k] && !done[k] { // "Python 3.11" is about Python
+				done[k] = true
+				for _, e := range ix.byName[k] {
+					if !e.library {
+						found = append(found, e)
+					}
+				}
+			}
+		}
+		found = append(found, ix.describedLibraries(r.Description())...)
+		for _, l := range r.Containers.CNA.References {
+			if p := strings.Split(strings.TrimPrefix(l.URL, "https://github.com/"), "/"); p[0] != l.URL && len(p) >= 2 {
+				found = append(found, ix.byRepo[squash(p[0]+"/"+p[1])]...)
+			}
+		}
 	}
 	return found
 }
@@ -211,7 +325,8 @@ func unnamed(s string) bool {
 
 // phrases gives every run of up to four words: "Oracle Java SE" has "Java SE" in it.
 func phrases(s string) []string {
-	words := strings.FieldsFunc(s, func(r rune) bool {
+	// Crypt::JWT is one name. It isn't about crypt
+	words := strings.FieldsFunc(strings.ReplaceAll(s, "::", "_"), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("+#._-", r)
 	})
 	var out []string

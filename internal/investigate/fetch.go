@@ -84,6 +84,10 @@ func checkURL(u *url.URL) error {
 // Get gives a page, from a copy if it's fresh. A page that isn't there is errNotFound. If
 // the site can't be reached, an older copy will do, with the error.
 func (w *Web) Get(ctx context.Context, address string) ([]byte, error) {
+	return w.get(ctx, address, maxPage)
+}
+
+func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, error) {
 	u, err := url.Parse(address)
 	if err != nil {
 		return nil, err
@@ -135,11 +139,11 @@ func (w *Web) Get(ctx context.Context, address string) ([]byte, error) {
 		}
 		return nil, err
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPage+1))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(b) > maxPage {
+	if int64(len(b)) > most {
 		return nil, fmt.Errorf("%s is too big", u.Redacted())
 	}
 	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
