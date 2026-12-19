@@ -64,6 +64,8 @@ func (p Package) describe(os string) string {
 		if os != "" {
 			add("on %s", os)
 		}
+	case "kernel":
+		add("%s", os)
 	case "binary":
 		add("a program in the image that no package manager installed")
 	default:

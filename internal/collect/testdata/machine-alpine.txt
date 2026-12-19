@@ -1,0 +1,26 @@
+@@os
+NAME="Alpine Linux"
+ID=alpine
+VERSION_ID=3.22.8
+PRETTY_NAME="Alpine Linux v3.22"
+HOME_URL="https://alpinelinux.org/"
+BUG_REPORT_URL="https://gitlab.alpinelinux.org/alpine/aports/-/issues"
+@@kernel
+Linux
+6.18.33.2-microsoft-standard-WSL2
+x86_64
+@@loaded
+@@builtin
+@@loadable
+@@modprobe
+@@cpu
+@@deb
+@@rpm
+@@apk
+busybox	1.37.0-r20	busybox	Sören Tempel <soeren+alpine@soeren-tempel.net>
+libssl3	3.5.9-r0	openssl	Natanael Copa <ncopa@alpinelinux.org>
+musl	1.2.5-r13	musl	Natanael Copa <ncopa@alpinelinux.org>
+@@snap
+@@processes
+@@listening
+@@end
