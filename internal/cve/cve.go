@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Record is a CVE record.
@@ -54,6 +55,17 @@ func Parse(record []byte) (Record, error) {
 		return r, fmt.Errorf("the record is %s, not published", strings.ToLower(r.CVEMetadata.State))
 	}
 	return r, nil
+}
+
+// Published is when it came out. Some records leave out the time zone. One that can't be read
+// counts as new, so that it isn't missed.
+func (r Record) Published() time.Time {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", time.DateOnly} {
+		if t, err := time.Parse(layout, r.CVEMetadata.DatePublished); err == nil {
+			return t
+		}
+	}
+	return time.Now()
 }
 
 // Description is the publisher's, in English.

@@ -1,6 +1,7 @@
 package investigate
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,6 +25,7 @@ type Web struct {
 	Dir    string        // where copies are kept
 	Fresh  time.Duration // how long a copy will do; default an hour
 	client *http.Client
+	kept   sync.Map // lists that were read, by address
 	busy   sync.Map // a lock for each address, so that it's fetched once and not by everyone at the same time
 }
 
@@ -155,6 +157,36 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 		return nil, err
 	}
 	return b, replace(file+".etag", []byte(resp.Header.Get("ETag")))
+}
+
+type list struct {
+	sync.Mutex
+	at  time.Time
+	all any
+}
+
+// remember keeps what was read from a big list for as long as a copy of it is fresh.
+func remember[T any](ctx context.Context, w *Web, address string, most int64, read func([]byte) (T, error)) (T, error) {
+	k, _ := w.kept.LoadOrStore(address, &list{})
+	l := k.(*list)
+	l.Lock()
+	defer l.Unlock()
+	if old, ok := l.all.(T); ok && time.Since(l.at) < cmp.Or(w.Fresh, time.Hour) {
+		return old, nil
+	}
+	var none T
+	raw, err := w.get(ctx, address, most)
+	if len(raw) == 0 {
+		return none, err
+	}
+	all, readErr := read(raw)
+	if readErr != nil {
+		return none, readErr
+	}
+	if err == nil { // an old copy will do for now, but it's tried again next time
+		l.all, l.at = all, time.Now()
+	}
+	return all, err
 }
 
 // replace writes a file in one step, so that another smm never reads half of it.

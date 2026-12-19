@@ -24,7 +24,8 @@ internal/
     pairs/           checks known packages and records match
   replay/            loads the replay cases and refuses mistakes in them
     score/           runs the assessor on them
-  triage/            joins them all up: one CVE to a verdict for each system
+  store/             the database: verdicts, runs and what code dropped
+  triage/            joins them all up: one CVE or everything new to a verdict for each system
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 scripts/             checks for the docs, comparison with other scanners

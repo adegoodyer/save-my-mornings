@@ -115,21 +115,24 @@ const maxList = 256 << 20
 // fetched, so nobody learns which packages matter here. Other distributions mostly use the
 // same names. What could be read is given with an error.
 func (w *Web) Sources(ctx context.Context) (map[string][]string, error) {
-	raw, err := w.get(ctx, "https://security-tracker.debian.org/tracker/data/json", maxList)
-	if len(raw) == 0 {
-		return nil, err
-	}
-	var v map[string]map[string]struct{}
-	if err := json.Unmarshal(raw, &v); err != nil || len(v) == 0 {
-		return nil, errOtherList
-	}
-	out := map[string][]string{}
-	for source, cves := range v {
-		for id := range cves {
-			out[id] = append(out[id], source)
+	debian, err := remember(ctx, w, "https://security-tracker.debian.org/tracker/data/json", maxList, func(raw []byte) (map[string][]string, error) {
+		var v map[string]map[string]struct{}
+		if err := json.Unmarshal(raw, &v); err != nil || len(v) == 0 {
+			return nil, errOtherList
 		}
+		out := map[string][]string{}
+		for source, cves := range v {
+			for id := range cves {
+				out[id] = append(out[id], source)
+			}
+		}
+		return out, nil
+	})
+	out := make(map[string][]string, len(debian))
+	for id, sources := range debian {
+		out[id] = slices.Clone(sources)
 	}
-	return out, w.alpineSources(ctx, out)
+	return out, errors.Join(err, w.alpineSources(ctx, out))
 }
 
 var alpineBranch = regexp.MustCompile(`href="v3\.(\d+)/"`)
@@ -287,39 +290,35 @@ func (b Builder) ubuntu(ctx context.Context, id string) ([]Fix, []Item, error) {
 }
 
 func (b Builder) wolfi(ctx context.Context, id string) ([]Fix, error) {
-	page := "https://packages.wolfi.dev/os/security.json"
-	raw, err := b.Web.Get(ctx, page)
-	if err != nil {
-		return nil, err
-	}
-	var v struct {
-		Packages []struct {
-			Pkg struct {
-				Name     string
-				Secfixes map[string][]string
+	const page = "https://packages.wolfi.dev/os/security.json"
+	fixes, err := remember(ctx, b.Web, page, maxPage, func(raw []byte) (map[string][]Fix, error) {
+		var v struct {
+			Packages []struct {
+				Pkg struct {
+					Name     string
+					Secfixes map[string][]string
+				}
 			}
 		}
-	}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, fmt.Errorf("wolfi's list: %w", err)
-	}
-	from := Source{Name: "Wolfi", URL: page, Trust: "distribution"}
-	var out []Fix
-	for _, p := range v.Packages {
-		for version, ids := range p.Pkg.Secfixes {
-			for _, i := range ids {
-				if i != id {
-					continue
-				}
+		if json.Unmarshal(raw, &v) != nil || len(v.Packages) == 0 {
+			return nil, errOtherList
+		}
+		from := Source{Name: "Wolfi", URL: page, Trust: "distribution"}
+		out := map[string][]Fix{}
+		for _, p := range v.Packages {
+			for version, ids := range p.Pkg.Secfixes {
 				f := Fix{Release: "wolfi", Package: p.Pkg.Name, Status: Fixed, Version: version, From: from}
 				if version == "0" {
 					f.Status, f.Version = Clear, ""
 				}
-				out = append(out, f)
+				for _, i := range ids {
+					out[i] = append(out[i], f)
+				}
 			}
 		}
-	}
-	return out, nil
+		return out, nil
+	})
+	return slices.Clone(fixes[id]), err
 }
 
 // vex is the part of a CSAF file that Red Hat and SUSE both fill in.

@@ -21,7 +21,9 @@ import (
 
 const id = "CVE-2031-1000"
 
+// web answers for one CVE, so it has no news.
 type web struct {
+	News
 	record   cve.Record
 	fixes    []investigate.Fix
 	listed   []string
@@ -120,6 +122,26 @@ func says(verdict, check, name, input string) string {
 		answers = append(answers, map[string]any{"question": q, "answer": "not_sure", "quotes": []any{}})
 	}
 	b, _ := json.Marshal(map[string]any{"verdict": verdict, "reason": "because", "attacker_gains": "control", "answers": answers, "next_check": check, "check_name": name, "fix": "upgrade"})
+	return string(b)
+}
+
+// allClear says "not affected", quoting a kind of fact beside the vendor.
+func allClear(kind, input string) string {
+	var in struct {
+		Evidence []struct{ ID, About, From, Text string }
+	}
+	_ = json.Unmarshal([]byte(input), &in)
+	quotes := []any{}
+	for _, e := range in.Evidence {
+		if e.From == kind || e.About == "vulnerability" {
+			quotes = append(quotes, map[string]string{"evidence": e.ID, "text": strings.Fields(e.Text)[0]})
+		}
+	}
+	answers := []any{map[string]any{"question": "used", "answer": "no", "quotes": quotes}}
+	for _, q := range []string{"present", "attacker_input", "exposed"} {
+		answers = append(answers, map[string]any{"question": q, "answer": "not_sure", "quotes": []any{}})
+	}
+	b, _ := json.Marshal(map[string]any{"verdict": "not_affected", "reason": "it's off", "attacker_gains": "little", "answers": answers, "next_check": "none", "check_name": "", "fix": ""})
 	return string(b)
 }
 

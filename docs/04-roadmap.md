@@ -36,7 +36,7 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.10 | what isn't installed: no alerts about a server when only its client library is there. The [numbers](measurements.md#what-isnt-installed) |
 | ✅ 2026-12-19 | 1.11 | **look back**: verdicts on CVEs from weeks ago, checked against what the distributions have said since. Also what was missed. The [pass mark](measurements.md#looking-back) |
 | ✅ 2026-12-19 | 1.12 | `explain`, with the offer to look |
-| ⬜ | 1.13 | `check`, `status` and `history` |
+| ✅ 2026-12-19 | 1.13 | `check`, `status` and `history` |
 | ⬜ | 1.14 | **run it live**: `check` every day on real systems from here on, keeping each verdict with its evidence. Scored two weeks later, once the answers are known |
 | ⬜ | 1.15 | `config`, profiles and `doctor` |
 | ⬜ | 1.16 | `sources suggest` |

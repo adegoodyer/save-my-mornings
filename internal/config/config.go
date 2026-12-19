@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,21 +35,20 @@ type Profile struct {
 // Settings can be in a profile or in defaults.
 type Settings struct {
 	Claude Claude `yaml:"claude"`
-	// documented and accepted, but nothing uses them until there's a history to keep
-	FreshFor map[string]any `yaml:"fresh_for"`
-	Keep     map[string]any `yaml:"keep"`
-	Find     map[string]any `yaml:"find"`
+	// what nothing uses yet is accepted all the same, as it's documented
+	FreshFor map[string]any    `yaml:"fresh_for"`
+	Keep     map[string]string `yaml:"keep"`
+	Find     map[string]string `yaml:"find"`
 }
 
 // Claude is how to run it.
 type Claude struct {
-	ConfigDir string        `yaml:"config_dir"`
-	Model     string        `yaml:"model"`
-	Parallel  int           `yaml:"parallel"`
-	Timeout   time.Duration `yaml:"timeout"`
-	// also for later
-	DailyLimit int  `yaml:"daily_limit"`
-	ReadSource bool `yaml:"read_source"`
+	ConfigDir  string        `yaml:"config_dir"`
+	Model      string        `yaml:"model"`
+	Parallel   int           `yaml:"parallel"`
+	Timeout    time.Duration `yaml:"timeout"`
+	DailyLimit int           `yaml:"daily_limit"` // calls that checks may make
+	ReadSource bool          `yaml:"read_source"` // for later
 }
 
 // System is one thing to check. One of the others is set beside its name.
@@ -126,6 +126,18 @@ func (p Profile) filled(d Settings) (Profile, error) {
 	c.Model = first(c.Model, d.Claude.Model, "sonnet")
 	c.Parallel = first(c.Parallel, d.Claude.Parallel, 8)
 	c.Timeout = first(c.Timeout, d.Claude.Timeout, 2*time.Minute)
+	c.DailyLimit = first(c.DailyLimit, d.Claude.DailyLimit, 500)
+	for k, v := range d.Keep {
+		p.Keep = with(p.Keep, k, v)
+	}
+	for k, v := range d.Find {
+		p.Find = with(p.Find, k, v)
+	}
+	for _, v := range []string{p.Find["catch_up"], p.Keep["runs"]} {
+		if _, err := Duration(v); v != "" && err != nil {
+			return p, err
+		}
+	}
 	if c.Parallel < 1 || c.Parallel > 16 {
 		return p, fmt.Errorf("claude.parallel is %d. It has to be from 1 to 16", c.Parallel)
 	}
@@ -188,4 +200,40 @@ func (p Profile) Pick(args []string) ([]System, error) {
 func isFolder(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+func with(m map[string]string, k, v string) map[string]string {
+	if m == nil {
+		m = map[string]string{}
+	}
+	if _, set := m[k]; !set {
+		m[k] = v
+	}
+	return m
+}
+
+// CatchUp is how far back the first check looks.
+func (p Profile) CatchUp() time.Duration { return p.lasting(p.Find["catch_up"], 2*24*time.Hour) }
+
+// KeepRuns is how long to remember what each check did.
+func (p Profile) KeepRuns() time.Duration { return p.lasting(p.Keep["runs"], 90*24*time.Hour) }
+
+func (p Profile) lasting(s string, fallback time.Duration) time.Duration {
+	if d, err := Duration(s); err == nil {
+		return d
+	}
+	return fallback
+}
+
+// Duration reads a time such as 7d or 12h.
+func Duration(s string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err == nil && n > 0 && n < 10_000 {
+			return time.Duration(n) * 24 * time.Hour, nil
+		}
+	} else if d, err := time.ParseDuration(s); err == nil && d > 0 {
+		return d, nil
+	}
+	return 0, fmt.Errorf("%q isn't a length of time, such as 7d or 12h", s)
 }
