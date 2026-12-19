@@ -1,0 +1,144 @@
+{
+  "artifacts": [
+    {
+      "name": "jrt-fs",
+      "version": "17.0.15",
+      "type": "java-archive",
+      "locations": [
+        {
+          "path": "/opt/java/openjdk/lib/jrt-fs.jar"
+        }
+      ],
+      "metadata": {}
+    },
+    {
+      "name": "musl",
+      "version": "1.2.5-r9",
+      "type": "apk",
+      "locations": [
+        {
+          "path": "/lib/apk/db/installed"
+        }
+      ],
+      "metadata": {
+        "originPackage": "musl",
+        "maintainer": "Natanael Copa <ncopa@alpinelinux.org>"
+      }
+    },
+    {
+      "name": "openjdk",
+      "version": "17.0.15+6",
+      "type": "binary",
+      "locations": [
+        {
+          "path": "/opt/java/openjdk/release"
+        }
+      ],
+      "metadata": {
+        "release": {
+          "implementor": "Eclipse Adoptium",
+          "implementorVersion": "Temurin-17.0.15+6",
+          "javaRuntimeVersion": "17.0.15+6",
+          "javaVersion": "17.0.15",
+          "javaVersionDate": "2025-04-15",
+          "libc": "musl",
+          "modules": [
+            "java.base",
+            "java.compiler",
+            "java.datatransfer",
+            "java.xml",
+            "java.prefs",
+            "java.desktop",
+            "java.instrument",
+            "java.logging",
+            "java.management",
+            "java.security.sasl",
+            "java.naming",
+            "java.rmi",
+            "java.management.rmi",
+            "java.net.http",
+            "java.scripting",
+            "java.security.jgss",
+            "java.transaction.xa",
+            "java.sql",
+            "java.sql.rowset",
+            "java.xml.crypto",
+            "java.se",
+            "java.smartcardio",
+            "jdk.accessibility",
+            "jdk.internal.jvmstat",
+            "jdk.attach",
+            "jdk.charsets",
+            "jdk.compiler",
+            "jdk.crypto.ec",
+            "jdk.crypto.cryptoki",
+            "jdk.dynalink",
+            "jdk.internal.ed",
+            "jdk.editpad",
+            "jdk.hotspot.agent",
+            "jdk.httpserver",
+            "jdk.incubator.foreign",
+            "jdk.incubator.vector",
+            "jdk.internal.le",
+            "jdk.internal.opt",
+            "jdk.internal.vm.ci",
+            "jdk.internal.vm.compiler",
+            "jdk.internal.vm.compiler.management",
+            "jdk.jartool",
+            "jdk.javadoc",
+            "jdk.jcmd",
+            "jdk.management",
+            "jdk.management.agent",
+            "jdk.jconsole",
+            "jdk.jdeps",
+            "jdk.jdwp.agent",
+            "jdk.jdi",
+            "jdk.jfr",
+            "jdk.jlink",
+            "jdk.jpackage",
+            "jdk.jshell",
+            "jdk.jsobject",
+            "jdk.jstatd",
+            "jdk.localedata",
+            "jdk.management.jfr",
+            "jdk.naming.dns",
+            "jdk.naming.rmi",
+            "jdk.net",
+            "jdk.nio.mapmode",
+            "jdk.random",
+            "jdk.sctp",
+            "jdk.security.auth",
+            "jdk.security.jgss",
+            "jdk.unsupported",
+            "jdk.unsupported.desktop",
+            "jdk.xml.dom",
+            "jdk.zipfs"
+          ],
+          "osArch": "x86_64",
+          "osName": "Linux",
+          "source": ".:git:db7d065f6bbb",
+          "buildSource": "git:28cff0685e7ea9524e428ec20243d4c0e8c943bd",
+          "buildSourceRepo": "https://github.com/adoptium/temurin-build.git",
+          "sourceRepo": "https://github.com/adoptium/jdk17u.git",
+          "fullVersion": "17.0.15+6",
+          "semanticVersion": "17.0.15+6",
+          "buildInfo": "OS: Linux Version: 6.8.0-1026-azure",
+          "jvmVariant": "Hotspot",
+          "jvmVersion": "17.0.15+6",
+          "imageType": "JRE"
+        }
+      }
+    }
+  ],
+  "source": {
+    "metadata": {
+      "manifestDigest": "sha256:abdeb8e68308f36e577ab612b2e629ba7f73556676139e049f45427d54bd74c2",
+      "architecture": "amd64",
+      "config": "eyJhcmNoaXRlY3R1cmUiOiJhbWQ2NCIsImNvbmZpZyI6eyJFbnYiOlsiUEFUSD0vb3B0L2phdmEvb3Blbmpkay9iaW46L3Vzci9sb2NhbC9zYmluOi91c3IvbG9jYWwvYmluOi91c3Ivc2JpbjovdXNyL2Jpbjovc2JpbjovYmluIiwiSkFWQV9IT01FPS9vcHQvamF2YS9vcGVuamRrIiwiTEFORz1lbl9VUy5VVEYtOCIsIkxBTkdVQUdFPWVuX1VTOmVuIiwiTENfQUxMPWVuX1VTLlVURi04IiwiSkFWQV9WRVJTSU9OPWpkay0xNy4wLjE1KzYiXSwiRW50cnlwb2ludCI6WyIvX19jYWNlcnRfZW50cnlwb2ludC5zaCJdLCJXb3JraW5nRGlyIjoiLyJ9LCJjcmVhdGVkIjoiMjAyNS0wNC0yM1QxNDo0ODowNVoiLCJoaXN0b3J5IjpbeyJjcmVhdGVkIjoiMjAyNS0wNC0yM1QxNDo0ODowNVoiLCJjcmVhdGVkX2J5IjoiQUREIGFscGluZS1taW5pcm9vdGZzLTMuMjEuNC14ODZfNjQudGFyLmd6IC8gIyBidWlsZGtpdCIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIn0seyJjcmVhdGVkIjoiMjAyNS0wNC0yM1QxNDo0ODowNVoiLCJjcmVhdGVkX2J5IjoiQ01EIFtcIi9iaW4vc2hcIl0iLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCIsImVtcHR5X2xheWVyIjp0cnVlfSx7ImNyZWF0ZWQiOiIyMDI1LTA0LTIzVDE0OjQ4OjA1WiIsImNyZWF0ZWRfYnkiOiJFTlYgSkFWQV9IT01FPS9vcHQvamF2YS9vcGVuamRrIiwiY29tbWVudCI6ImJ1aWxka2l0LmRvY2tlcmZpbGUudjAiLCJlbXB0eV9sYXllciI6dHJ1ZX0seyJjcmVhdGVkIjoiMjAyNS0wNC0yM1QxNDo0ODowNVoiLCJjcmVhdGVkX2J5IjoiRU5WIFBBVEg9L29wdC9qYXZhL29wZW5qZGsvYmluOi91c3IvbG9jYWwvc2JpbjovdXNyL2xvY2FsL2JpbjovdXNyL3NiaW46L3Vzci9iaW46L3NiaW46L2JpbiIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIiwiZW1wdHlfbGF5ZXIiOnRydWV9LHsiY3JlYXRlZCI6IjIwMjUtMDQtMjNUMTQ6NDg6MDVaIiwiY3JlYXRlZF9ieSI6IkVOViBMQU5HPWVuX1VTLlVURi04IExBTkdVQUdFPWVuX1VTOmVuIExDX0FMTD1lbl9VUy5VVEYtOCIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIiwiZW1wdHlfbGF5ZXIiOnRydWV9LHsiY3JlYXRlZCI6IjIwMjUtMDQtMjNUMTQ6NDg6MDVaIiwiY3JlYXRlZF9ieSI6IlJVTiAvYmluL3NoIC1jIHNldCAtZXV4OyAgICAgYXBrIGFkZCAtLW5vLWNhY2hlICAgICAgICAgZm9udGNvbmZpZyB0dGYtZGVqYXZ1ICAgICAgICAgZ251cGcgICAgICAgICBjYS1jZXJ0aWZpY2F0ZXMgcDExLWtpdC10cnVzdCAgICAgICAgIG11c2wtbG9jYWxlcyBtdXNsLWxvY2FsZXMtbGFuZyAgICAgICAgIHR6ZGF0YSAgICAgICAgIGNvcmV1dGlscyAgICAgICAgIG9wZW5zc2wgICAgIDsgICAgIHJtIC1yZiAvdmFyL2NhY2hlL2Fway8qICMgYnVpbGRraXQiLCJjb21tZW50IjoiYnVpbGRraXQuZG9ja2VyZmlsZS52MCJ9LHsiY3JlYXRlZCI6IjIwMjUtMDQtMjNUMTQ6NDg6MDVaIiwiY3JlYXRlZF9ieSI6IkVOViBKQVZBX1ZFUlNJT049amRrLTE3LjAuMTUrNiIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIiwiZW1wdHlfbGF5ZXIiOnRydWV9LHsiY3JlYXRlZCI6IjIwMjUtMDQtMjNUMTQ6NDg6MDVaIiwiY3JlYXRlZF9ieSI6IlJVTiAvYmluL3NoIC1jIHNldCAtZXV4OyAgICAgQVJDSD1cIiQoYXBrIC0tcHJpbnQtYXJjaClcIjsgICAgIGNhc2UgXCIke0FSQ0h9XCIgaW4gICAgICAgIHg4Nl82NCkgICAgICAgICAgRVNVTT0nMzhjOTAzMzdjYTI0NzEwODVmOTI5MmQyNGJlYzc1NDEzYjRlNTZjNzgyNmVmMjVlMTUwYTQwY2MyZjcyN2UzNic7ICAgICAgICAgIEJJTkFSWV9VUkw9J2h0dHBzOi8vZ2l0aHViLmNvbS9hZG9wdGl1bS90ZW11cmluMTctYmluYXJpZXMvcmVsZWFzZXMvZG93bmxvYWQvamRrLTE3LjAuMTUlMkI2L09wZW5KREsxN1UtanJlX3g2NF9hbHBpbmUtbGludXhfaG90c3BvdF8xNy4wLjE1XzYudGFyLmd6JzsgICAgICAgICAgOzsgICAgICAgICopICAgICAgICAgIGVjaG8gXCJVbnN1cHBvcnRlZCBhcmNoOiAke0FSQ0h9XCI7ICAgICAgICAgIGV4aXQgMTsgICAgICAgICAgOzsgICAgIGVzYWM7ICAgICB3Z2V0IC1PIC90bXAvb3Blbmpkay50YXIuZ3ogJHtCSU5BUllfVVJMfTsgICAgIHdnZXQgLU8gL3RtcC9vcGVuamRrLnRhci5nei5zaWcgJHtCSU5BUllfVVJMfS5zaWc7ICAgICBleHBvcnQgR05VUEdIT01FPVwiJChta3RlbXAgLWQpXCI7ICAgICBncGcgLS1iYXRjaCAtLWtleXNlcnZlciBrZXlzZXJ2ZXIudWJ1bnR1LmNvbSAtLXJlY3Yta2V5cyAzQjA0RDc1M0M5MDUwRDlBNUQzNDNGMzk4NDNDNDhBNTY1RjhGMDRCOyAgICAgZ3BnIC0tYmF0Y2ggLS12ZXJpZnkgL3RtcC9vcGVuamRrLnRhci5nei5zaWcgL3RtcC9vcGVuamRrLnRhci5nejsgICAgIHJtIC1yZiBcIiR7R05VUEdIT01FfVwiIC90bXAvb3Blbmpkay50YXIuZ3ouc2lnOyAgICAgZWNobyBcIiR7RVNVTX0gKi90bXAvb3Blbmpkay50YXIuZ3pcIiB8IHNoYTI1NnN1bSAtYyAtOyAgICAgbWtkaXIgLXAgXCIkSkFWQV9IT01FXCI7ICAgICB0YXIgLS1leHRyYWN0ICAgICAgICAgLS1maWxlIC90bXAvb3Blbmpkay50YXIuZ3ogICAgICAgICAtLWRpcmVjdG9yeSBcIiRKQVZBX0hPTUVcIiAgICAgICAgIC0tc3RyaXAtY29tcG9uZW50cyAxICAgICAgICAgLS1uby1zYW1lLW93bmVyICAgICA7ICAgICBybSAtZiAvdG1wL29wZW5qZGsudGFyLmd6OyAjIGJ1aWxka2l0IiwiY29tbWVudCI6ImJ1aWxka2l0LmRvY2tlcmZpbGUudjAifSx7ImNyZWF0ZWQiOiIyMDI1LTA0LTIzVDE0OjQ4OjA1WiIsImNyZWF0ZWRfYnkiOiJSVU4gL2Jpbi9zaCAtYyBzZXQgLWV1eDsgICAgIGVjaG8gXCJWZXJpZnlpbmcgaW5zdGFsbCAuLi5cIjsgICAgIGVjaG8gXCJqYXZhIC0tdmVyc2lvblwiOyBqYXZhIC0tdmVyc2lvbjsgICAgIGVjaG8gXCJDb21wbGV0ZS5cIiAjIGJ1aWxka2l0IiwiY29tbWVudCI6ImJ1aWxka2l0LmRvY2tlcmZpbGUudjAifSx7ImNyZWF0ZWQiOiIyMDI1LTA0LTIzVDE0OjQ4OjA1WiIsImNyZWF0ZWRfYnkiOiJDT1BZIC0tY2htb2Q9NzU1IGVudHJ5cG9pbnQuc2ggL19fY2FjZXJ0X2VudHJ5cG9pbnQuc2ggIyBidWlsZGtpdCIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIn0seyJjcmVhdGVkIjoiMjAyNS0wNC0yM1QxNDo0ODowNVoiLCJjcmVhdGVkX2J5IjoiRU5UUllQT0lOVCBbXCIvX19jYWNlcnRfZW50cnlwb2ludC5zaFwiXSIsImNvbW1lbnQiOiJidWlsZGtpdC5kb2NrZXJmaWxlLnYwIiwiZW1wdHlfbGF5ZXIiOnRydWV9XSwib3MiOiJsaW51eCIsInJvb3RmcyI6eyJ0eXBlIjoibGF5ZXJzIiwiZGlmZl9pZHMiOlsic2hhMjU2OjcwMDNkMjNjYzIxNzZlYzk4YmEyZjhiM2I0YjliNWYxNDRlZjM3MGUzOWJmY2Y2Mjc1YTkyYjUwNjRiYzkyNjEiLCJzaGEyNTY6NjczOWZmOGY1ZGQ3NjU5YWUxM2UyM2EwNWE5YWE5ZjQ1ODZmMjJjNzNkMjI3Y2Q5NmNhNThhODFkMThhNmMyZiIsInNoYTI1NjozMjhkNDMyMjQyN2E1YmQ0ZDBhNWU1NzUwNjU2NTE2OTY4ODUwMWNiYTQ0MjQ1YmUxNmE5NjM0NDlmMWVhMmU5Iiwic2hhMjU2OmU5YzRjMzMzZjllZjhkYjc3ZDgwYTAwODNkMjQ3YzlhMWM5MmMzZDFjMDlhNWNjNDI3MGZkMjBhMDU1Y2UzNzMiLCJzaGEyNTY6NDM4ZWUxODU3OGQ3MGQ2ZmU2N2I4NDJmZDBlM2FkNDY2YmRkYzI3ODBmODVlNjljMTI1NmQ2YjdmYjJjMzQ3MiJdfX0="
+    }
+  },
+  "distro": {
+    "id": "alpine",
+    "prettyName": "Alpine Linux v3.21"
+  }
+}

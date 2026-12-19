@@ -1,0 +1,90 @@
+// Package collect finds out what a system runs. It only reads.
+package collect
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+)
+
+// Inventory is what one system runs.
+type Inventory struct {
+	Name      string
+	Collected time.Time
+	OS        string // such as "Debian GNU/Linux 13 (trixie)"; empty for a repo
+	Packages  []Package
+	Context   []assess.Fact // facts that bear on every vulnerability
+	Gaps      []string      // what couldn't be read, so that finding nothing isn't taken for safe
+}
+
+// Package is one piece of software.
+type Package struct {
+	Name     string
+	Version  string // empty when it isn't known
+	Type     string // deb, rpm, apk, npm, go-module, binary, ...
+	Source   string // the source package it's built from, if it has another name
+	Packager string // who built it
+	Paths    []string
+	Dev      bool   // only a development dependency
+	Note     string // anything else worth knowing
+}
+
+// Named reports whether the package, or its source package, has one of the names.
+func (p Package) Named(names ...string) bool {
+	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, p.Name) || strings.EqualFold(n, p.Source) })
+}
+
+// Facts gives the packages that match, with the context they need to be judged in.
+func (i Inventory) Facts(match func(Package) bool) []assess.Fact {
+	var facts []assess.Fact
+	for _, p := range i.Packages {
+		if match(p) {
+			facts = append(facts, assess.Fact{Kind: "package", Text: p.describe(i.OS)})
+		}
+	}
+	if len(facts) == 0 {
+		return nil
+	}
+	return append(facts, i.Context...)
+}
+
+func (p Package) describe(os string) string {
+	version := p.Version
+	if version == "" {
+		version = "(version not known)"
+	}
+	var about []string
+	add := func(format string, a ...any) { about = append(about, fmt.Sprintf(format, a...)) }
+	switch p.Type {
+	case "deb", "rpm", "apk":
+		add("%s package", p.Type)
+		if os != "" {
+			add("on %s", os)
+		}
+	case "binary":
+		add("a program in the image that no package manager installed")
+	default:
+		add("%s", p.Type)
+	}
+	if p.Source != "" && p.Source != p.Name {
+		add("from source package %s", p.Source)
+	}
+	if p.Packager != "" {
+		// the distribution's name in a package's version proves nothing: nginx.org's
+		// own packages look like Debian's
+		add("packaged by %s", p.Packager)
+	}
+	if p.Dev {
+		add("a development dependency only")
+	}
+	if len(p.Paths) > 0 && p.Type != "deb" && p.Type != "rpm" && p.Type != "apk" {
+		add("in %s", strings.Join(p.Paths, ", "))
+	}
+	if p.Note != "" {
+		add("%s", p.Note)
+	}
+	return fmt.Sprintf("%s %s (%s)", p.Name, version, strings.Join(about, ", "))
+}

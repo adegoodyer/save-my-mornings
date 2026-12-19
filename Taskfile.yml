@@ -48,6 +48,11 @@ tasks:
     cmds:
       - go run ./internal/replay/score {{.CLI_ARGS}}
 
+  facts:
+    desc: Show what's collected from an image or folder, such as task facts -- -names nginx nginx:1.29.3
+    cmds:
+      - go run ./internal/collect/show {{.CLI_ARGS}}
+
   vuln:
     desc: Look for known vulnerabilities the code can reach
     cmds:

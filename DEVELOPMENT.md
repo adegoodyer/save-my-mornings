@@ -12,6 +12,8 @@ internal/
   assess/            the assessor: its rules for Claude and the code that checks the answer
   claude/            runs Claude Code with no tools
   cli/               the commands
+  collect/           what a repo or image runs
+    show/            prints it, for trying things out
   cve/               reads CVE records
   replay/            loads the replay cases and refuses mistakes in them
     score/           runs the assessor on them
@@ -32,6 +34,7 @@ task build               # bin/smm
 task install             # ~/go/bin/smm
 task diagrams            # after changing docs/images/src/diagrams.py
 task release:snapshot    # the release archives, in dist/
+task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task replay              # score the assessor. Uses your Claude login, about 26 calls
 ```
 

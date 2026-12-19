@@ -1,0 +1,125 @@
+package collect
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Syft runs the syft command, which finds the packages.
+type Syft struct {
+	Command string // default "syft"
+}
+
+// report is the part of Syft's own JSON that's used here.
+type report struct {
+	Artifacts []struct {
+		Name, Version, Type string
+		Locations           []struct{ Path string }
+		Metadata            json.RawMessage
+	}
+	Source struct {
+		Metadata struct {
+			ManifestDigest, Architecture string
+			Config                       []byte // the image's config, as JSON
+		}
+	}
+	Distro struct{ ID, Name, PrettyName string }
+}
+
+func (s Syft) scan(ctx context.Context, args ...string) (report, error) {
+	var r report
+	command := s.Command
+	if command == "" {
+		command = "syft"
+	}
+	cmd := exec.CommandContext(ctx, command, append([]string{"scan", "--quiet", "--output", "syft-json"}, args...)...)
+	// Syft leaves npm's development packages out unless asked. A development server that's
+	// open to the network is worth knowing about.
+	cmd.Env = append(os.Environ(), "SYFT_CHECK_FOR_APP_UPDATE=false", "SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES=true")
+	// It also obeys a .syft.yaml in the folder it runs in, so a repo could hide packages
+	// from its own scan. An empty folder has none.
+	dir, err := os.MkdirTemp("", "smm-")
+	if err != nil {
+		return r, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return r, errors.New("syft isn't installed: see https://github.com/anchore/syft#installation")
+		}
+		return r, fmt.Errorf("syft: %w: %s", err, lastLine(stderr.String()))
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &r); err != nil {
+		return r, fmt.Errorf("syft's output: %w", err)
+	}
+	return r, nil
+}
+
+var sourceRPM = regexp.MustCompile(`-[^-]+-[^-]+\.src\.rpm$`)
+
+// packages turns Syft's list into ours: one entry for each name and version.
+func (r report) packages() []Package {
+	var out []Package
+	index := map[string]int{}
+	for _, a := range r.Artifacts {
+		if a.Name == "" {
+			continue
+		}
+		p := Package{Name: a.Name, Version: a.Version, Type: a.Type}
+		var m struct {
+			Source, Maintainer, OriginPackage, SourceRpm, Vendor string
+			Release                                              struct{ Implementor string }
+		}
+		if json.Unmarshal(a.Metadata, &m) == nil { // some kinds have another shape, or none
+			switch a.Type {
+			case "deb":
+				p.Source, p.Packager = m.Source, name(m.Maintainer)
+			case "apk":
+				p.Source, p.Packager = m.OriginPackage, name(m.Maintainer)
+			case "rpm":
+				p.Source, p.Packager = sourceRPM.ReplaceAllString(m.SourceRpm, ""), m.Vendor
+			case "binary":
+				p.Packager = m.Release.Implementor
+			}
+		}
+		for _, l := range a.Locations {
+			if path := strings.TrimPrefix(l.Path, "/"); !slices.Contains(p.Paths, path) {
+				p.Paths = append(p.Paths, path)
+			}
+		}
+		key := p.Type + "\x00" + p.Name + "\x00" + p.Version
+		if i, seen := index[key]; seen {
+			for _, path := range p.Paths {
+				if !slices.Contains(out[i].Paths, path) {
+					out[i].Paths = append(out[i].Paths, path)
+				}
+			}
+			continue
+		}
+		index[key] = len(out)
+		out = append(out, p)
+	}
+	return out
+}
+
+// name drops the email address from "Name <address>".
+func name(s string) string {
+	n, _, _ := strings.Cut(s, " <")
+	return strings.TrimSpace(n)
+}
+
+func lastLine(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	return lines[len(lines)-1]
+}
