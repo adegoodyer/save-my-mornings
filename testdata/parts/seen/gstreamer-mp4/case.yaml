@@ -1,0 +1,19 @@
+cve: CVE-2026-127014
+name: gstreamer-mp4
+published: 2026-12-17T10:49:53Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-127014
+    versions:
+      - { at: 2026-12-17T10:49:53Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "the MP4 reader is a plugin in gstreamer1.0-plugins-good"
+    facts:
+      - { kind: package, text: "libgstreamer1.0-0 1.24.2-1ubuntu0.3 (deb package, on Ubuntu 24.04.5 LTS, from source package gstreamer1.0)" }
+      - { kind: related packages, text: "Of the 911 packages on this system, only these come from the source package gstreamer1.0 or have \"gstreamer\" in their name: libgstreamer1.0-0 1.24.2-1ubuntu0.3. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2026-12-17T10:49:53Z, verdict: not_sure, accept: [affected], part_missing: true }

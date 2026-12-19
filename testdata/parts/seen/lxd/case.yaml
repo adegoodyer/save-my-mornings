@@ -1,0 +1,20 @@
+cve: CVE-2026-153042
+name: lxd
+published: 2026-12-18T15:11:03Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-153042
+    versions:
+      - { at: 2026-12-18T15:11:03Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "only a loader and a script that offers to install LXD"
+    facts:
+      - { kind: package, text: "lxd-agent-loader 0.7ubuntu0.1 (deb package, on Ubuntu 24.04.5 LTS)" }
+      - { kind: package, text: "lxd-installer 4ubuntu0.1 (deb package, on Ubuntu 24.04.5 LTS, from source package lxd-agent-loader)" }
+      - { kind: related packages, text: "Of the 702 packages on this system, only these come from the source package lxd-agent-loader or have \"lxd\" in their name: lxd-agent-loader 0.7ubuntu0.1, lxd-installer 4ubuntu0.1. Snaps are included. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2026-12-18T15:11:03Z, verdict: not_sure, accept: [affected], part_missing: true }

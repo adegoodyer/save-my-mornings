@@ -103,6 +103,38 @@ func TestAnswersThatDontHoldUpBecomeNotSure(t *testing.T) {
 	}
 }
 
+// What else is installed shows that a part seems to be missing. It can't clear anything, but
+// nobody needs to be told.
+func TestRelatedPackagesAreOnlyAHint(t *testing.T) {
+	r := Request{CVE: "CVE-2099-0001", Documents: request.Documents[:2], Facts: []Fact{ // E1, E2
+		{Kind: "package", Text: "thing-libs 1.9"},                     // E3
+		{Kind: RelatedPackages, Text: "only these: thing-libs 1.9"},   // E4
+		{Kind: "setting", Text: `related packages, says the setting`}, // E5
+	}}
+	missing := []string{"E4", "only these: thing-libs 1.9", "E1", "Fixed in 2.0."}
+	for _, tt := range []struct {
+		name, answer string
+		verdict      Verdict
+		missing      bool
+	}{
+		{"not sure, with the part missing", answer("not_sure", "present", "no", missing...), NotSure, true},
+		{"safe because it's missing", answer("not_affected", "present", "no", missing...), NotSure, true},
+		{"and quoting the package as well", answer("not_affected", "present", "no", append([]string{"E3", "thing-libs 1.9"}, missing...)...), NotSure, true},
+		{"other software because it's missing", answer("unrelated", "present", "no", missing...), NotSure, true},
+		{"safe as it isn't used, from the list", answer("not_affected", "used", "no", missing...), NotSure, false},
+		{"on a blog's word", answer("not_sure", "present", "no", "E4", "only these: thing-libs 1.9", "E2", "Nobody uses turbo."), NotSure, false},
+		{"with an invented quote", answer("not_sure", "present", "no", append([]string{"E4", "thing-server isn't here"}, missing...)...), NotSure, false},
+		{"from a fact that only says it's the list", answer("not_sure", "present", "no", "E5", "related packages", "E1", "Fixed in 2.0."), NotSure, false},
+		{"not sure whether it's there", answer("not_sure", "present", "not_sure", missing...), NotSure, false},
+		{"affected, whatever the list says", answer("affected", "present", "yes", "E3", "thing-libs 1.9", "E4", "only these"), Affected, false},
+	} {
+		got, err := Assess(t.Context(), &says{answer: tt.answer}, r)
+		if err != nil || got.Verdict != tt.verdict || got.PartMissing != tt.missing {
+			t.Errorf("%s: got %s, part missing %t, %v", tt.name, got.Verdict, got.PartMissing, err)
+		}
+	}
+}
+
 func TestNoAnswerIsAnErrorNotAVerdict(t *testing.T) {
 	for _, m := range []*says{{err: errors.New("usage limit")}, {answer: "sorry"}} {
 		if got, err := Assess(t.Context(), m, request); err == nil || got.Verdict != "" {

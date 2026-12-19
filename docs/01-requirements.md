@@ -74,6 +74,7 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | D5 | Systems with the same facts are assessed once | 1 |
 | D6 | Assesses again when the facts, the case file or a fix change | 1 |
 | D7 | Says what an attacker would gain and who can reach it. This sets the urgency, not the published rating | 1 |
+| D8 | Doesn't alert about a part that isn't installed, such as a server when only its client library is. Never calls that safe | 1 |
 
 ### Tell
 | # | Requirement | Phase |

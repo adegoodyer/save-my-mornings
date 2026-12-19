@@ -24,6 +24,16 @@ func TestUrgency(t *testing.T) {
 		{NotAffected, "control", "yes", "yes", Confirmed, Fine},
 		{Unrelated, "control", "yes", "yes", Confirmed, Fine},
 	} {
+		if tt.verdict == NotSure {
+			a := Assessment{Verdict: NotSure, Gains: tt.gains, PartMissing: true}
+			want := Later
+			if tt.exploit == Confirmed {
+				want = Soon // worth a look, even if it's probably not there
+			}
+			if got := a.Urgency(tt.exploit); got != want {
+				t.Errorf("%+v, without the part that has the fault: got %q", tt, got)
+			}
+		}
 		a := Assessment{Verdict: tt.verdict, Gains: tt.gains, Answers: []Answer{{Question: "exposed", Answer: tt.exposed}, {Question: "attacker_input", Answer: tt.used}}}
 		if got := a.Urgency(tt.exploit); got != tt.want {
 			t.Errorf("%+v: got %q", tt, got)

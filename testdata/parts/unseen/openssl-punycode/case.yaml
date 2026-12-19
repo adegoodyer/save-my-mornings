@@ -1,0 +1,20 @@
+cve: CVE-2022-3602
+name: openssl-punycode
+published: 2022-11-01T00:00:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-3602
+    versions:
+      - { at: 2022-11-01T00:00:00Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "there is no openssl command, but libcrypto is in libssl3"
+    facts:
+      - { kind: package, text: "libssl3 3.0.5-4 (deb package, on debian bookworm/sid, from source package openssl)" }
+      - { kind: related packages, text: "Of the 104 packages on this system, only these come from the source package openssl or have \"openssl\" in their name: libssl3 3.0.5-4. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "nginx is running" }
+    expect:
+      - { from: 2022-11-01T00:00:00Z, verdict: affected, accept: [not_sure], part_missing: false }

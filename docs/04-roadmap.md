@@ -33,12 +33,13 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.7 | facts from clusters |
 | ✅ 2026-12-19 | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
 | ✅ 2026-12-19 | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers Q2 |
-| ⬜ | 1.10 | `explain`, with the offer to look |
-| ⬜ | 1.11 | `check`, `status` and `history` |
-| ⬜ | 1.12 | `config`, profiles and `doctor` |
-| ⬜ | 1.13 | `sources suggest` |
-| ⬜ | 1.14 | two weeks of daily use, then the acceptance tests |
-| ⬜ | 1.15 | the Claude Code skill: ask about a verdict in chat |
+| ✅ 2026-12-19 | 1.10 | what isn't installed: no alerts about a server when only its client library is there. The [numbers](measurements.md#what-isnt-installed) |
+| ⬜ | 1.11 | `explain`, with the offer to look |
+| ⬜ | 1.12 | `check`, `status` and `history` |
+| ⬜ | 1.13 | `config`, profiles and `doctor` |
+| ⬜ | 1.14 | `sources suggest` |
+| ⬜ | 1.15 | two weeks of daily use, then the acceptance tests |
+| ⬜ | 1.16 | the Claude Code skill: ask about a verdict in chat |
 
 ## Phase 2 - Server and Collectors
 Release: **1.1**

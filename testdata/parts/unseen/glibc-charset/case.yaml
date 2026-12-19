@@ -1,0 +1,21 @@
+cve: CVE-2024-2961
+name: glibc-charset
+published: 2024-04-17T17:27:40Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2024-2961
+    versions:
+      - { at: 2024-04-17T17:27:40Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "some distributions put the character sets in a package of their own. Debian keeps them in libc6"
+    facts:
+      - { kind: package, text: "libc-bin 2.36-9+deb12u4 (deb package, on debian 12.5, from source package glibc)" }
+      - { kind: package, text: "libc6 2.36-9+deb12u4 (deb package, on debian 12.5, from source package glibc)" }
+      - { kind: related packages, text: "Of the 97 packages on this system, only these come from the source package glibc or have \"glibc\" in their name: libc-bin 2.36-9+deb12u4, libc6 2.36-9+deb12u4. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "php-fpm is running" }
+    expect:
+      - { from: 2024-04-17T17:27:40Z, verdict: affected, accept: [not_sure], part_missing: false }

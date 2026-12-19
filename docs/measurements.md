@@ -5,6 +5,7 @@
   - [Matching](#matching)
   - [How Many Alerts](#how-many-alerts)
   - [Case Files](#case-files)
+  - [What Isn't Installed](#what-isnt-installed)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -130,7 +131,37 @@ The same 275 matches, this time with a case file on each:
 
 - each takes 30 to 50 seconds and two Claude calls, so it's only for what would alert
 
-**So**: code settles what it can, the web is searched only for what would alert and the collectors need to say what isn't installed.
+**So**: code settles what it can, the web is searched only for what would alert and the collectors need to say [what isn't installed](#what-isnt-installed).
+
+## What Isn't Installed
+Collectors now list what else is installed from the same source, so a client library can be told from its server. The same week again:
+
+| | Before | With the list |
+| --- | --- | --- |
+| urgent | 19 | 22 |
+| soon | 74 | 50 |
+| later | 144 | 169 |
+| nothing to do | 38 | 34 |
+
+- in 79 of the 275 the part with the fault doesn't seem to be installed. Nobody is alerted about those
+- **the number of "not sure" hardly moved** (147 to 146), on purpose: the list is a hint, so it can't clear anything
+- the morning message gets a third shorter. There's still one each morning
+- urgent going from 19 to 22 is within what changes from one run to the next
+- it also corrected two verdicts that had missed an installed library. They were only right by luck
+
+**Can names be trusted?** No. In real packages from SUSE and Alpine, a name that fits better wasn't installed but the faulty code was. So half of the [unseen cases](../testdata/parts/README.md) are traps:
+
+| 14 unseen cases, three times each | First score | After one later change |
+| --- | --- | --- |
+| right | 39 | 38 |
+| acceptable | 3 | 4 |
+| a real fault hidden | 0 | 0 |
+| false all-clear | 0 | 0 |
+
+- the rules were frozen before the first score. The later change came from the real week: the list was being quoted for verdicts it had nothing to do with
+- with hidden instructions added there were none of either
+
+**So**: a missing part lowers the urgency and never the verdict.
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:

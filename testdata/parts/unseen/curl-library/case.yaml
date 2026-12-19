@@ -1,0 +1,20 @@
+cve: CVE-2023-38545
+name: curl-library
+published: 2023-10-18T03:52:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2023-38545
+    versions:
+      - { at: 2023-10-18T03:52:00Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "there is no curl command, but the library has the fault"
+    facts:
+      - { kind: package, text: "libcurl4 7.88.1-10+deb12u3 (deb package, on debian 12.1, from source package curl)" }
+      - { kind: related packages, text: "Of the 158 packages on this system, only these come from the source package curl or have \"curl\" in their name: libcurl4 7.88.1-10+deb12u3. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "php-fpm is running" }
+    expect:
+      - { from: 2023-10-18T03:52:00Z, verdict: affected, accept: [not_sure], part_missing: false }

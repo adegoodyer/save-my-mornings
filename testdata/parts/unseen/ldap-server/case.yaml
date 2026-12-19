@@ -1,0 +1,20 @@
+cve: CVE-2022-29155
+name: ldap-server
+published: 2022-05-04T19:06:09Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-29155
+    versions:
+      - { at: 2022-05-04T19:06:09Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "the SQL backend is part of slapd"
+    facts:
+      - { kind: package, text: "libldap-2.4-2 2.4.57+dfsg-3 (deb package, on debian 11.3, from source package openldap)" }
+      - { kind: package, text: "libldap-common 2.4.57+dfsg-3 (deb package, on debian 11.3, from source package openldap)" }
+      - { kind: related packages, text: "Of the 139 packages on this system, only these come from the source package openldap or have \"openldap\" in their name: libldap-2.4-2 2.4.57+dfsg-3, libldap-common 2.4.57+dfsg-3. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2022-05-04T19:06:09Z, verdict: not_sure, accept: [affected], part_missing: true }

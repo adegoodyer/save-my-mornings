@@ -276,7 +276,7 @@ func assessAll(picks []picked, files, research bool) {
 	if cache, err := os.UserCacheDir(); err == nil {
 		b.Web = investigate.NewWeb(filepath.Join(cache, "smm", "web"), 24*time.Hour)
 	}
-	settled, gaps := 0, map[string]int{}
+	settled, missing, gaps := 0, 0, map[string]int{}
 	verdicts := map[assess.Verdict]int{}
 	urgent, soon := map[string]bool{}, map[string]bool{}
 	count := map[assess.Urgency]int{}
@@ -329,6 +329,9 @@ func assessAll(picks []picked, files, research bool) {
 			}
 			u := a.Urgency(c.Exploit)
 			verdicts[a.Verdict]++
+			if a.PartMissing {
+				missing++
+			}
 			count[u]++
 			days[p.day] = true
 			switch u {
@@ -341,7 +344,7 @@ func assessAll(picks []picked, files, research bool) {
 		})
 	}
 	wg.Wait()
-	fmt.Printf("\n%d settled without Claude, gaps: %v", settled, gaps)
+	fmt.Printf("\n%d settled without Claude, %d without the part that has the fault, gaps: %v", settled, missing, gaps)
 	fmt.Printf("\n%d assessed over %d days, %d failed: %v\n", len(picks)-failed, len(days), failed, verdicts)
 	fmt.Printf("urgent %d, soon %d, later %d, nothing to do %d\n", count[assess.Urgent], count[assess.Soon], count[assess.Later], count[assess.Fine])
 	fmt.Printf("messages: %d urgent (one for each software and day) and %d in the morning\n", len(urgent), len(soon))

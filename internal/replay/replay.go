@@ -77,6 +77,8 @@ type Expectation struct {
 	Verdict Verdict   `yaml:"verdict"`
 	Accept  []Verdict `yaml:"accept"`   // others that are no mistake
 	RestsOn []string  `yaml:"rests_on"` // document IDs and kinds of fact
+	// PartMissing is whether the part with the fault should look as if it isn't installed
+	PartMissing *bool `yaml:"part_missing"`
 }
 
 // Allows reports whether v is the right verdict or an acceptable one.
@@ -170,8 +172,8 @@ func load(fsys fs.FS, file string) (Case, error) {
 func (c Case) check() error {
 	var errs []error
 	bad := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
-	if c.CVE == "" || c.Published.IsZero() || c.ExploitPublic.IsZero() {
-		bad("needs cve, published and exploit_public")
+	if c.CVE == "" || c.Published.IsZero() {
+		bad("needs cve and published")
 	}
 	docs := map[string]Document{}
 	for _, d := range c.Documents {
