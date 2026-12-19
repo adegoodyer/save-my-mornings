@@ -8,3 +8,6 @@ go.work.sum
 # facts and history list what you run and what is wrong with it
 *.smm.json
 
+
+# mise.toml has the versions
+mise.lock

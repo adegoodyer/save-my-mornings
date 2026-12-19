@@ -2,15 +2,17 @@
 
 **Automated exploit triage for repositories, container images, Linux servers and Kubernetes clusters.**
 
-[![Status: design](https://img.shields.io/badge/status-design-orange.svg)](docs/04-roadmap.md)
-[![Last commit](https://img.shields.io/github/last-commit/adegoodyer/save-my-mornings)](https://github.com/adegoodyer/save-my-mornings/commits)
-[![Issues](https://img.shields.io/github/issues/adegoodyer/save-my-mornings)](https://github.com/adegoodyer/save-my-mornings/issues)
+[![Status: in development](https://img.shields.io/badge/status-in%20development-orange.svg)](docs/04-roadmap.md)
+[![CI](https://github.com/adegoodyer/save-my-mornings/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/adegoodyer/save-my-mornings/actions/workflows/ci.yml)
+[![Vulnerabilities](https://github.com/adegoodyer/save-my-mornings/actions/workflows/vulnerabilities.yml/badge.svg?branch=master)](https://github.com/adegoodyer/save-my-mornings/actions/workflows/vulnerabilities.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/adegoodyer/save-my-mornings)](go.mod)
+[![Go Reference](https://pkg.go.dev/badge/github.com/adegoodyer/save-my-mornings.svg)](https://pkg.go.dev/github.com/adegoodyer/save-my-mornings)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 `smm` monitors newly published vulnerabilities and exploits, compares them with the software you run and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
 
 > [!IMPORTANT]
-> This project is at the design stage and can't be installed yet. The commands and output below show the intended behaviour.
+> This project is in early development and can't check anything yet. The commands and output below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -118,11 +120,12 @@ smm check
 | [Walkthrough](docs/walkthrough.md) | one example exploit, from announcement to fix |
 | [How Claude is used](docs/claude.md) | what is sent, what is returned, how it's checked |
 | [Configuration](docs/configuration.md) | settings and defaults |
+| [Development](DEVELOPMENT.md) | code layout, tasks, releases |
 | [Security policy](SECURITY.md) | reporting a vulnerability |
 | [Changelog](CHANGELOG.md) | changes in each release |
 
 ## Contributing
-Comments on the design are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Comments on the design and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 [MIT](LICENSE). Not affiliated with Anthropic.

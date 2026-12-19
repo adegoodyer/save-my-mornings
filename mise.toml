@@ -1,0 +1,6 @@
+# Tool versions for local work and CI. Go here builds the releases; go.mod has the minimum.
+[tools]
+go = "1.27.5"
+task = "3.55.0"
+goreleaser = "2.20.6"
+golangci-lint = "2.16.0"

@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | ✅ 2026-12-18 | 0.1 | design, README and project docs on GitHub |
 | ✅ 2026-12-18 | 0.2 | requirements, acceptance tests and this roadmap |
-| ⬜ | 0.3 | Go skeleton, Taskfile, CI, vulnerability checks, releases, Renovate and their badges |
+| ✅ 2026-12-19 | 0.3 | Go skeleton, Taskfile, CI, vulnerability checks, releases, Renovate and their badges |
 
 ## Phase 1 - Local CLI
 Release: **1.0**

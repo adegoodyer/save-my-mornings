@@ -1,0 +1,63 @@
+version: "3"
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - "{{.TASK_EXE}} --list"
+
+  build:
+    desc: Build bin/smm
+    cmds:
+      - go build -ldflags "-X main.version={{.VERSION}}" -o bin/smm ./cmd/smm
+
+  install:
+    desc: Install smm to ~/go/bin
+    cmds:
+      - go install -ldflags "-X main.version={{.VERSION}}" ./cmd/smm
+
+  test:
+    desc: Run the tests
+    cmds:
+      - go test -race ./...
+
+  lint:
+    desc: Check formatting, go vet, golangci-lint and that go.mod is tidy
+    cmds:
+      - test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - go vet ./...
+      - mise exec -- golangci-lint run
+      - go mod tidy -diff
+
+  docs:
+    desc: Check links, requirement coverage and that diagrams are up to date
+    cmds:
+      - python3 scripts/check-docs.py
+
+  diagrams:
+    desc: Draw the diagrams again
+    cmds:
+      - python3 docs/images/src/diagrams.py docs/images
+
+  vuln:
+    desc: Look for known vulnerabilities the code can reach
+    cmds:
+      - go tool -modfile=tools/go.mod govulncheck ./...
+
+  check:
+    desc: Everything CI runs - before pushing
+    cmds:
+      - task: lint
+      - task: test
+      - task: docs
+      - task: vuln
+
+  release:snapshot:
+    desc: Build the release archives into dist/ without publishing
+    cmds:
+      - mise exec -- goreleaser check
+      - mise exec -- goreleaser release --snapshot --clean

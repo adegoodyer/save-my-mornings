@@ -5,5 +5,6 @@
 ## Checklist
 
 - [ ] Matches [the design](https://github.com/adegoodyer/save-my-mornings/blob/master/docs/02-design.md), or changes it
-- [ ] No real system, company or system names
+- [ ] `task check` passes
+- [ ] No real system or company names
 - [ ] A line in `CHANGELOG.md` for anything a user would notice
