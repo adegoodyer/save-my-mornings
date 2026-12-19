@@ -10,9 +10,11 @@
 cmd/smm/             terminal, signals, version -> internal/cli
 internal/
   cli/               the commands
+  replay/            loads the replay cases and refuses mistakes in them
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 scripts/             checks for the docs
+testdata/replay/     past vulnerabilities, hour by hour, to score verdicts
 tools/               go.mod of its own that pins govulncheck
 ```
 
@@ -32,6 +34,7 @@ task release:snapshot    # the release archives, in dist/
 - results go to standard output, messages to standard error
 - exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
 - tests never call Claude or the internet
+- a new [replay case](testdata/replay/README.md) needs dated sources. Never guess when something became public
 - a new requirement needs an acceptance test. `task docs` checks
 
 ## Releasing

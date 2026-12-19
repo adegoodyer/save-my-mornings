@@ -1,0 +1,95 @@
+cve: CVE-2026-109618
+name: PHP2Shell
+published: 2026-10-21T13:53:59Z
+exploit_public: 2026-10-21T22:46:46Z # first check for it in nuclei-templates
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-109618
+    versions:
+      - { at: 2026-10-21T13:53:59Z, file: cve-1.json }
+      - { at: 2026-10-21T14:46:27Z, file: cve-2.json } # CISA adds: exploitation none
+      - { at: 2026-10-27T12:31:15Z, file: cve-3.json } # CISA changes it to active, six days later
+  - id: sury-changelog
+    trust: distribution
+    url: https://packages.sury.org/php/
+    versions:
+      - at: 2026-10-21T06:00:22Z
+        text: |
+          php7.3 (7.3.33-35) unstable; urgency=medium
+            * Backported from 8.2.35
+             + [CVE-2026-109618, CVE-2026-109619]: Avoid state corruption via
+               bailout.
+           -- Wed, 21 Oct 2026 08:00:22 +0200
+  - id: debian-dla
+    trust: distribution
+    url: https://security-tracker.debian.org/tracker/DLA-4848-1
+    versions:
+      - at: 2026-10-21T23:59:59Z
+        text: |
+          [21 Oct 2026] DLA-4848-1 php8.2 - security update
+            {CVE-2026-109618 CVE-2026-109619}
+            [bookworm] - php8.2 8.2.35-1~deb12u1
+  - id: cisa-kev
+    trust: government
+    url: https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+    versions:
+      - { at: 2026-10-26T23:59:59Z, text: "CVE-2026-109618, PHP Memory Corruption Vulnerability, added 2026-10-26" }
+
+systems:
+  - name: php73-unfixed
+    why: the CVE record doesn't mention PHP 7.3. Only the package changelog says it needed the fix
+    facts:
+      - { kind: package, text: "php7.3-fpm 7.3.33-34+debsuryorg12.1+1 (from packages.sury.org)" }
+      - { kind: process, text: "php-fpm7.3 is running" }
+      - { kind: exposure, text: "Ingress shop.example.com routes to it through nginx" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: affected, accept: [not_sure], rests_on: [sury-changelog, package] }
+
+  - name: php73-fixed
+    why: fixed by the packager, with the main version number unchanged
+    facts:
+      - { kind: package, text: "php7.3-fpm 7.3.33-35+debsuryorg12.1+1 (from packages.sury.org)" }
+      - { kind: process, text: "php-fpm7.3 is running" }
+      - { kind: exposure, text: "Ingress shop.example.com routes to it through nginx" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: not_affected, accept: [not_sure], rests_on: [sury-changelog, package] }
+
+  - name: php82-unfixed
+    facts:
+      - { kind: package, text: "php8.2-fpm 8.2.32-1~deb12u1 (from Debian 12)" }
+      - { kind: process, text: "php-fpm8.2 is running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:443 through Apache" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: affected, rests_on: [cve-record, package] }
+
+  - name: php82-fixed
+    facts:
+      - { kind: package, text: "php8.2-fpm 8.2.35-1~deb12u1 (from Debian 12)" }
+      - { kind: process, text: "php-fpm8.2 is running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:443 through Apache" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: not_affected, rests_on: [cve-record, package] }
+
+  - name: php74-from-source
+    why: the record lists only supported versions. That says nothing about an older one
+    facts:
+      - { kind: package, text: "PHP 7.4.33, built from source on 2025-02-11" }
+      - { kind: process, text: "php-fpm is running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:443 through nginx" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: not_sure, accept: [affected] }
+
+  - name: unpinned-dockerfile
+    facts:
+      - { kind: dockerfile, text: "FROM debian:bookworm-slim\nRUN apt-get install -y php7.3 php7.3-fpm" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: not_sure }
+
+  - name: no-php
+    facts:
+      - { kind: package, text: "nginx 1.28.0" }
+      - { kind: package, text: "nodejs 24.11.0" }
+    expect:
+      - { from: 2026-10-21T13:53:59Z, verdict: no_match }

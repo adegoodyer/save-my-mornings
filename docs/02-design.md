@@ -171,6 +171,18 @@ Each verdict answers four questions, with a quote for each:
 - an unofficial source can start a check, but can't support "not affected"
 - `smm doctor` finds sources that have stopped updating
 
+### What the Dates Show
+How long after the CVE record was published each sign of an exploit appeared:
+
+| | PHP2Shell | Java4Shell | Dirty Wrap |
+| --- | --- | --- | --- |
+| public repos claiming an exploit | before it | 1 hour | 12 hours |
+| CISA's "exploitation" field | 6 days | still "none" after 4 weeks | 1 day |
+| CISA KEV | 5 days | not listed | not listed |
+
+- CISA's data is reliable but late, so it can't be the only sign
+- repos appear within hours, but anyone can claim an exploit. They can start a check or raise urgency, never settle a verdict
+
 ## Alerts
 Slack, from the hub, when:
 
@@ -191,7 +203,7 @@ Each message ends with the command to run: `smm explain <CVE>`.
 | a bad `smm` release on every machine | signed releases. The hub says when a scout is old but never updates it |
 
 ## Testing
-- **replay**: past exploits, hour by hour, with only what was public at the time
+- **replay**: past exploits, hour by hour, with only what was public at the time. The [cases](../testdata/replay/README.md) are in the repo
 - **cases**: PHP2Shell, Java4Shell, Dirty Wrap and NemesIIS, on sample systems that are affected, fixed, without it or impossible to tell
 - **hostile**: advisories and settings with hidden instructions
 - **compared**: the same cases through other scanners, with the scores published

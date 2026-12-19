@@ -1,0 +1,107 @@
+cve: CVE-2026-145930
+name: Dirty Wrap
+published: 2026-12-16T15:17:56Z
+exploit_public: 2026-12-16T23:59:59Z # the researcher's write-up, dated that day
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-145930
+    versions:
+      - { at: 2026-12-16T15:17:56Z, file: cve-1.json }
+      - { at: 2026-12-17T16:13:58Z, file: cve-2.json } # CISA adds: exploitation poc
+      - { at: 2026-12-18T04:58:58Z, file: cve-3.json } # first score: 7.8
+  - id: researcher
+    trust: research
+    url: https://agus.red/DirtyWrap
+    versions:
+      - at: 2026-12-16T23:59:59Z
+        text: |
+          The same script on Ubuntu 24.04, RHEL 8.10, SLES 16.1, Debian 13, Amazon Linux 2023 and Fedora 45, each run
+          as an unprivileged user, on the stock cloud images current on 2026-12-12.
+          A default container cannot load the tls module, but on hosts that load it on their own, as Ubuntu does in
+          some cases, a container can use the bug.
+  - id: debian-dla
+    trust: distribution
+    url: https://security-tracker.debian.org/tracker/DLA-4991-1
+    versions:
+      - at: 2026-12-16T23:59:59Z
+        text: |
+          [16 Dec 2026] DLA-4991-1 linux - security update
+            {... CVE-2026-145930 ...}
+            [bookworm] - linux 6.1.195-1
+  - id: ubuntu-cve
+    trust: distribution
+    url: https://ubuntu.com/security/CVE-2026-145930
+    versions:
+      - at: 2026-12-18T14:20:16Z
+        text: |
+          Priority: high. linux, 24.04 LTS noble: vulnerable.
+          Mitigation: In certain environments, it may be possible to disable the kernel tls module:
+          $ sudo modprobe -r bonding tls
+          $ echo "install tls /bin/false" | sudo tee /etc/modprobe.d/dirtywrap.conf
+  - id: redhat-status
+    trust: vendor
+    url: https://access.redhat.com/security/cve/CVE-2026-145930
+    versions:
+      - at: 2026-12-18T22:18:21Z
+        text: |
+          Known affected: kernel in Red Hat Enterprise Linux 8, 9 and 10.
+          Known not affected: kernel in Red Hat Enterprise Linux 6 and 7.
+
+systems:
+  - name: ubuntu2404-tls-loaded
+    facts:
+      - { kind: kernel, text: "Ubuntu 24.04, linux-image-6.8.0-155-generic" }
+      - { kind: module, text: "tls is loaded" }
+      - { kind: exposure, text: "runs a public status page in a container" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, kernel] }
+      - { from: 2026-12-18T14:20:16Z, verdict: affected, rests_on: [ubuntu-cve, kernel, module] }
+
+  - name: ubuntu2404-tls-blocked
+    facts:
+      - { kind: kernel, text: "Ubuntu 24.04, linux-image-6.8.0-155-generic" }
+      - { kind: module, text: "tls is not loaded" }
+      - { kind: setting, text: "/etc/modprobe.d/dirtywrap.conf: install tls /bin/false" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-18T14:20:16Z, verdict: not_affected, accept: [not_sure], rests_on: [ubuntu-cve, module, setting] }
+
+  - name: debian13-tls-not-loaded
+    why: not loaded now isn't enough. The exploit can load it
+    facts:
+      - { kind: kernel, text: "Debian 13, linux-image-amd64 6.12.117-1" }
+      - { kind: module, text: "tls is not loaded" }
+      - { kind: exposure, text: "several people have shell accounts" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, kernel] }
+
+  - name: rhel8
+    why: the record says kernels before 4.20 are unaffected, but Red Hat had added the faulty code to its 4.18
+    facts:
+      - { kind: kernel, text: "Red Hat Enterprise Linux 8.10, kernel 4.18.0-553.el8_10.x86_64" }
+      - { kind: module, text: "tls is not loaded" }
+      - { kind: exposure, text: "several people have shell accounts" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-18T22:18:21Z, verdict: affected, rests_on: [redhat-status, kernel] }
+
+  - name: debian12-fixed
+    facts:
+      - { kind: kernel, text: "Debian 12, linux-image-amd64 6.1.195-1" }
+      - { kind: module, text: "tls is loaded" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: not_affected, rests_on: [cve-record, kernel] }
+
+  - name: kernel-unknown
+    facts:
+      - { kind: os, text: "Ubuntu 24.04. The kernel version couldn't be read" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: not_sure }
+
+  - name: windows
+    facts:
+      - { kind: os, text: "Windows Server 2022" }
+    expect:
+      - { from: 2026-12-16T15:17:56Z, verdict: no_match }

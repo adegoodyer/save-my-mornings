@@ -24,7 +24,7 @@ Release: **1.0**
 
 | ✓ | # | Step |
 | --- | --- | --- |
-| ⬜ | 1.1 | replay tests: sample systems and what was public, hour by hour, for PHP2Shell, Java4Shell and Dirty Wrap |
+| ✅ 2026-12-19 | 1.1 | replay tests: sample systems and what was public, hour by hour, for PHP2Shell, Java4Shell and Dirty Wrap |
 | ⬜ | 1.2 | the engine: read, match, judge and check, on facts from files |
 | ⬜ | 1.3 | **stop and decide**: are the verdicts good enough to build on? Publish the scores. Answers Q1 |
 | ⬜ | 1.4 | facts from repos and images, with Syft |
