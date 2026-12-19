@@ -84,9 +84,9 @@ func (r report) packages() []Package {
 		if json.Unmarshal(a.Metadata, &m) == nil { // some kinds have another shape, or none
 			switch a.Type {
 			case "deb":
-				p.Source, p.Packager = m.Source, name(m.Maintainer)
+				p.Source, p.Packager = m.Source, person(m.Maintainer)
 			case "apk":
-				p.Source, p.Packager = m.OriginPackage, name(m.Maintainer)
+				p.Source, p.Packager = m.OriginPackage, person(m.Maintainer)
 			case "rpm":
 				p.Source, p.Packager = sourceRPM.ReplaceAllString(m.SourceRpm, ""), m.Vendor
 			case "binary":
@@ -113,8 +113,8 @@ func (r report) packages() []Package {
 	return out
 }
 
-// name drops the email address from "Name <address>".
-func name(s string) string {
+// person drops the email address from "Name <address>".
+func person(s string) string {
 	n, _, _ := strings.Cut(s, " <")
 	return strings.TrimSpace(n)
 }

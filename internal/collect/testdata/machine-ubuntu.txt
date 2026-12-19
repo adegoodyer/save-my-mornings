@@ -1,0 +1,48 @@
+@@os
+NAME="Ubuntu"
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+ID=ubuntu
+@@kernel
+Linux
+6.8.0-155-generic
+x86_64
+@@loaded
+tls
+nf_tables
+@@builtin
+kernel/fs/ext4/ext4.ko
+@@loadable
+kernel/net/tls/tls.ko.zst
+kernel/drivers/net/bonding/bonding.ko.zst
+kernel/drivers/infiniband/hw/mlx5/mlx5-ib.ko.zst
+kernel/fs/udf/udf.ko.zst
+@@modprobe
+blacklist bonding
+install udf /bin/false
+install usb-storage /bin/true
+install snd /sbin/modprobe --ignore-install snd
+@@cpu
+flags		: fpu sse4_2 avx2 avx512f avx512_vbmi bmi2
+@@deb
+ii 	linux-image-6.8.0-155-generic	6.8.0-155.155	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
+ii 	linux-image-6.8.0-160-generic	6.8.0-160.160	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
+ii 	linux-image-generic	6.8.0-160.160	linux-meta	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
+rc 	linux-image-6.8.0-31-generic	6.8.0-31.31	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
+ii 	libssl3t64	3.0.13-0ubuntu3.6	openssl	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+ii 	libc6	2.39-0ubuntu8.6	glibc	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
+ii 	nginx	1.30.2-1~noble	nginx	NGINX Packaging <nginx-packaging@f5.com>
+@@rpm
+@@apk
+@@snap
+lxd	5.21.4-1374f39	canonical✓
+@@processes
+dockerd
+nginx
+sshd
+systemd-resolve
+@@listening
+tcp	0.0.0.0:443
+tcp	127.0.0.1:5432
+tcp	[::1]:631
+tcp	[::]:22
+@@end

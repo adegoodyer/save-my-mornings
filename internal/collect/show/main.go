@@ -1,4 +1,4 @@
-// Command show prints the facts collected about an image or a repo, for developers. With
+// Command show prints the facts collected about an image, a repo or a machine, for developers. With
 // -case it also assesses them, using the documents of a replay case and your Claude login.
 package main
 
@@ -20,29 +20,27 @@ import (
 func main() {
 	names := flag.String("names", "", "packages to show, separated by commas; empty for a count of each kind")
 	dir := flag.String("case", "", "folder of a replay case to assess, such as testdata/replay/php2shell")
+	modules := flag.String("modules", "", "kernel modules to check on a machine, separated by commas")
+	cpu := flag.String("cpu", "", "CPU features to check on a machine, separated by commas")
 	flag.Parse()
 	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: show [-names php-fpm,php-cli] [-case testdata/replay/php2shell] <image | folder>")
+		fmt.Fprintln(os.Stderr, "usage: show [-names php-fpm,php-cli] [-modules tls] [-cpu avx512_vbmi] [-case testdata/replay/php2shell] <image | folder | local | ssh:host>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, flag.Arg(0), *names, *dir); err != nil {
+	if err := run(ctx, flag.Arg(0), *names, *modules, *cpu, *dir); err != nil {
 		fmt.Fprintln(os.Stderr, "show:", err)
 		os.Exit(2)
 	}
 }
 
-func run(ctx context.Context, target, names, dir string) error {
-	var syft collect.Syft
-	read := syft.Image
-	if info, err := os.Stat(target); err == nil && info.IsDir() {
-		read = syft.Repo
-	}
-	inv, err := read(ctx, target)
+func run(ctx context.Context, target, names, modules, cpu, dir string) error {
+	inv, checks, err := read(ctx, target, modules, cpu)
 	if err != nil {
 		return err
 	}
+
 	for _, g := range inv.Gaps {
 		fmt.Printf("gap: %s\n", g)
 	}
@@ -54,7 +52,10 @@ func run(ctx context.Context, target, names, dir string) error {
 		fmt.Printf("%s: %d packages %v\n", inv.Name, len(inv.Packages), kinds)
 		return nil
 	}
-	facts := inv.Facts(func(p collect.Package) bool { return p.Named(strings.Split(names, ",")...) })
+	facts := inv.Facts(func(p collect.Package) bool { return p.Named(list(names)...) })
+	if len(facts) > 0 {
+		facts = append(facts, checks...)
+	}
 	fmt.Printf("%s\n", inv.Name)
 	for _, f := range facts {
 		fmt.Printf("  %-10s %s\n", f.Kind, f.Text)
@@ -90,4 +91,39 @@ func run(ctx context.Context, target, names, dir string) error {
 		fmt.Printf("     would check: %s\n", a.NextCheck)
 	}
 	return nil
+}
+
+func read(ctx context.Context, target, modules, cpu string) (collect.Inventory, []assess.Fact, error) {
+	host, remote := strings.CutPrefix(target, "ssh:")
+	if !remote && target != "local" {
+		var syft collect.Syft
+		collector := syft.Image
+		if info, err := os.Stat(target); err == nil && info.IsDir() {
+			collector = syft.Repo
+		}
+		inv, err := collector(ctx, target)
+		return inv, nil, err
+	}
+	var m collect.Machine
+	var err error
+	if remote {
+		m, err = collect.Machines{}.Remote(ctx, host)
+	} else {
+		m, err = collect.Machines{}.Local(ctx)
+	}
+	if err != nil {
+		return collect.Inventory{}, nil, err
+	}
+	var checks []assess.Fact
+	for _, n := range list(modules) {
+		checks = append(checks, m.Module(n))
+	}
+	for _, n := range list(cpu) {
+		checks = append(checks, m.CPUFeature(n))
+	}
+	return m.Inventory, checks, nil
+}
+
+func list(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' })
 }

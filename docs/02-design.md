@@ -140,6 +140,18 @@ Check the wiki's nginx settings now? This only reads them. [Y/n]
 - **gaps** are named, such as a `package.json` with no lockfile. Finding nothing never means there's nothing
 - images named in Kubernetes or Compose files aren't read from the repo. The cluster's collector sees what's really running
 
+### Machines
+One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs it locally or sends it over SSH, with your own `ssh` command and config. A collector runs the same one.
+
+- it only reads and needs no root. Nothing is installed or left behind
+- it gives the packages with who built them, the kernel that's running, its modules, the CPU's features, programs running and ports open
+- **programs by name only**: their arguments can hold passwords
+- **the running kernel, not the newest**: a fix that's installed does nothing until the machine restarts
+- **a module** is loaded, built in, could be loaded, or can't be. Only the last is safe by itself
+- **a block that didn't work is named**: a module can be loaded even though `modprobe.d` forbids it. This happened on a real machine, where the block was undone by a restart
+- an answer that's cut short is an error, never a machine with less on it
+- gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
+
 ### What They Send
 - facts, once a day and when something changes
 - answers to the server's questions. A collector picks these up itself: the server can't connect to it
