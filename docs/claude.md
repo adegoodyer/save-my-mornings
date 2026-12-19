@@ -13,14 +13,15 @@
 | Job | Done by |
 | --- | --- |
 | finding new vulnerabilities, matching, history, alerts | code |
-| **reading**: what should we look for and what else matters? Once for each serious advisory | Claude, no tools |
-| **judging**: is this system affected? Once for each different set of facts | Claude, no tools |
+| **naming**: what might a CVE call this package? Once for each package you run | Claude, no tools |
+| **investigating**: what conditions, fixes and workarounds are there? Once for each match | code first, then Claude with web search only |
+| **assessing**: is this system affected? Once for each different set of facts | Claude, no tools |
 | checking the answer | code |
 | **suggesting sources**: what are we missing? When you ask | Claude, web search only |
 | talking it through in chat (the skill) | your own Claude Code session, with its usual permissions |
 
 ## The Call
-`smm` runs the Claude Code you already have. It never sees your login:
+`smm` runs the Claude Code you already have. It never sees your login. To assess:
 
 ```bash
 CLAUDE_CONFIG_DIR=~/.claude-work claude -p \
@@ -32,9 +33,10 @@ CLAUDE_CONFIG_DIR=~/.claude-work claude -p \
 - `--safe-mode`, `--strict-mcp-config`: none of your hooks, plugins or MCP servers
 - `--json-schema`: the answer has to fit the verdict's fields
 - it runs in an empty folder
+- investigating is the same, with `--tools "WebSearch"`. It's given a CVE number and never told what you run
 
 ## Real Examples
-From 2026-12-18 with Claude Sonnet 5.5, shortened. The systems are made up. Each took 6 to 8 seconds. One run each: they show the idea, not how accurate it is. For every step of one exploit, see the [walkthrough](walkthrough.md).
+Three assessments from 2026-12-18 with Claude Sonnet 5.5, shortened. The systems are made up. Each took 6 to 8 seconds. One run each: they show the idea, not how accurate it is. For every step of one exploit, see the [walkthrough](walkthrough.md).
 
 ### Affected
 Sent:
@@ -95,13 +97,15 @@ Small tests while designing this. They changed the design:
 | --- | --- | --- |
 | a quote and where it's from, in free text | a sentence instead of a source. One quote was real but about something else | sources are picked from a list. Each question accepts only some kinds |
 | a command to find the missing fact | some would have started the image | Claude picks from fixed checks |
-| every package name for PHP | over 100 names without `php7.3` | a few short names, found anywhere in a package's name |
-| short names, three times, for PHP, Linux, Java and OpenSSL | all 17 packages we listed were found each time | this is how [matching](02-design.md#matching) works |
+| every package name for PHP | over 100 names without `php7.3` | names come from what you run, not from each advisory |
+| the names a CVE might use for 20 packages, three times | 15 of 16 real records matched every time, one never did | Claude names what you run. The rest is covered by [testing known pairs](02-design.md#matching) |
 
 ## What Is Sent
-| Sent | Only if you turn on `read_source` | Never |
-| --- | --- | --- |
-| the advisory, the matched package and version, facts that bear on it | code around where the package is used | logins, passwords, your other systems, other profiles |
+| To | Sent | Only if you turn on `read_source` | Never |
+| --- | --- | --- | --- |
+| naming | package names | - | which system has them |
+| investigating | a CVE number | - | anything about your systems |
+| assessing | the case file, the matched package and version, facts that bear on it | code around where the package is used | logins, passwords, your other systems, other profiles |
 
 - it goes to your Claude account, under that account's terms
 - **on a personal plan**, look at the "help improve Claude" setting. When it's on, what you send can be used for training and kept for 5 years, not 30 days ([data usage](https://code.claude.com/docs/en/data-usage))

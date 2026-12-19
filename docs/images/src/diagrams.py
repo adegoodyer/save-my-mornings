@@ -65,75 +65,88 @@ class SVG:
 
 
 def how_it_works():
-    s = SVG(880, 178, "Six steps: collect what you run, Claude reads advisories, code matches, Claude judges, "
-                      "code checks the answer, you are told")
-    steps = (("Collect", "what you run", "", "code"), ("Read", "advisories, for", "what to look for", "Claude"),
-             ("Match", "drop what you", "don't run", "code"), ("Judge", "from evidence,", "with no tools", "Claude"),
+    s = SVG(880, 178, "Six steps: collect what you run, match new CVEs by name, investigate, assess, "
+                      "check the answer, tell you")
+    steps = (("Collect", "what you run", "", "code"), ("Match", "new CVEs to what", "you run, by name", "code"),
+             ("Investigate", "exploits, fixes,", "conditions", "code + Claude"), ("Assess", "from evidence,", "with no tools", "Claude"),
              ("Check", "every claim has", "a real quote", "code"), ("Tell", "in the terminal", "or Slack", "code"))
     for i, (name, a, b, who) in enumerate(steps):
         x = 24 + i * 142
-        claude = who == "Claude"
+        claude = "Claude" in who
         s.rect(x, 24, 122, 130, "hi" if claude else "card")
         s.text(x + 61, 51, name, "t xl", "middle")
         s.text(x + 61, 76, a, "m s", "middle")
         s.text(x + 61, 93, b, "m s", "middle")
-        s.pill(x + 28, 114, 66, who, "acc" if claude else "neu", 24)
+        w = 108 if "+" in who else 66
+        s.pill(x + 61 - w / 2, 114, w, who, "acc" if claude else "neu", 24)
         if i:
             s.arrow((x - 20, 89), (x, 89))
     return s
 
 
 def architecture():
-    s = SVG(880, 400, "Scouts on servers, clusters and nodes report facts to the hub. The hub reads exploit "
-                      "sources, asks Claude, alerts Slack and answers the CLI")
+    s = SVG(880, 412, "Collectors report facts to the server. The investigator builds case files from public sources. "
+                      "The assessor compares the two. The server alerts Slack and answers the CLI")
     s.rect(24, 24, 226, 268)
-    s.text(40, 54, "Scouts", "t xl")
-    s.text(40, 75, "one on each system", "m s")
+    s.text(40, 54, "Collectors", "t xl")
+    s.text(40, 75, "report what you run", "m s")
     for i, (kind, what) in enumerate((("Servers and VMs", "packages, kernel, modules"),
                                       ("Clusters", "images, what's public"), ("Cluster nodes", "kernel, modules, CPU"))):
         y = 94 + i * 62
         s.rect(40, y, 194, 52, "box", 6)
         s.text(52, y + 21, kind, "t h")
         s.text(52, y + 40, what, "m s")
-    s.rect(24, 316, 226, 60)
-    s.text(40, 341, "Package lists", "t h")
-    s.text(40, 360, "from CI, or with no scout", "m s")
+    s.rect(24, 324, 226, 64)
+    s.text(40, 351, "Package lists", "t h")
+    s.text(40, 371, "from CI, or with no collector", "m s")
 
-    s.arrow((250, 112), (326, 112))
-    s.text(288, 102, "facts", "m s", "middle")
-    s.arrow((326, 192), (250, 192))
-    s.text(288, 182, "check this", "m s", "middle")
-    s.arrow((250, 346), (288, 346), (288, 262), (326, 262))
+    s.arrow((250, 112), (322, 112))
+    s.text(286, 102, "facts", "m s", "middle")
+    s.arrow((322, 192), (250, 192))
+    s.text(286, 182, "check this", "m s", "middle")
+    s.arrow((250, 356), (286, 356), (286, 262), (322, 262))
 
-    s.rect(326, 24, 244, 268)
-    s.text(342, 54, "Hub", "t xl")
-    s.text(342, 75, "always on, in your cluster", "m s")
-    for i, (kind, what) in enumerate((("Finds", "new exploits, every hour"), ("Matches", "them with the facts"),
-                                      ("Checks", "what Claude says"))):
+    s.rect(322, 24, 226, 268)
+    s.text(338, 54, "Server", "t xl")
+    s.text(338, 75, "connects everything", "m s")
+    for i, (kind, what) in enumerate((("Matches", "new CVEs to what you run"), ("Checks", "what Claude says"),
+                                      ("Alerts", "when you need to act"))):
         y = 94 + i * 62
-        s.rect(342, y, 212, 52, "box", 6)
-        s.text(354, y + 21, kind, "t h")
-        s.text(354, y + 40, what, "m s")
-    s.rect(326, 316, 244, 60, "hi")
-    s.text(448, 341, "Claude", "t h", "middle")
-    s.text(448, 360, "no access to your systems", "m s", "middle")
-    s.arrow((430, 292), (430, 316))
-    s.arrow((466, 316), (466, 292))
+        s.rect(338, y, 194, 52, "box", 6)
+        s.text(350, y + 21, kind, "t h")
+        s.text(350, y + 40, what, "m s")
 
-    for y, name, what in ((24, "Exploit sources", "CVE list, CISA, vendors"), (124, "Slack", "only when you need to act"),
-                          (224, "CLI on your laptop", "shows why. Works alone too")):
-        s.rect(646, y, 210, 68)
-        s.text(751, y + 29, name, "t h", "middle")
-        s.text(751, y + 49, what, "m s", "middle")
-    s.arrow((646, 58), (570, 58))
-    s.arrow((570, 158), (646, 158))
-    s.arrow((570, 248), (646, 248))
-    s.arrow((646, 268), (570, 268))
+    s.rect(322, 324, 226, 64, "hi")
+    s.text(435, 351, "Assessor", "t h", "middle")
+    s.text(435, 371, "Claude, gives the verdict", "m s", "middle")
+    s.arrow((417, 292), (417, 324))
+    s.arrow((453, 324), (453, 292))
+
+    s.rect(632, 24, 224, 80, "hi")
+    s.text(744, 56, "Investigator", "t h", "middle")
+    s.text(744, 77, "code and Claude", "m s", "middle")
+    s.arrow((548, 52), (632, 52))
+    s.text(590, 43, "CVE", "m s", "middle")
+    s.arrow((632, 84), (548, 84))
+    s.text(590, 101, "case file", "m s", "middle")
+    s.rect(632, 136, 224, 56)
+    s.text(744, 160, "Public sources", "t h", "middle")
+    s.text(744, 179, "vendors, CISA, GitHub, research", "m s", "middle")
+    s.arrow((744, 136), (744, 104))
+
+    for y, name, what in ((226, "Slack", "only when you need to act"), (324, "CLI on your laptop", "shows why. Works alone too")):
+        s.rect(632, y, 224, 64)
+        s.text(744, y + 27, name, "t h", "middle")
+        s.text(744, y + 47, what, "m s", "middle")
+    s.arrow((548, 258), (632, 258))
+    s.line((548, 278), (590, 278), (590, 356))
+    s.arrow((590, 356), (632, 356))
+    s.arrow((590, 300), (590, 278), (548, 278))
     return s
 
 
 def claude_call():
-    s = SVG(880, 270, "Evidence goes to Claude, which has no tools. Code checks the quotes in its answer. "
+    s = SVG(880, 270, "Evidence goes to the assessor: Claude, with no tools. Code checks the quotes in its answer. "
                       "The verdict is affected, not affected or not sure")
     s.rect(24, 24, 214, 222)
     s.text(40, 52, "Evidence", "t xl")
@@ -143,8 +156,8 @@ def claude_call():
     s.arrow((238, 135), (274, 135))
 
     s.rect(274, 60, 176, 150, "hi")
-    s.text(362, 92, "Claude", "t xl", "middle")
-    for i, l in enumerate(("no shell, files or web", "answers four questions,", "with a quote for each")):
+    s.text(362, 92, "Assessor", "t xl", "middle")
+    for i, l in enumerate(("Claude, with no tools,", "answers four questions,", "with a quote for each")):
         s.text(362, 124 + i * 22, l, "m s", "middle")
     s.arrow((450, 135), (486, 135))
 
@@ -163,17 +176,17 @@ def claude_call():
 
 
 def walkthrough():
-    s = SVG(880, 502, "Timeline of an invented nginx exploit: announced at 02:10, judged and one Slack message by 03:02, "
+    s = SVG(880, 502, "Timeline of an invented nginx vulnerability: published at 02:10, assessed and one Slack message by 03:02, "
                       "looked into at 07:30, fixed at 08:15. No alert when attacks begin two days later")
-    rows = (("02:10", "Announced", "QuicSand: remote code execution in nginx's HTTP/3", "internet", "bad"),
-            ("03:00", "Read", "six serious advisories. This one needs HTTP/3 on", "Claude", "acc"),
-            ("03:00", "Matched", "three of your four systems run nginx", "code", "neu"),
-            ("03:01", "One more fact", "is HTTP/3 on? shop: yes. wiki: can't see", "scouts", "neu"),
-            ("03:02", "Judged and checked", "shop affected, monitor fine, wiki not sure", "Claude + code", "acc"),
-            ("03:02", "One Slack message", "about the shop and the wiki", "code", "neu"),
+    rows = (("02:10", "Published", "QuicSand: remote code execution in nginx's HTTP/3", "internet", "bad"),
+            ("03:00", "Matched", "34 new CVEs, one names something you run", "server", "neu"),
+            ("03:00", "Investigated", "case file: needs HTTP/3 on, exploit claimed", "investigator", "acc"),
+            ("03:01", "One more fact", "is HTTP/3 on? shop: yes. wiki: can't see", "collectors", "neu"),
+            ("03:02", "Assessed", "shop affected, monitor fine, wiki not sure", "assessor", "acc"),
+            ("03:02", "One Slack message", "urgent: the shop is open to the internet", "server", "neu"),
             ("07:30", "You look", "the wiki has HTTP/3 off, so it's fine", "you", "ok"),
             ("08:15", "Fixed", "the shop now runs nginx 1.30.2", "you", "ok"),
-            ("2 days on", "Attacks begin", "nothing is at risk, so no alert", "code", "neu"))
+            ("2 days on", "Attacks begin", "nothing is at risk, so no alert", "server", "neu"))
     s.rect(16, 16, 848, 312, "card")
     s.text(848, 40, "you're asleep", "m s", "end")
     s.line((118, 54), (118, 468))
@@ -235,13 +248,13 @@ def triage():
 
 def workflows():
     s = SVG(880, 276, "Three workflows: a daily check with smm check, investigating one CVE with smm explain, "
-                      "continuous monitoring where the hub alerts Slack")
+                      "continuous monitoring where the server alerts Slack")
     lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("Verdicts", "for each system"),
                                            ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
-             ("One CVE", "local CLI or hub", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
+             ("One CVE", "CLI or server", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
                                               ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
-             ("Continuous", "hub and scouts", (("Hub finds a match", "checks every hour"), ("Slack alert", "if action is needed"),
-                                               ("smm explain CVE", "shows the evidence"), ("Fix", "a scout confirms it"))))
+             ("Continuous", "server, collectors", (("Server finds a match", "checks every hour"), ("Slack alert", "if action is needed"),
+                                               ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))
     for r, (name, where, steps) in enumerate(lanes):
         y = 24 + r * 80
         s.text(24, y + 31, name, "t h")

@@ -31,7 +31,7 @@ for f in files:
         if not target.exists() or (anchor and anchor not in headings.get(target, ())):
             problems.append(f"{f.relative_to(ROOT)}: broken link {link}")
 
-code = r"[FLDTRN]\d+"
+code = r"[FILDTRN]\d+"
 wanted = set(re.findall(rf"^\| ({code}) \|", (ROOT / "docs/01-requirements.md").read_text(encoding="utf-8"), flags=re.M))
 tested = set()
 for row in (ROOT / "docs/03-user-acceptance-tests.md").read_text(encoding="utf-8").splitlines():
