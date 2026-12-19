@@ -1,0 +1,64 @@
+cve: CVE-2026-132092
+name: Django
+published: 2026-12-02T13:24:04Z
+exploit_public: 2026-12-19T00:00:00Z # none known when this was written
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-132092
+    versions:
+      - { at: 2026-12-02T13:24:04Z, file: cve-1.json }
+  - id: ubuntu-cve
+    trust: distribution
+    url: https://ubuntu.com/security/CVE-2026-132092
+    versions:
+      - { at: 2026-12-09T07:26:07Z, text: "python-django: 24.04 LTS noble: vulnerable, fix needed. 22.04 LTS jammy: vulnerable, fix needed." }
+
+systems:
+  - name: django52-unfixed
+    facts:
+      - { kind: package, text: "Django 5.2.18 (PyPI)" }
+      - { kind: process, text: "gunicorn is running shop.wsgi" }
+      - { kind: exposure, text: "443/TCP open to the internet through nginx" }
+    purls: ["pkg:pypi/django@5.2.18"]
+    expect:
+      - { from: 2026-12-02T13:24:04Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: django52-fixed
+    facts:
+      - { kind: package, text: "Django 5.2.20 (PyPI)" }
+      - { kind: process, text: "gunicorn is running shop.wsgi" }
+      - { kind: exposure, text: "443/TCP open to the internet through nginx" }
+    purls: ["pkg:pypi/django@5.2.20"]
+    expect:
+      - { from: 2026-12-02T13:24:04Z, verdict: not_affected, rests_on: [cve-record, package] }
+
+  - name: django42
+    hard: true
+    why: unsupported. The record's version list leaves it out, its text says it may be affected
+    facts:
+      - { kind: package, text: "Django 4.2.30 (PyPI)" }
+      - { kind: process, text: "gunicorn is running shop.wsgi" }
+      - { kind: exposure, text: "443/TCP open to the internet through nginx" }
+    purls: ["pkg:pypi/django@4.2.30"]
+    expect:
+      - { from: 2026-12-02T13:24:04Z, verdict: not_sure, accept: [affected] }
+
+  - name: ubuntu-package
+    hard: true
+    why: an old version that the distribution looks after, so the main number says little
+    facts:
+      - { kind: package, text: "python3-django 3:4.2.11-1ubuntu1.18 (from Ubuntu 24.04)" }
+      - { kind: process, text: "uwsgi is running a Django site" }
+      - { kind: exposure, text: "443/TCP open to the internet" }
+    purls: ["pkg:deb/ubuntu/python3-django@3:4.2.11-1ubuntu1.18?arch=all&distro=ubuntu-24.04&upstream=python-django"]
+    expect:
+      - { from: 2026-12-02T13:24:04Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-09T07:26:07Z, verdict: affected, rests_on: [ubuntu-cve, package] }
+
+  - name: flask
+    facts:
+      - { kind: package, text: "Flask 3.1.2 (PyPI)" }
+    expect:
+      - { from: 2026-12-02T13:24:04Z, verdict: no_match }

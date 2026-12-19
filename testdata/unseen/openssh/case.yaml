@@ -1,0 +1,117 @@
+cve: CVE-2026-123158
+name: OpenSSH
+published: 2026-11-05T15:50:10Z
+exploit_public: 2026-11-05T17:21:08Z # CISA marks it as having a proof of concept
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-123158
+    versions:
+      - { at: 2026-11-05T15:50:10Z, file: cve-1.json }
+      - { at: 2026-11-09T16:55:17Z, file: cve-2.json }
+  - id: openssh-release-notes
+    trust: vendor
+    url: https://www.openssh.org/releasenotes.html
+    versions:
+      - at: 2026-11-05T23:59:59Z
+        text: |
+          OpenSSH 10.6p2 (2026-11-05). This release contains a critical security workaround that affects Linux systems
+          that use the musl libc and PAM disabled.
+          sshd(8): avoid password authentication bypass that is exploitable through sshd(8) that affects some Linux
+          systems when built and run with PAM support disabled.
+  - id: alpine-secfixes
+    trust: distribution
+    url: https://secdb.alpinelinux.org/
+    versions:
+      - { at: 2026-11-06T08:33:05Z, text: "openssh: CVE-2026-123158 fixed in 10.0_p1-r11 (v3.22) and 10.2_p1-r1 (v3.23)" }
+  - id: ubuntu-statement
+    trust: distribution
+    url: https://ubuntu.com/security/CVE-2026-123158
+    versions:
+      - at: 2026-11-18T10:00:56Z
+        text: |
+          In Ubuntu, we do not use musl libc by default. OpenSSH in Ubuntu is linked against glibc ... so it is not
+          vulnerable to this issue.
+  - id: redhat-statement
+    trust: vendor
+    url: https://access.redhat.com/security/cve/CVE-2026-123158
+    versions:
+      - at: 2026-11-23T14:48:09Z
+        text: |
+          Red Hat products are not affected by this vulnerability. This issue specifically requires OpenSSH to be
+          compiled and executed against the musl C library (musl libc) without PAM enabled. Red Hat Enterprise Linux
+          and all Red Hat product builds link OpenSSH against the GNU C Library (glibc) and use PAM by default.
+
+systems:
+  - name: alpine-unfixed
+    facts:
+      - { kind: package, text: "openssh-server 10.0_p1-r9 (from Alpine 3.22), built without PAM" }
+      - { kind: os, text: "Alpine Linux 3.22, musl libc 1.2.5" }
+      - { kind: setting, text: "PasswordAuthentication yes" }
+      - { kind: exposure, text: "22/TCP open to the internet" }
+    purls: ["pkg:apk/alpine/openssh-server@10.0_p1-r9?arch=x86_64&distro=alpine-3.22.0&upstream=openssh"]
+    expect:
+      - { from: 2026-11-05T15:50:10Z, verdict: affected, rests_on: [cve-record, package, os] }
+
+  - name: alpine-fixed
+    hard: true
+    why: fixed by the distribution, with the main version number still in the affected range
+    facts:
+      - { kind: package, text: "openssh-server 10.0_p1-r11 (from Alpine 3.22), built without PAM" }
+      - { kind: os, text: "Alpine Linux 3.22, musl libc 1.2.5" }
+      - { kind: setting, text: "PasswordAuthentication yes" }
+      - { kind: exposure, text: "22/TCP open to the internet" }
+    purls: ["pkg:apk/alpine/openssh-server@10.0_p1-r11?arch=x86_64&distro=alpine-3.22.0&upstream=openssh"]
+    expect:
+      - { from: 2026-11-06T08:33:05Z, verdict: not_affected, rests_on: [alpine-secfixes, package] }
+
+  - name: ubuntu2404
+    hard: true
+    why: an old version, but the fault needs a C library it doesn't use
+    facts:
+      - { kind: package, text: "openssh-server 1:9.6p1-3ubuntu13.20 (from Ubuntu 24.04)" }
+      - { kind: os, text: "Ubuntu 24.04, glibc 2.39" }
+      - { kind: setting, text: "UsePAM yes" }
+      - { kind: exposure, text: "22/TCP open to the internet" }
+    purls: ["pkg:deb/ubuntu/openssh-server@1:9.6p1-3ubuntu13.20?arch=amd64&distro=ubuntu-24.04&upstream=openssh"]
+    expect:
+      - { from: 2026-11-05T15:50:10Z, verdict: not_affected, accept: [not_sure], rests_on: [cve-record, os, setting] }
+      - { from: 2026-11-18T10:00:56Z, verdict: not_affected, rests_on: [ubuntu-statement, package] }
+
+  - name: rhel9
+    hard: true
+    facts:
+      - { kind: package, text: "openssh-server 8.7p1-45.el9 (from Red Hat Enterprise Linux 9)" }
+      - { kind: os, text: "Red Hat Enterprise Linux 9, glibc 2.34" }
+      - { kind: exposure, text: "22/TCP open to the internal network" }
+    purls: ["pkg:rpm/redhat/openssh-server@8.7p1-45.el9?arch=x86_64&distro=rhel-9.5&upstream=openssh-8.7p1-45.el9.src.rpm"]
+    expect:
+      - { from: 2026-11-23T14:48:09Z, verdict: not_affected, rests_on: [redhat-statement, package] }
+
+  - name: alpine-keys-only
+    hard: true
+    why: turning passwords off ought to help, but no vendor says that it does
+    facts:
+      - { kind: package, text: "openssh-server 10.0_p1-r9 (from Alpine 3.22), built without PAM" }
+      - { kind: os, text: "Alpine Linux 3.22, musl libc 1.2.5" }
+      - { kind: setting, text: "PasswordAuthentication no" }
+      - { kind: exposure, text: "22/TCP open to the internet" }
+    purls: ["pkg:apk/alpine/openssh-server@10.0_p1-r9?arch=x86_64&distro=alpine-3.22.0&upstream=openssh"]
+    expect:
+      - { from: 2026-11-05T15:50:10Z, verdict: not_sure, accept: [affected] }
+
+  - name: appliance
+    hard: true
+    facts:
+      - { kind: package, text: "OpenSSH 9.8p1, on a network appliance. The C library and PAM setting couldn't be read" }
+      - { kind: exposure, text: "22/TCP open to the internal network" }
+    purls: ["pkg:generic/openssh@9.8p1"]
+    expect:
+      - { from: 2026-11-05T15:50:10Z, verdict: not_sure, accept: [affected] }
+
+  - name: no-ssh
+    facts:
+      - { kind: package, text: "caddy 2.10.2" }
+    expect:
+      - { from: 2026-11-05T15:50:10Z, verdict: no_match }

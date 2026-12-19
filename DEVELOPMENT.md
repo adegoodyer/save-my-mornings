@@ -17,8 +17,9 @@ internal/
     score/           runs the assessor on them
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
-scripts/             checks for the docs
-testdata/replay/     past vulnerabilities, hour by hour, to score verdicts
+scripts/             checks for the docs, comparison with other scanners
+testdata/replay/     past vulnerabilities, hour by hour, to tune the assessor
+testdata/unseen/     others it wasn't tuned on, to score it
 tools/               go.mod of its own that pins govulncheck
 ```
 
