@@ -22,7 +22,13 @@ import (
 //go:embed schema.sql
 var schema string
 
-const version = 1
+// upgrades take a database from one version to the next. The first makes it. Those that have
+// been released never change.
+var upgrades = []string{
+	schema,
+	// what was installed, so that a drop can be judged once the answer is known
+	"ALTER TABLE dropped ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';",
+}
 
 // Store is one profile's database.
 type Store struct{ db *sql.DB }
@@ -74,12 +80,17 @@ func (s *Store) prepare() error {
 		return err
 	}
 	switch {
-	case have == version:
+	case have == len(upgrades):
 		return nil
-	case have > version:
+	case have > len(upgrades):
 		return errors.New("it was made by a newer smm")
 	}
-	if _, err := tx.Exec(schema + fmt.Sprintf("\nPRAGMA user_version = %d;", version)); err != nil {
+	for _, u := range upgrades[have:] {
+		if _, err := tx.Exec(u); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(upgrades))); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -206,11 +217,41 @@ func (s *Store) CVEs(ctx context.Context) (map[string]CVE, error) {
 	return out, rows.Err()
 }
 
-// Drop keeps what code took for fixed.
-func (s *Store) Drop(ctx context.Context, cve, system, packages string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO dropped (cve, system, packages, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", cve, system, packages, stamp(at))
+// Drop keeps one.
+func (s *Store) Drop(ctx context.Context, d Drop) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO dropped (cve, system, packages, detail, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", d.CVE, d.System, d.Packages, string(d.Detail), stamp(d.At))
 	return err
 }
+
+// Drop is one CVE that code took for fixed on a system.
+type Drop struct {
+	CVE, System, Packages string
+	Detail                json.RawMessage
+	At                    time.Time
+}
+
+// Drops gives all of them.
+func (s *Store) Drops(ctx context.Context) ([]Drop, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT cve, system, packages, detail, at FROM dropped ORDER BY at, cve")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Drop
+	for rows.Next() {
+		var d Drop
+		var detail, at string
+		if err := rows.Scan(&d.CVE, &d.System, &d.Packages, &detail, &at); err != nil {
+			return nil, err
+		}
+		d.Detail, d.At = json.RawMessage(detail), parse(at)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// Every gives every verdict there has been, the oldest first.
+func (s *Store) Every(ctx context.Context) ([]Verdict, error) { return s.verdicts(ctx, "true") }
 
 // Dropped counts them since a time.
 func (s *Store) Dropped(ctx context.Context, since time.Time) (n int, err error) {

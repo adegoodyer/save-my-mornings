@@ -63,6 +63,11 @@ tasks:
     cmds:
       - go run ./internal/investigate/show {{.CLI_ARGS}}
 
+  lookback:
+    desc: Score what daily checks said against what the distributions say now, such as task lookback -- ~/.local/state/smm/personal findings.json
+    cmds:
+      - go run ./internal/lookback live {{.CLI_ARGS}}
+
   vuln:
     desc: Look for known vulnerabilities the code can reach
     cmds:

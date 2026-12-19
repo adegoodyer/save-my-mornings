@@ -389,7 +389,11 @@ func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, a
 			continue
 		case !judged && fixed[i]:
 			// taken for fixed by its version. Nobody sees this, so it's written down
-			if err := k.st.Drop(ctx, id, f.Name, strings.Join(named(c.hits[i]), ", "), k.o.Now); err != nil {
+			detail, err := json.Marshal(installed(f.OS, c.hits[i]))
+			if err == nil {
+				err = k.st.Drop(ctx, store.Drop{CVE: id, System: f.Name, Packages: strings.Join(named(c.hits[i]), ", "), Detail: detail, At: k.o.Now})
+			}
+			if err != nil {
 				k.gap(err.Error())
 			}
 			continue
@@ -626,6 +630,7 @@ func (k *checking) keep(ctx context.Context, c candidate, r Report, file investi
 	for _, v := range r.Verdicts {
 		for _, s := range v.Systems {
 			i := at[s]
+			v.Installed = installed(found[i].OS, hits[i])
 			software, fix := "Linux", ""
 			if len(hits[i]) > 0 {
 				software = cmp.Or(hits[i][0].Source, hits[i][0].Name)

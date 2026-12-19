@@ -18,7 +18,7 @@ internal/
   cve/               reads CVE records
   investigate/       builds case files: distributions' fixes, exploit status, web pages
     show/            prints one, for trying things out
-  lookback/          checks smm against answers that are known by now: what it missed, what it got wrong
+  lookback/          checks smm against answers that are known by now: old CVEs and what daily checks said
   match/             which CVEs name something that runs, with the Linux kernel apart
     measure/         counts them on real data, for docs/measurements.md
     pairs/           checks known packages and records match
@@ -48,6 +48,7 @@ task facts -- -names nginx nginx:1.29.3   # what's collected from an image or fo
 task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster
 task casefile -- CVE-2025-49844             # what public sources say. Add -research to search, with Claude
+task lookback -- ~/.local/state/smm/<profile>   # score what daily checks said
 task names               # known packages against what CVE records call them. One Claude call
 task replay              # score the assessor. Uses your Claude login, about 26 calls
 ```

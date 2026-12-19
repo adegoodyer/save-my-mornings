@@ -99,12 +99,38 @@ type Verdict struct {
 	PartMissing bool       `json:"part_missing,omitempty"`
 	Evidence    []Evidence `json:"evidence"`
 	Check       string     `json:"check,omitempty"` // what would settle it
+	// Installed is what the verdict is about, to check it once the answer is known.
+	Installed Installed `json:"installed,omitzero"`
 	// Like is the system that was assessed in place of this one, which has the same software.
 	Like string `json:"like,omitempty"`
 	// Settled means that code decided, from the distribution's own words.
 	Settled bool `json:"settled_by_code,omitempty"`
 
 	group *group
+}
+
+// Installed is the software on a system at the time.
+type Installed struct {
+	OS       string    `json:"os"`
+	Packages []Package `json:"packages"`
+}
+
+// Package is one of them.
+type Package struct {
+	Type          string `json:"type"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Source        string `json:"source,omitempty"`
+	SourceVersion string `json:"source_version,omitempty"`
+	Packager      string `json:"packager,omitempty"`
+}
+
+func installed(os string, packages []collect.Package) Installed {
+	i := Installed{OS: os}
+	for _, p := range packages {
+		i.Packages = append(i.Packages, Package{p.Type, p.Name, p.Version, p.Source, p.SourceVersion, p.Packager})
+	}
+	return i
 }
 
 // Evidence is what somebody said.
