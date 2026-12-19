@@ -1,5 +1,6 @@
 # Measurements
 - [Measurements](#measurements)
+  - [Are the Verdicts Good Enough](#are-the-verdicts-good-enough)
   - [How Many](#how-many)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
@@ -8,6 +9,39 @@
   - [How Far to Trust This](#how-far-to-trust-this)
 
 Numbers behind the design, taken on 2026-12-19. Each one changed something.
+
+## Are the Verdicts Good Enough
+Scored on 2026-12-19 on [five vulnerabilities it hadn't seen](../testdata/unseen/README.md), with Claude Sonnet. The cases, expected verdicts and pass mark were committed first, in `8950813`. Each system was assessed three times.
+
+| Pass mark | Result | |
+| --- | --- | --- |
+| no false all-clear | 0 of 87 | ✅ |
+| at least 85% right or acceptable | 97%: 67 right, 17 acceptable, 3 wrong | ✅ |
+| better than Trivy and Grype on the hard ones | 100%, against 62% for each | ✅ |
+
+- all 21 that should have been **affected** were
+- "acceptable" is a more careful answer than the best one, such as "not sure" for a system that's fine
+- the same verdict all three times for 28 of 29. The other got all three verdicts: a Kubernetes cluster where only its two admins can reach the faulty code
+- **the 3 wrong ones are one system**, three times: patched .NET Framework 4.8, called "not sure". Claude said the record also lists .NET 3.5, which the facts left out. That's a fair point, but the expected verdict stays as it was
+
+The same 25 systems, each at its latest date:
+
+| | Right or acceptable | On the 13 hard ones | Missed | False alarms |
+| --- | --- | --- | --- | --- |
+| smm | 96% | 100% | 0 | 0 |
+| Trivy 0.75.0 | 68% | 62% | 6 | 2 |
+| Grype 0.120.1 | 68% | 62% | 6 | 2 |
+
+- a scanner can only flag a CVE or stay silent. Silence counts as **missed** unless "not affected" is right
+- they had the advantage of that day's data. Even so, neither knew the Kubernetes CVE, 10 days after it was published
+- so all five Kubernetes results are silence: three happened to be right, two were missed
+- two of the hard ones are about Windows software, which they don't claim to cover. Without those it's 100% against 64%
+- the false alarms are both Vite, used only to build a site or only on the developer's own machine
+
+What this doesn't show:
+- the facts were written by hand, tidy and complete. Real ones won't be
+- the documents were picked by a person. The investigator will have to find them
+- 25 systems is a small test, written by the same people as the rules
 
 ## How Many
 CVEs published in the 30 days to 2026-12-18:
