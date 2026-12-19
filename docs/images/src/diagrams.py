@@ -202,22 +202,27 @@ def walkthrough():
 
 
 def explain():
-    s = SVG(880, 268, "smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. "
-                      "It offers to check the blog's PHP version")
+    s = SVG(880, 366, "smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP "
+                      "version isn't known. The monitor doesn't have PHP. It offers to look inside the blog's image")
     s.text(28, 40, "$", "m mono")
     s.text(46, 40, "smm explain CVE-2026-109618", "t mono h")
-    s.text(28, 70, "PHP2Shell: attackers can run code on servers that use PHP. Used in attacks", "t mono")
-    for i, (glyph, target, verdict, why, tone) in enumerate((
-            ("✗", "shop", "affected", "PHP 7.3.33-34 installed. Upgrade to 7.3.33-35", "bad"),
-            ("?", "blog", "not sure", "can't see which PHP version is installed", "warn"),
-            ("✓", "monitor", "not affected", "PHP isn't installed", "ok"))):
-        y = 106 + i * 26
+    s.text(28, 72, "CVE-2026-109618: RCE via OOM corruption", "t mono h")
+    s.text(28, 92, "Published 2026-10-21. Exploit confirmed", "t mono")
+    y = 128
+    for glyph, target, verdict, tone, lines in (
+            ("✗", "shop", "affected, urgent", "bad", ("PHP 7.3.33-34 is installed. The fix is in 7.3.33-35.",
+                                                      "Fix: upgrade php7.3-fpm to 7.3.33-35, then rebuild the image.")),
+            ("?", "blog", "not sure", "warn", ("Its Dockerfile doesn't say which PHP version gets installed.",)),
+            ("✓", "monitor", "not installed", "ok", ())):
         s.text(28, y, glyph, f"{tone} mono h")
-        s.text(58, y, target, "t mono")
-        s.text(158, y, verdict, f"{tone} mono h")
-        s.text(298, y, why, "t mono")
-    s.text(28, 194, "Covers 3 of 3 systems", "m mono")
-    s.text(28, 230, "Check the blog's PHP version now? This only reads it. [Y/n]", "acc mono")
+        s.text(52, y, target, "t mono")
+        s.text(72 + 8.2 * len(target), y, verdict, f"{tone} mono h")
+        for text in lines:
+            y += 20
+            s.text(52, y, text, "m mono")
+        y += 26
+    s.text(28, y + 10, "Checked 3 of 3 systems", "m mono")
+    s.text(28, y + 46, "Which image is built from blog? smm can look inside it. [name:tag or Enter to skip]", "acc mono")
     return s
 
 

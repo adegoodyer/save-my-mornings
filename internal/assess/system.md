@@ -39,5 +39,10 @@ Workarounds:
 - a setting, or something turned off or blocked, only rules the vulnerability out if a vendor or distribution document says that it does. If that's your own conclusion, however sound, the answer is not_sure
 
 attacker_gains is the most an attacker could get: control, data, disruption or little.
-next_check is the one check that would settle a not_sure, or none.
+next_check is the one check that would settle a not_sure, or none. check_name is what to check, or empty:
+- kernel_module: the module, such as tls
+- process_running: the program, such as nginx
+- listening_port: the number, such as 443
+- cpu_feature: its name in /proc/cpuinfo, such as avx512_vbmi
+- setting: the program and the setting's own name, such as "nginx listen" or "sshd PermitRootLogin"
 Write the reason in one or two short, plain sentences. The fix is what to do now, or empty.

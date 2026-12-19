@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/adegoodyer/save-my-mornings/internal/cli"
+	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
 
 // version is set when a release is built.
@@ -27,5 +28,15 @@ func run() int {
 			version = info.Main.Version
 		}
 	}
-	return cli.Run(ctx, &cli.App{Out: os.Stdout, Err: os.Stderr, Version: version}, os.Args[1:])
+	out := terminal(os.Stdout)
+	return cli.Run(ctx, &cli.App{
+		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Version: version, Engine: triage.New,
+		Colour: out && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
+		Ask:    out && terminal(os.Stdin),
+	}, os.Args[1:])
+}
+
+func terminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }

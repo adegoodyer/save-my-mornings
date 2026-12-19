@@ -12,7 +12,7 @@
 `smm` compares every newly published vulnerability with the software you run, investigates the ones that match and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
 
 > [!IMPORTANT]
-> This project is in early development and can't check anything yet. The commands and output below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
+> This project is in early development. So far `smm explain` works: it checks one CVE at a time, with no release to download yet. The other commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -98,11 +98,16 @@ The [walkthrough](docs/walkthrough.md) follows one vulnerability from publicatio
 | `smm collector` | join a server and report to it |
 
 ## Installation
-Not available yet. The CLI will need [Claude Code](https://code.claude.com/docs) and [Syft](https://github.com/anchore/syft). It will use your existing SSH, Kubernetes and registry credentials.
+There's no release yet, but `smm explain` can be tried. It needs Go, [Claude Code](https://code.claude.com/docs) with a login and, for images and repositories, [Syft](https://github.com/anchore/syft). It uses your existing SSH, Kubernetes and registry credentials and only reads.
 
 ```bash
 go install github.com/adegoodyer/save-my-mornings/cmd/smm@latest
 
+smm explain CVE-2021-44228 local             # this machine
+smm explain CVE-2021-44228 ssh:web1 nginx:1.29   # a server and an image
+smm explain CVE-2021-44228 k8s:homelab       # a cluster with Trivy Operator
+
+# not yet
 smm config init   # choose the systems to check
 smm doctor        # confirm everything is reachable
 smm check

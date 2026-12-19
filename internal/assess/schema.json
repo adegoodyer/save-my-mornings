@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["answers", "verdict", "reason", "attacker_gains", "next_check", "fix"],
+  "required": ["answers", "verdict", "reason", "attacker_gains", "next_check", "check_name", "fix"],
   "properties": {
     "answers": {
       "type": "array",
@@ -33,6 +33,7 @@
     "next_check": {
       "enum": ["none", "package_version", "setting", "kernel_module", "process_running", "listening_port", "cpu_feature"]
     },
+    "check_name": { "type": "string" },
     "fix": { "type": "string" }
   }
 }

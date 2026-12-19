@@ -3,6 +3,7 @@ package match
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -117,4 +118,29 @@ func kernelFixed(version string, affected []cve.Affected) (fixed bool, fix strin
 		}
 	}
 	return false, fix
+}
+
+// KernelSays is what a kernel's own record says about one kernel.
+type KernelSays struct {
+	Fixed bool     // it has the fix or never had the fault
+	Fix   string   // the version in its own series with the fix, if there is one
+	Uses  []string // how each folder with the fault is used
+}
+
+// OneKernel reads a kernel record for one kernel.
+func OneKernel(r cve.Record, on collect.Kernel) KernelSays {
+	var s KernelSays
+	s.Fixed, s.Fix = kernelFixed(on.Version, r.Containers.CNA.Affected)
+	for _, a := range r.Containers.CNA.Affected {
+		for _, f := range a.ProgramFiles {
+			how := "whether it's used isn't known"
+			if len(on.Modules) > 0 {
+				how = string(use(on, f))
+			}
+			if line := path.Dir(f) + ": " + how; !slices.Contains(s.Uses, line) {
+				s.Uses = append(s.Uses, line)
+			}
+		}
+	}
+	return s
 }

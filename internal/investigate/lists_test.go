@@ -3,6 +3,7 @@ package investigate
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
@@ -85,5 +86,23 @@ func TestLibraries(t *testing.T) {
 	got, err := b.Libraries(context.Background(), r)
 	if err != nil || !slices.Equal(got, []match.Library{{Ecosystem: "npm", Name: "@sigstore/core"}}) {
 		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestNumber(t *testing.T) {
+	b, _ := builder(t, map[string]string{
+		"https://api.osv.dev/v1/vulns/GHSA-jfh8-c2jp-5v3q": `{"aliases":["CVE-2021-44228"]}`,
+		"https://api.osv.dev/v1/vulns/GHSA-2222-3333-4444": `{"aliases":[]}`,
+	})
+	for in, want := range map[string]string{"CVE-2021-44228": "CVE-2021-44228", " cve-2021-44228 ": "CVE-2021-44228", "GHSA-jfh8-c2jp-5v3q": "CVE-2021-44228", "ghsa-JFH8-c2jp-5v3q": "CVE-2021-44228"} {
+		if got, err := b.Number(context.Background(), in); err != nil || got != want {
+			t.Errorf("%s: got %q, %v", in, got, err)
+		}
+	}
+	for in, want := range map[string]string{"": "isn't a CVE number", "nginx": "isn't a CVE number", "CVE-21": "isn't a CVE number", "GHSA-jfh8-c2jp-5v3q/../x": "isn't a CVE number",
+		"GHSA-2222-3333-4444": "no CVE number", "GHSA-9999-9999-9999": "no public advisory"} {
+		if got, err := b.Number(context.Background(), in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %q, %v", in, got, err)
+		}
 	}
 }

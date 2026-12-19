@@ -77,15 +77,30 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 ## Local CLI
 - uses the logins you already have: SSH config and agent, kubeconfig, registry and git logins. It stores none of them
 - `smm check` does every step in one go. With a server it asks the server instead
-- `smm explain` offers to look when it's not sure:
+- a system can also be named on the spot: `local`, `ssh:web1`, `k8s:homelab`, `./folder` or an image
+
+### Explain
+`smm explain <CVE> [system...]` goes through every step for one CVE:
+
+1. read the systems and the public sources, side by side. Neither learns about the other
+2. match. **Nothing is dropped for looking fixed**, as it is when thousands are checked: somebody asked, so they get to see why
+3. settle what the distribution has already answered. If that's everything it takes a second
+4. search the web, then assess the rest. Systems with the same facts are assessed once
+
+- the first time, it learns what your packages are called. That takes about a minute
+- `--evidence` shows the quotes behind each verdict, `--json` gives everything
+- a system that couldn't be read is listed and the exit code is never `0`
+- **when it's not sure**, it first answers Claude's question from what it already read: a kernel module, a CPU feature, a program, a port. Only then does it offer to look:
 
 ```
-?  wiki   not sure   can't see if HTTP/3 is on
+?  wiki  not sure
+   Can't see if HTTP/3 is on.
 
-Check the wiki's nginx settings now? This only reads them. [Y/n]
+Check nginx's listen setting on wiki now? This only reads it. [Y/n]
 ```
 
 - it runs one of the [fixed checks](#fixed-checks), never a command Claude wrote
+- for a repo that doesn't say which version it installs, it asks which image is built from it
 - with a server, the CLI can look with your own logins and send the server the answer. This helps where a collector isn't allowed to look
 
 ## Server
@@ -179,7 +194,8 @@ Read with your own `kubectl`, always with a named context. It asks for pods, Ser
 | `cpu_feature` | does the CPU have it |
 
 - the list is built into the collector, so a hacked server can't ask for more
-- `setting` knows which files and settings it may read. It sends the matching lines only, with passwords removed
+- `setting` works for Apache, BIND, HAProxy, MySQL, nginx, PHP, PostgreSQL, Redis, Samba and sshd. It only opens their usual files and gives the matching lines, with passwords removed. It refuses a setting whose name suggests a password or a user
+- if a setting isn't there, it says which files it looked in and which others they include, never that it's off
 
 ## Matching
 About 700 CVEs are published a day. About 33 name something in one real setup: see the [measurements](measurements.md#matching). It's all code, so checking a month of them takes seconds.

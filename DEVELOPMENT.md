@@ -14,6 +14,7 @@ internal/
   cli/               the commands
   collect/           what a repo, image, Linux machine or cluster runs
     show/            prints it, for trying things out
+  config/            the settings file
   cve/               reads CVE records
   investigate/       builds case files: distributions' fixes, exploit status, web pages
     show/            prints one, for trying things out
@@ -23,6 +24,7 @@ internal/
     pairs/           checks known packages and records match
   replay/            loads the replay cases and refuses mistakes in them
     score/           runs the assessor on them
+  triage/            joins them all up: one CVE to a verdict for each system
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 scripts/             checks for the docs, comparison with other scanners
