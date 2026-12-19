@@ -79,7 +79,7 @@ func (r report) packages() []Package {
 		p := Package{Name: a.Name, Version: a.Version, Type: a.Type}
 		var m struct {
 			Source, SourceVersion, Maintainer, OriginPackage, SourceRpm, Vendor string
-			Release                                                             struct{ Implementor string }
+			Release                                                             json.RawMessage // a word for an rpm, an object for Java
 		}
 		if json.Unmarshal(a.Metadata, &m) == nil { // some kinds have another shape, or none
 			switch a.Type {
@@ -90,7 +90,9 @@ func (r report) packages() []Package {
 			case "rpm":
 				p.Source, p.Packager = sourceRPM.ReplaceAllString(m.SourceRpm, ""), m.Vendor
 			case "binary":
-				p.Packager = m.Release.Implementor
+				var r struct{ Implementor string }
+				_ = json.Unmarshal(m.Release, &r)
+				p.Packager = r.Implementor
 			}
 		}
 		for _, l := range a.Locations {

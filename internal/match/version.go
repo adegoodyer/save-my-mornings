@@ -2,6 +2,7 @@ package match
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,18 +12,22 @@ import (
 var (
 	number = regexp.MustCompile(`^\d+(?:\.\d+)*`)
 	before = regexp.MustCompile(`^[-._~]?(alpha|beta|rc|pre|dev|snapshot|b\d|a\d)`) // 2.0.0-rc1 comes before 2.0.0
+	commit = regexp.MustCompile(`-(0\.)?\d{14}-[0-9a-f]{12}`)                       // Go's v0.0.0-20220411220226-7b82a4e95df4: the number says nothing
 	less   = regexp.MustCompile(`(^|[\s,])<\s*v?(\d[\w.+-]*)`)                      // GitHub writes ranges as ">= 4.0.0, < 6.4.6"
 )
 
 // PastEveryFix reports whether a version is at or after every fix in a list of affected
 // versions. Only then is it safe to drop: a version below one fix may have another, or
 // none. A version that isn't listed says nothing.
+//
+// One of the fixes has to start with the same number. OpenLDAP 2.6.10 isn't past a fix in
+// 0.9.34: that's the version of LMDB, which comes with it.
 func PastEveryFix(version string, affected []cve.Version) bool {
 	have, ok := numbers(version)
-	if !ok {
+	if !ok || commit.MatchString(version) {
 		return false
 	}
-	fixes := 0
+	fixes, alike := 0, false
 	for _, v := range affected {
 		fix := ""
 		switch {
@@ -40,12 +45,16 @@ func PastEveryFix(version string, affected []cve.Version) bool {
 			fix = m[2]
 		}
 		n, ok := numbers(fix)
-		if !ok || strings.Contains(fix, "*") || compare(have, n) < 0 {
+		if !ok || commit.MatchString(fix) || strings.Contains(fix, "*") || compare(have, n) < 0 {
 			return false
 		}
+		if len(n) <= 2 && len(have) > len(n) && slices.Equal(have[:len(n)], n) {
+			return false // Vim's records say "before 8.2" for a fix in 8.2.3923, so 8.2.2637 isn't past it
+		}
 		fixes++
+		alike = alike || have[0] == n[0]
 	}
-	return fixes > 0
+	return fixes > 0 && alike
 }
 
 // numbers gives the upstream part of a version: 1:3.0.13-0ubuntu3.6 is 3.0.13.

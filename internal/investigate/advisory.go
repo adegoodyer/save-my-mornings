@@ -11,6 +11,7 @@ import (
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
 )
 
 const maxAdvisory = 8_000
@@ -105,6 +106,43 @@ func (b Builder) advisories(ctx context.Context, id string, r cve.Record) ([]Ite
 		items = append(items, i...)
 	}
 	return items, nil
+}
+
+// Libraries gives the packages that a CVE's reviewed advisories name. The record often names
+// only the project.
+func (b Builder) Libraries(ctx context.Context, r cve.Record) ([]match.Library, error) {
+	var out []match.Library
+	var ids []string
+	for _, l := range r.Containers.CNA.References {
+		ids = append(ids, ghsa.FindAllString(l.URL, -1)...)
+	}
+	slices.Sort(ids)
+	for _, g := range slices.Compact(ids) {
+		raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+g)
+		if errors.Is(err, errNotFound) {
+			continue // not reviewed yet
+		} else if err != nil {
+			return out, err
+		}
+		var v struct {
+			Aliases  []string
+			Affected []struct {
+				Package struct{ Ecosystem, Name string }
+			}
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return out, fmt.Errorf("osv.dev's record: %w", err)
+		}
+		if !slices.Contains(v.Aliases, r.CVEMetadata.CVEID) {
+			continue
+		}
+		for _, a := range v.Affected {
+			if l := match.Library(a.Package); !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (b Builder) reviewed(ctx context.Context, id, advisory string, r cve.Record) ([]Item, error) {

@@ -17,6 +17,7 @@ internal/
   cve/               reads CVE records
   investigate/       builds case files: distributions' fixes, exploit status, web pages
     show/            prints one, for trying things out
+  lookback/          checks smm against answers that are known by now: what it missed, what it got wrong
   match/             which CVEs name something that runs, with the Linux kernel apart
     measure/         counts them on real data, for docs/measurements.md
     pairs/           checks known packages and records match
@@ -57,6 +58,7 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 - tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`, then again with `-- -cases testdata/parts/unseen -runs 3`. Run `task names` after `internal/match`
 - a source that fails or changes its form has to show as a gap. Never read it as empty
 - a new way to say "not affected" needs a test for each way it could be wrong
+- dropping a CVE for its version happens without anyone seeing it. When in doubt, don't drop it
 - never change a replay case's expected verdict to match what Claude said
 - a new [replay case](testdata/replay/README.md) needs dated sources. Never guess when something became public
 - a new requirement needs an acceptance test. `task docs` checks

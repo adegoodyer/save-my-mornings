@@ -182,21 +182,26 @@ Read with your own `kubectl`, always with a named context. It asks for pods, Ser
 - `setting` knows which files and settings it may read. It sends the matching lines only, with passwords removed
 
 ## Matching
-About 700 CVEs are published a day. About 27 name something in one real setup: see the [measurements](measurements.md#matching). It's all code, so checking a month of them takes seconds and nothing is sent anywhere.
+About 700 CVEs are published a day. About 33 name something in one real setup: see the [measurements](measurements.md#matching). It's all code, so checking a month of them takes seconds.
 
 - **names**: Claude gives each package the names a CVE might use, once, then they're kept
   - **same**: the same software, such as OpenSSL for `libssl3`
   - **part of**: a larger product it's in, such as Firefox for NSS. That only counts if the record mentions NSS
-  - libraries from npm, PyPI, Go and others don't need it: records use their own names
+  - it's asked twice and both answers are kept, as a name left out means silence. Common programs such as PHP and Node are built in
+  - libraries from npm, PyPI and others go by their own name or their repo's: `node-tar` is `tar`
+  - Go projects with a domain of their own are asked about, such as `helm.sh/helm`. Only known public domains: yours stay here
   - names of images from a private registry are never sent
+- **lists**: Debian's and Alpine's whole lists, plus reviewed advisories, say which packages a CVE is in. That finds what names can't, such as urllib3 inside pip, but only once somebody has looked. So names come first and lists catch the rest
 - **what counts as a match**
   - a vendor alone doesn't, nor does a general word such as "hub", unless the vendor is right too
   - plugins for WordPress, Jenkins and others only match by their whole name. They're called things like "Spin Wheel"
   - Red Hat's records match by package, not by "Red Hat Enterprise Linux"
 - **no filter on rating**: one in five exploited CVEs wasn't rated high when published
-- **dropped for its version** only when it's at or past every fix the record lists. "Affected up to the latest" isn't a fix
+- **dropped for its version** only when it's at or past every fix the record lists. "Affected up to the latest" isn't a fix. Nor is a vague "before 8.2" when 8.2.2637 is installed. Nor is a fix whose number starts differently, which may be the version of something bundled
 
-A missed name means silence, so known pairs of package and record are tested on every change.
+A missed name means silence, so:
+- known pairs of package and record are tested on every change
+- what other scanners find is [checked for misses](measurements.md#looking-back). Expect about 94% on a new system, with Java the weakest
 
 ### The Linux Kernel
 A thousand can arrive in a day, so the question is how far behind a kernel is, not what each one does. Code answers it from the files and versions in each record:
@@ -348,7 +353,7 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 | Go, one program for every part | a single file to install, small enough for a collector, with good Kubernetes libraries |
 | local CLI first | useful alone. Shows whether the verdicts are good before building the rest |
 | a separate investigator | the part that reads untrusted pages never learns what you run |
-| match what you run first, not what's serious | 27 a day to look at in place of 452. Nothing is lost to a wrong rating |
+| match what you run first, not what's serious | 33 a day to look at in place of 452. Nothing is lost to a wrong rating |
 | alert on being affected, not on an exploit | half of exploited CVEs show no sign of it in the first day |
 | group alerts by software | one upgrade fixes many. 14 messages in a real week in place of 100 |
 | grade exploits, don't wait for proof | proof takes about six days |

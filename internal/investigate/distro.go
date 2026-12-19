@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -104,6 +106,82 @@ func (b Builder) osv(ctx context.Context, distro, id string) ([]Fix, error) {
 		}
 	}
 	return out, nil
+}
+
+// maxList is room for Debian's whole list, which is 100 MB and growing.
+const maxList = 256 << 20
+
+// Sources gives the source packages that Debian and Alpine list for each CVE. Whole lists are
+// fetched, so nobody learns which packages matter here. Other distributions mostly use the
+// same names. What could be read is given with an error.
+func (w *Web) Sources(ctx context.Context) (map[string][]string, error) {
+	raw, err := w.get(ctx, "https://security-tracker.debian.org/tracker/data/json", maxList)
+	if len(raw) == 0 {
+		return nil, err
+	}
+	var v map[string]map[string]struct{}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v) == 0 {
+		return nil, errOtherList
+	}
+	out := map[string][]string{}
+	for source, cves := range v {
+		for id := range cves {
+			out[id] = append(out[id], source)
+		}
+	}
+	return out, w.alpineSources(ctx, out)
+}
+
+var alpineBranch = regexp.MustCompile(`href="v3\.(\d+)/"`)
+
+// alpineSources adds what the five newest releases of Alpine have fixed.
+func (w *Web) alpineSources(ctx context.Context, into map[string][]string) error {
+	const base = "https://secdb.alpinelinux.org/"
+	index, err := w.Get(ctx, base)
+	if len(index) == 0 {
+		return err
+	}
+	var branches []int
+	for _, m := range alpineBranch.FindAllStringSubmatch(string(index), -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			branches = append(branches, n)
+		}
+	}
+	if len(branches) == 0 {
+		return errOtherList
+	}
+	slices.Sort(branches)
+	for _, n := range branches[max(0, len(branches)-5):] {
+		for _, repo := range []string{"main", "community"} {
+			raw, err := w.Get(ctx, fmt.Sprintf("%sv3.%d/%s.json", base, n, repo))
+			if len(raw) == 0 {
+				return err
+			}
+			var v struct {
+				Packages []struct {
+					Pkg struct {
+						Name     string
+						Secfixes map[string][]string
+					}
+				}
+			}
+			if json.Unmarshal(raw, &v) != nil || len(v.Packages) == 0 {
+				return errOtherList
+			}
+			for _, p := range v.Packages {
+				for _, fixed := range p.Pkg.Secfixes {
+					for _, ids := range fixed {
+						for id := range strings.FieldsSeq(ids) { // "CVE-2025-1 GHSA-..."
+							if !slices.Contains(into[id], p.Pkg.Name) {
+								into[id] = append(into[id], p.Pkg.Name)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 var justLinks = regexp.MustCompile(`(?m)^https?://.*\n?`)

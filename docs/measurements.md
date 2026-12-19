@@ -6,6 +6,10 @@
   - [How Many Alerts](#how-many-alerts)
   - [Case Files](#case-files)
   - [What Isn't Installed](#what-isnt-installed)
+  - [Looking Back](#looking-back)
+    - [What Was Missed](#what-was-missed)
+    - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
+    - [What the Assessor Said](#what-the-assessor-said)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -69,8 +73,9 @@ The same 30 days against that setup, with the real matcher:
 | name something that runs | 865 | 29 |
 | of those, not past every fix | 797 | 27 |
 
+- [looking back](#looking-back) changed the matching. It's 33 a day since then
 - it takes 4 seconds for all 21,542
-- Claude was asked once for the names of 1,151 packages, in 51 seconds. The other 3,800 or so are libraries, which didn't need it
+- Claude was asked once for the names of 1,151 packages, in 51 seconds. The other 3,800 or so are libraries, which weren't thought to need it
 - [28 known pairs](../testdata/names/pairs.yaml) of package and record all match
 - its first version gave twice as many. The extra ones were vendors' names, general words, plugins with everyday names and libraries taken for the whole product they're in
 
@@ -162,6 +167,75 @@ Collectors now list what else is installed from the same source, so a client lib
 - with hidden instructions added there were none of either
 
 **So**: a missing part lowers the urgency and never the verdict.
+
+## Looking Back
+Was it right? By now the distributions have ruled on many CVEs from 2026-11-19 to 2026-12-04, so verdicts on those can be checked.
+
+Agreed on 2026-12-19, before any score:
+
+1. **no false all-clear**: never "not affected" or "unrelated" where the distribution says that the installed package is affected
+2. **at least 98%** of the CVEs that Trivy finds on the same cluster are matched. Every miss is explained
+3. **at most 10%** of the "affected" verdicts are false alarms. A fix that a distribution added to an older version is counted apart, as only the case file can know about it
+
+How:
+- the assessor gets the CVE record as it was on the day it was published. Case files aren't used, as what the other sources said back then can't be recreated
+- the rulings are read by code, not by Claude
+- the Linux kernel is left out, as it's [handled separately](#the-linux-kernel)
+
+| Pass mark | First score | After fixing what it found |
+| --- | --- | --- |
+| no false all-clear | ❌ the assessor made none, but `smm`'s own code did | ✅ none left in these tests |
+| 98% matched | ❌ 83% | ✅ 98.3% |
+| at most 10% false alarms | ✅ 2 of 37 | ✅ 2 of 32 |
+
+**It failed, which is what it was for.** Claude's judgement held up. The code around it didn't.
+
+### What Was Missed
+182 of the 1,081 CVEs that Trivy finds here. Since fixing those only proves that those are fixed, the matching was then scored on public images it had never seen. Each set was scored once before anything changed because of it:
+
+| Unseen images | CVEs | Matched at first | Now |
+| --- | --- | --- | --- |
+| Node, Python, WordPress, Vault, .NET, Rocky Linux, Gitea | 2,085 | 84% | 98.5% |
+| Ruby, Apache, Tomcat, MariaDB, Grafana, Redis, Ghost, Nextcloud | 2,532 | 95% | 98.3% |
+| Drupal, RabbitMQ, PostgreSQL, Prometheus, Jenkins, .NET on Alpine | 1,561 | **94%** | 97.9% |
+
+**Expect about 94% on systems like yours**, not 98%. Java is the weakest: about 60 of the last 95 misses were jars.
+
+| Why they were missed | Now |
+| --- | --- |
+| records name a library's repo: `node-tar` for npm's `tar` | the usual prefixes and endings are known |
+| records with no product, only a description | the name before a version is read, with links to the repo |
+| something bundled inside, such as urllib3 in pip | Debian's and Alpine's own lists. They can be days later |
+| **Claude once called PHP something that `php-fpm` is only part of.** It would have missed PHP2Shell | asked twice, with the common programs built in |
+| **every RPM in an image lost its source package**, as Syft's output was misread | fixed |
+
+It costs some noise: 33 a day to assess in place of 27.
+
+### What Was Wrongly Cleared
+All by code that drops a CVE when the installed version is past the fix. Claude never saw these:
+
+| Installed | The record's fix | What went wrong |
+| --- | --- | --- |
+| OpenLDAP 2.6.10 | 0.9.34 | that's the version of LMDB, which comes with it |
+| Vim 8.2.2637 | 8.2 | the record is vague. The fix was in 8.2.3923 |
+| Go's `v0.0.0-20220411…` | `0.0.0-20220525…` | both were read as 0.0.0 |
+
+Each one now goes to the assessor. Also, Debian's word on its own `pydantic` was used for the copy from PyPI.
+
+### What the Assessor Said
+With the record only, as first published:
+
+| The distribution says now | Affected | Not sure | Not affected |
+| --- | --- | --- | --- |
+| affected | 26 | 35 | 1 |
+| not affected | 2 | 22 | 0 |
+| has its own fix | 4 | 10 | 9 |
+
+- the 1 is right: a Python fault that only exists on Windows. Alpine lists its package anyway
+- more than half are "not sure", because a new record says little. The [case file](#case-files) is there for that
+- three more looked like false all-clears in the first score, but the check was wrong: it used Debian's ruling on PyPI's `pydantic`
+
+What this doesn't show: only 109 verdicts could be checked, as a distribution has to have ruled. Case files weren't tested. Other scanners miss things too, so what they all miss isn't counted.
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:

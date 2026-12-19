@@ -62,6 +62,8 @@ func TestImageFacts(t *testing.T) {
 		// looks like Debian's, but comes from nginx.org
 		{"nginx.json", "nginx", []string{"nginx 1.29.3-1~trixie (deb package, on Debian GNU/Linux 13 (trixie), packaged by NGINX Packaging)", "C library libc6"}},
 		{"nginx.json", "openssl", []string{"libssl3t64 3.5.4-1~deb13u1", "packaged by Debian OpenSSL Team"}},
+		// "release" is a word for an rpm and an object for Java
+		{"rocky.json", "vim", []string{"vim-minimal 2:8.2.2637-20.el9_1 (rpm package, on Rocky Linux 9.3 (Blue Onyx), from source package vim, packaged by Rocky Enterprise Software Foundation)"}},
 		{"temurin.json", "openjdk", []string{"openjdk 17.0.15+6", "packaged by Eclipse Adoptium"}},
 	} {
 		inv, err := prints(t, "testdata/"+tt.file).Image(t.Context(), "example/image:1")

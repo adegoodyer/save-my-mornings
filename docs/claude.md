@@ -104,6 +104,7 @@ Small tests while designing this. They changed the design:
 | the ID of the evidence, described but not enforced | a sentence again. Code overruled 25 of 26 answers | the form itself only accepts the IDs there are |
 | a verdict where a workaround is in place | once, "not affected" on its own reasoning, two days before the distribution said so | a workaround needs a vendor's or distribution's word |
 | to settle a fix from each distribution's records | a fix for Redis 6 nearly cleared Redis 7: Red Hat ships both and writes one of them differently | a version must be past every fix in its release. All of Trivy's findings are used to [check](measurements.md#case-files) |
+| the names for `php-fpm` | once, PHP was only something it's "part of", which would have hidden every PHP vulnerability | asked twice, with common programs built in |
 | the names a CVE might use for 20 packages, three times | 15 of 16 real records matched every time, one never did | Claude names what you run. The rest is covered by [testing known pairs](02-design.md#matching) |
 
 ## What Is Sent

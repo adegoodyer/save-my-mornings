@@ -43,7 +43,7 @@ defaults:
 | `keep.facts` | `10` | older copies for each system, to see what changed |
 | `keep.advisories` | `30d` | downloaded copies |
 | `claude.model` | `sonnet` | |
-| `claude.daily_limit` | `200` | calls a day for each profile. With about 27 matches a day, it's there to stop a runaway |
+| `claude.daily_limit` | `200` | calls a day for each profile. With about 33 matches a day, it's there to stop a runaway |
 | `claude.parallel` | `4` | calls at once |
 | `claude.timeout` | `2m` | for each call |
 | `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |

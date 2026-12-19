@@ -86,54 +86,90 @@ func (b Builder) Build(ctx context.Context, id string) (CaseFile, error) {
 	}
 	c.Record = r.Summary()
 
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	from := func(name string, read func() ([]Fix, []Item, []Sign, error)) {
-		wg.Go(func() {
-			fixes, items, signs, err := read()
-			mu.Lock()
-			defer mu.Unlock()
-			c.Fixes, c.Items, c.Signs = append(c.Fixes, fixes...), append(c.Items, items...), append(c.Signs, signs...)
-			if err != nil {
-				c.Gaps = append(c.Gaps, fmt.Sprintf("%s couldn't be read: %v", name, err))
-			}
+	g := gather{c: &c}
+	b.distributions(ctx, id, &g)
+	g.from("the advisories for packages", func() ([]Fix, []Item, []Sign, error) {
+		i, err := b.advisories(ctx, id, r)
+		return nil, i, nil, err
+	})
+	g.from("the vendor's own page", func() ([]Fix, []Item, []Sign, error) {
+		i, err := b.vendor(ctx, id, r)
+		return nil, i, nil, err
+	})
+	for name, read := range b.exploitSources(r) {
+		g.from(name, func() ([]Fix, []Item, []Sign, error) {
+			s, err := read(ctx, id)
+			return nil, nil, s, err
 		})
 	}
+	g.Wait()
+	c.finish()
+	return c, nil
+}
+
+// Rulings gathers only what the distributions say.
+func (b Builder) Rulings(ctx context.Context, id string) (CaseFile, error) {
+	if !cveID.MatchString(id) {
+		return CaseFile{}, fmt.Errorf("%q isn't a CVE number", id)
+	}
+	c := CaseFile{CVE: id, Built: time.Now().UTC()}
+	g := gather{c: &c}
+	b.distributions(ctx, id, &g)
+	g.Wait()
+	c.finish()
+	return c, nil
+}
+
+// gather reads sources side by side into a case file.
+type gather struct {
+	sync.WaitGroup
+	mu sync.Mutex
+	c  *CaseFile
+}
+
+func (g *gather) from(name string, read func() ([]Fix, []Item, []Sign, error)) {
+	g.Go(func() {
+		fixes, items, signs, err := read()
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.c.Fixes, g.c.Items, g.c.Signs = append(g.c.Fixes, fixes...), append(g.c.Items, items...), append(g.c.Signs, signs...)
+		if err != nil {
+			g.c.Gaps = append(g.c.Gaps, fmt.Sprintf("%s couldn't be read: %v", name, err))
+		}
+	})
+}
+
+func (b Builder) distributions(ctx context.Context, id string, g *gather) {
 	for _, d := range []string{"debian", "alpine"} {
-		from(distroNames[d]+"'s fixes", func() ([]Fix, []Item, []Sign, error) {
+		g.from(distroNames[d]+"'s fixes", func() ([]Fix, []Item, []Sign, error) {
 			f, err := b.osv(ctx, d, id)
 			return f, nil, nil, err
 		})
 	}
-	from("Wolfi's fixes", func() ([]Fix, []Item, []Sign, error) {
+	g.from("Wolfi's fixes", func() ([]Fix, []Item, []Sign, error) {
 		f, err := b.wolfi(ctx, id)
 		return f, nil, nil, err
 	})
 	for name, read := range map[string]func(context.Context, string) ([]Fix, []Item, error){
 		"Debian's tracker": b.debian, "Ubuntu's record": b.ubuntu, "Red Hat's record": b.redHat, "SUSE's record": b.suse,
 	} {
-		from(name, func() ([]Fix, []Item, []Sign, error) {
+		g.from(name, func() ([]Fix, []Item, []Sign, error) {
 			f, i, err := read(ctx, id)
 			return f, i, nil, err
 		})
 	}
-	from("the advisories for packages", func() ([]Fix, []Item, []Sign, error) {
-		i, err := b.advisories(ctx, id, r)
-		return nil, i, nil, err
-	})
-	from("the vendor's own page", func() ([]Fix, []Item, []Sign, error) {
-		i, err := b.vendor(ctx, id, r)
-		return nil, i, nil, err
-	})
-	for name, read := range b.exploitSources(r) {
-		from(name, func() ([]Fix, []Item, []Sign, error) {
-			s, err := read(ctx, id)
-			return nil, nil, s, err
-		})
+}
+
+// Record gets a CVE record as it is now.
+func (w *Web) Record(ctx context.Context, id string) (cve.Record, error) {
+	if !cveID.MatchString(id) {
+		return cve.Record{}, fmt.Errorf("%q isn't a CVE number", id)
 	}
-	wg.Wait()
-	c.finish()
-	return c, nil
+	raw, err := w.Get(ctx, recordPage(id))
+	if len(raw) == 0 {
+		return cve.Record{}, err
+	}
+	return cve.Parse(raw)
 }
 
 func recordPage(id string) string {
@@ -176,7 +212,7 @@ func cut(s string, n int) string {
 // else's build of the same software.
 func (c CaseFile) concerning(os string, p collect.Package) []Fix {
 	release := Release(os)
-	if release == "" || foreign(p) {
+	if release == "" || foreign(p) || p.Type != "deb" && p.Type != "rpm" && p.Type != "apk" { // Debian's pydantic isn't PyPI's
 		return nil
 	}
 	var out []Fix
@@ -217,6 +253,40 @@ func (c CaseFile) Settle(os string, packages []collect.Package) (assess.Assessme
 		return assess.Assessment{}, false
 	}
 	return assess.Assessment{Verdict: assess.NotAffected, Claimed: assess.NotAffected, Reason: strings.Join(reasons, " ")}, true
+}
+
+// Ruling is what a system's own distribution says about a package that's installed.
+type Ruling string
+
+const (
+	NoRuling      Ruling = ""
+	RuledAffected Ruling = "affected"
+	RuledClear    Ruling = "not affected"
+	RuledFixed    Ruling = "has the distribution's fix"
+)
+
+// Ruling is for checking verdicts afterwards, so it says nothing unless it's plain.
+func (c CaseFile) Ruling(os string, p collect.Package) Ruling {
+	fixes := c.concerning(os, p)
+	if a, ok := c.Settle(os, []collect.Package{p}); ok && a.Verdict == assess.NotAffected {
+		if slices.ContainsFunc(fixes, func(f Fix) bool { return f.Status == Fixed }) {
+			return RuledFixed
+		}
+		return RuledClear
+	}
+	open := 0
+	for _, f := range fixes {
+		switch {
+		case f.Status == Unfixed:
+			open++
+		case f.Status == Fixed && epoch(p.Version) == epoch(f.Version) && Compare(p.Type, p.Version, f.Version) < 0 && p.SourceVersion == "":
+			open++
+		}
+	}
+	if open > 0 && open == len(fixes) {
+		return RuledAffected
+	}
+	return NoRuling
 }
 
 // Documents gives what the assessor needs for a system: what was published, with what its
