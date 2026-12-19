@@ -59,7 +59,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 ## Commands
 | Command | Does |
 | --- | --- |
-| `smm status` | shows what needs you today. Plain `smm` does the same |
+| `smm status` | shows what needs you, from the checks so far |
 | `smm check` | looks for new vulnerabilities that affect you |
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
 | `smm history [CVE]` | shows past ones or the story of one |
@@ -73,11 +73,30 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm collector` | joins a server and reports to it |
 
 - exit codes: `0` nothing needs you, `1` something does, `2` couldn't do it
+- for `check` and `status` that means urgent or soon. They give `2` when something wasn't assessed, a system was down or the last check is over a day old
 
 ## Local CLI
 - uses the logins you already have: SSH config and agent, kubeconfig, registry and git logins. It stores none of them
 - `smm check` does every step in one go. With a server it asks the server instead
 - a system can also be named on the spot: `local`, `ssh:web1`, `k8s:homelab`, `./folder` or an image
+
+### Check
+`smm check` is for every day, such as from cron. It covers all of your systems:
+
+1. read them, with every CVE that came out since each was last checked
+2. match. What's past the fix is dropped, but **written down** so that it can be checked later
+3. build a case file and settle what the distribution has answered
+4. assess the rest. Only what would be an alert has the web searched and is assessed again
+
+- **once for each piece of software**: a fault in curl can be in fifty containers of a dozen versions, which is one upgrade. The one that's easiest to reach is assessed. If it's affected or not sure, the others are taken to be the same and say so. "Not affected" is never passed on
+- **nothing is missed by being off**: each system has its own place, so one that was down is caught up when it's back. Over 60 days is too long, so it says what it skipped
+- **late news counts**: for two weeks after a CVE comes out it looks again for whoever lists it. An old one that CISA adds to its list of attacks is new
+- **looked at again** when a package changes, the record does, an exploit turns up or the distribution has a fix
+- **the Linux kernel** is one line for each kernel, with the version that has every fix. Only faults that somebody can exploit get a verdict of their own
+- **when the day's Claude calls run out** the rest is listed as not assessed and done next time
+- stopping it loses nothing: each verdict is kept as it's made
+
+`smm status` shows what's open, grouped by software. `smm history <CVE>` shows when it was published, found, assessed and fixed. Both only read `~/.local/state/smm/<profile>/smm.db`, which nobody else can open.
 
 ### Explain
 `smm explain <CVE> [system...]` goes through every step for one CVE:

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
@@ -27,10 +28,12 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 	c := claude.Code{ConfigDir: p.Claude.ConfigDir, Model: p.Claude.Model, Timeout: p.Claude.Timeout}
 	searching := c
 	searching.Search = true
+	gate := NewGate(p.Claude.Parallel)
 	return Engine{
-		Sources:  public{investigate.Builder{Web: investigate.NewWeb(filepath.Join(dir, "web"), 0), Search: searching, Read: c}},
+		Sources:  public{investigate.Builder{Web: investigate.NewWeb(filepath.Join(dir, "web"), 0), Search: gate.Through(searching), Read: gate.Through(c)}},
 		Reader:   logins{},
-		Model:    c,
+		Model:    gate.Through(c),
+		Gate:     gate,
 		Names:    file(filepath.Join(dir, "profiles", p.Name, "names.json")), // what one profile runs stays out of the others
 		Parallel: p.Claude.Parallel,
 		Say:      say,
@@ -42,6 +45,16 @@ type public struct{ investigate.Builder }
 func (p public) Record(ctx context.Context, id string) (cve.Record, error) {
 	return p.Web.Record(ctx, id)
 }
+
+func (p public) Changes(ctx context.Context, since, now time.Time, use func(cve.Record)) error {
+	return p.Web.Changes(ctx, since, now, use)
+}
+
+func (p public) Exploited(ctx context.Context, since time.Time) ([]string, error) {
+	return p.Web.Exploited(ctx, since)
+}
+
+func (p public) Sources(ctx context.Context) (map[string][]string, error) { return p.Web.Sources(ctx) }
 
 func (p public) Lists(ctx context.Context, r cve.Record) ([]string, []match.Library, error) {
 	sources, err := p.Web.Sources(ctx)

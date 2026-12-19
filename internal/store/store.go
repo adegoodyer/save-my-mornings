@@ -1,0 +1,367 @@
+// Package store keeps what smm found: verdicts with their evidence, what each run covered and
+// what code dropped.
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite" // a database in a file, with no C needed
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+)
+
+//go:embed schema.sql
+var schema string
+
+const version = 1
+
+// Store is one profile's database.
+type Store struct{ db *sql.DB }
+
+// Dir is where a profile's database goes.
+func Dir(profile string) (string, error) {
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(base, "smm", profile), nil
+}
+
+// Open opens a database, making it if it isn't there. It lists a system's weak spots, so only
+// its owner can read it.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	file := filepath.Join(dir, "smm.db")
+	if f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR, 0o600); err != nil {
+		return nil, err
+	} else if err := f.Close(); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", "file:"+file+"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db}
+	if err := s.prepare(); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s: %w", file, err), db.Close())
+	}
+	return s, nil
+}
+
+func (s *Store) prepare() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var have int
+	if err := tx.QueryRow("PRAGMA user_version").Scan(&have); err != nil {
+		return err
+	}
+	switch {
+	case have == version:
+		return nil
+	case have > version:
+		return errors.New("it was made by a newer smm")
+	}
+	if _, err := tx.Exec(schema + fmt.Sprintf("\nPRAGMA user_version = %d;", version)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Close closes it.
+func (s *Store) Close() error { return s.db.Close() }
+
+const layout = "2006-01-02T15:04:05.000Z"
+
+func stamp(t time.Time) string { return t.UTC().Format(layout) }
+
+func parse(s string) time.Time {
+	t, _ := time.Parse(layout, s)
+	return t
+}
+
+// Verdict is what holds for one CVE on one system.
+type Verdict struct {
+	CVE       string          `json:"cve"`
+	Title     string          `json:"title"`
+	Published string          `json:"published"`
+	Exploit   assess.Exploit  `json:"exploit"`
+	System    string          `json:"system"`
+	Source    string          `json:"-"` // the system in the settings file that it's part of
+	At        time.Time       `json:"at"`
+	Verdict   assess.Verdict  `json:"verdict"`
+	Urgency   assess.Urgency  `json:"urgency"`
+	Software  string          `json:"software"`              // what would be upgraded
+	Packages  string          `json:"packages"`              // with versions, to see when they change
+	Fix       string          `json:"fix_version,omitempty"` // the distribution's own, once it has one
+	Detail    json.RawMessage `json:"detail"`
+}
+
+// CVE is what's known about one.
+type CVE struct {
+	ID, Title, Published, Record string
+	Exploit                      assess.Exploit
+	Found, Looked                time.Time
+}
+
+// Save keeps new verdicts about a CVE. One that says the same as before changes nothing.
+func (s *Store) Save(ctx context.Context, c CVE, verdicts []Verdict, at time.Time) (changed []Verdict, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cves (cve, title, published, found, exploit, record, looked) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (cve) DO UPDATE SET title = excluded.title, exploit = excluded.exploit, record = excluded.record, looked = excluded.looked`,
+		c.ID, c.Title, c.Published, stamp(at), string(c.Exploit), c.Record, stamp(at)); err != nil {
+		return nil, err
+	}
+	for _, v := range verdicts {
+		var verdict, urgency, packages, fix string
+		err := tx.QueryRowContext(ctx, "SELECT verdict, urgency, packages, fix FROM verdicts WHERE cve = ? AND system = ? AND current", c.ID, v.System).Scan(&verdict, &urgency, &packages, &fix)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil && verdict == string(v.Verdict) && urgency == string(v.Urgency) && packages == v.Packages && fix == v.Fix {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE verdicts SET current = 0 WHERE cve = ? AND system = ? AND current", c.ID, v.System); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO verdicts (cve, system, source, at, verdict, urgency, software, packages, fix, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			c.ID, v.System, v.Source, stamp(at), string(v.Verdict), string(v.Urgency), v.Software, v.Packages, v.Fix, string(v.Detail)); err != nil {
+			return nil, err
+		}
+		v.CVE, v.Title, v.Published, v.Exploit, v.At = c.ID, c.Title, c.Published, c.Exploit, at
+		changed = append(changed, v)
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM pending WHERE cve = ?", c.ID); err != nil {
+		return nil, err
+	}
+	return changed, tx.Commit()
+}
+
+// Current gives every verdict that holds, the newest first.
+func (s *Store) Current(ctx context.Context) ([]Verdict, error) { return s.verdicts(ctx, "v.current") }
+
+// Story gives every verdict there has been about a CVE, the oldest first.
+func (s *Store) Story(ctx context.Context, cve string) ([]Verdict, error) {
+	return s.verdicts(ctx, "v.cve = ?", cve)
+}
+
+func (s *Store) verdicts(ctx context.Context, where string, args ...any) ([]Verdict, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT c.cve, c.title, c.published, c.exploit, v.system, v.source, v.at, v.verdict, v.urgency, v.software, v.packages, v.fix, v.detail
+		FROM verdicts v JOIN cves c USING (cve) WHERE `+where+` ORDER BY v.at, v.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Verdict
+	for rows.Next() {
+		var v Verdict
+		var at, detail string
+		if err := rows.Scan(&v.CVE, &v.Title, &v.Published, &v.Exploit, &v.System, &v.Source, &at, &v.Verdict, &v.Urgency, &v.Software, &v.Packages, &v.Fix, &detail); err != nil {
+			return nil, err
+		}
+		v.At, v.Detail = parse(at), json.RawMessage(detail)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// CVEs gives everything that was ever found.
+func (s *Store) CVEs(ctx context.Context) (map[string]CVE, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT cve, title, published, found, exploit, record, looked FROM cves")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]CVE{}
+	for rows.Next() {
+		var c CVE
+		var found, looked string
+		if err := rows.Scan(&c.ID, &c.Title, &c.Published, &found, &c.Exploit, &c.Record, &looked); err != nil {
+			return nil, err
+		}
+		c.Found, c.Looked = parse(found), parse(looked)
+		out[c.ID] = c
+	}
+	return out, rows.Err()
+}
+
+// Drop keeps what code took for fixed.
+func (s *Store) Drop(ctx context.Context, cve, system, packages string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO dropped (cve, system, packages, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", cve, system, packages, stamp(at))
+	return err
+}
+
+// Dropped counts them since a time.
+func (s *Store) Dropped(ctx context.Context, since time.Time) (n int, err error) {
+	return n, s.db.QueryRowContext(ctx, "SELECT count(DISTINCT cve) FROM dropped WHERE at >= ?", stamp(since)).Scan(&n)
+}
+
+// Pend notes a CVE that matched but wasn't assessed. Until it is, nobody knows.
+func (s *Store) Pend(ctx context.Context, cve, why string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO pending (cve, why, since) VALUES (?, ?, ?) ON CONFLICT (cve) DO UPDATE SET why = excluded.why", cve, why, stamp(at))
+	return err
+}
+
+// Unpend forgets one, once nothing here has it any more.
+func (s *Store) Unpend(ctx context.Context, cve string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM pending WHERE cve = ?", cve)
+	return err
+}
+
+// Pending gives them with why.
+func (s *Store) Pending(ctx context.Context) (map[string]string, error) {
+	return s.pairs(ctx, "SELECT cve, why FROM pending")
+}
+
+func (s *Store) pairs(ctx context.Context, query string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// Reach is how far a system has been checked: from the first time to the last.
+type Reach struct{ Began, Until time.Time }
+
+// Reaches gives it for every system.
+func (s *Store) Reaches(ctx context.Context) (map[string]Reach, error) {
+	began, err := s.pairs(ctx, "SELECT source, began FROM checked")
+	if err != nil {
+		return nil, err
+	}
+	until, err := s.pairs(ctx, "SELECT source, until FROM checked")
+	out := map[string]Reach{}
+	for k := range began {
+		out[k] = Reach{parse(began[k]), parse(until[k])}
+	}
+	return out, err
+}
+
+// Checked notes it.
+func (s *Store) Checked(ctx context.Context, source string, r Reach) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO checked (source, began, until) VALUES (?, ?, ?) ON CONFLICT (source) DO UPDATE SET until = excluded.until", source, stamp(r.Began), stamp(r.Until))
+	return err
+}
+
+// Looked notes that the distributions were asked about a CVE again.
+func (s *Store) Looked(ctx context.Context, cve string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE cves SET looked = ? WHERE cve = ?", stamp(at), cve)
+	return err
+}
+
+// Run is one time that smm looked.
+type Run struct {
+	ID                                    int64
+	Started, Finished, Since              time.Time
+	Published, Matched, Assessed, Systems int
+	Unseen, Gaps, Kernels                 []string
+	Error                                 string
+}
+
+// Start notes that a run began.
+func (s *Store) Start(ctx context.Context, at, since time.Time) (int64, error) {
+	r, err := s.db.ExecContext(ctx, "INSERT INTO runs (started, since) VALUES (?, ?)", stamp(at), stamp(since))
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+// Finish notes how it went. It's still written when the run was stopped.
+func (s *Store) Finish(r Run) error {
+	lists := make([]any, 0, 3)
+	for _, l := range [][]string{r.Unseen, r.Gaps, r.Kernels} {
+		b, err := json.Marshal(l)
+		if err != nil {
+			return err
+		}
+		lists = append(lists, string(b))
+	}
+	_, err := s.db.Exec("UPDATE runs SET finished = ?, since = ?, published = ?, matched = ?, assessed = ?, systems = ?, unseen = ?, gaps = ?, kernels = ?, error = ? WHERE id = ?",
+		stamp(r.Finished), stamp(r.Since), r.Published, r.Matched, r.Assessed, r.Systems, lists[0], lists[1], lists[2], r.Error, r.ID)
+	return err
+}
+
+// Runs gives the last few that finished, the newest first.
+func (s *Store) Runs(ctx context.Context, most int) ([]Run, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, started, finished, since, published, matched, assessed, systems, unseen, gaps, kernels, error
+		FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT ?`, most)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Run
+	for rows.Next() {
+		var r Run
+		var started, finished, since, unseen, gaps, kernels string
+		if err := rows.Scan(&r.ID, &started, &finished, &since, &r.Published, &r.Matched, &r.Assessed, &r.Systems, &unseen, &gaps, &kernels, &r.Error); err != nil {
+			return nil, err
+		}
+		r.Started, r.Finished, r.Since = parse(started), parse(finished), parse(since)
+		if err := errors.Join(json.Unmarshal([]byte(unseen), &r.Unseen), json.Unmarshal([]byte(gaps), &r.Gaps), json.Unmarshal([]byte(kernels), &r.Kernels)); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Call counts one Claude call and refuses it when the day's are used up.
+func (s *Store) Call(ctx context.Context, run int64, limit int, now time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var used int
+	if err := tx.QueryRowContext(ctx, "SELECT coalesce(sum(calls), 0) FROM runs WHERE started >= ?", stamp(now.Add(-24*time.Hour))).Scan(&used); err != nil {
+		return err
+	}
+	if used >= limit {
+		return fmt.Errorf("the limit of %d Claude calls a day is used up (claude.daily_limit)", limit)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE runs SET calls = calls + 1 WHERE id = ?", run); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Tidy forgets runs from before a time. Verdicts are kept.
+func (s *Store) Tidy(ctx context.Context, before time.Time) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM runs WHERE started < ?", stamp(before))
+	return err
+}
+
+// Packages joins names and versions in a fixed order.
+func Packages(p []string) string { return strings.Join(p, ", ") }

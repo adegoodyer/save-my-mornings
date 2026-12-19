@@ -30,6 +30,7 @@ type Engine struct {
 	Names    Names
 	Parallel int
 	Say      func(format string, a ...any) // progress, for a person waiting
+	Gate     *Gate                         // what every Claude call goes through
 }
 
 // Sources are the public ones. They're asked by CVE number and never learn what's here.
@@ -39,6 +40,7 @@ type Sources interface {
 	Build(ctx context.Context, id string) (investigate.CaseFile, error)
 	Research(ctx context.Context, c *investigate.CaseFile) error
 	Lists(ctx context.Context, r cve.Record) ([]string, []match.Library, error)
+	News
 }
 
 // Reader reads what a system runs.
@@ -97,6 +99,8 @@ type Verdict struct {
 	PartMissing bool       `json:"part_missing,omitempty"`
 	Evidence    []Evidence `json:"evidence"`
 	Check       string     `json:"check,omitempty"` // what would settle it
+	// Like is the system that was assessed in place of this one, which has the same software.
+	Like string `json:"like,omitempty"`
 	// Settled means that code decided, from the distribution's own words.
 	Settled bool `json:"settled_by_code,omitempty"`
 
@@ -119,6 +123,8 @@ func (v Verdict) NeedsYou() bool {
 // group is systems with the same facts. They share one verdict.
 type group struct {
 	systems []Found
+	facts   [][]assess.Fact // for each system
+	reach   int
 	hits    []collect.Package
 	request assess.Request
 	checked map[string]bool
@@ -168,10 +174,31 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 		return r, err
 	}
 
-	hits, err := e.match(ctx, record, found, &r)
+	book, err := e.learn(ctx, found, &r.Gaps)
 	if err != nil {
 		return r, err
 	}
+	sources, libraries, err := e.Sources.Lists(ctx, record)
+	if err != nil {
+		r.Gaps = append(r.Gaps, "the lists of which packages it's in couldn't all be read: "+err.Error())
+	}
+	// Nothing is dropped for looking fixed: somebody asked about this one, so they get to see why
+	ix := index(found, book)
+	hits := perSystem(len(found), append(ix.Match(record), ix.Listed(sources, libraries)...))
+	e.judge(ctx, &r, record, c, func() investigate.CaseFile {
+		e.Say("searching the web")
+		return <-searched
+	}, found, hits, key, false)
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	return r, nil
+}
+
+// judge gives a verdict for every system. search gives the case file with what the web says,
+// and is only called for what code couldn't settle. Systems for which key gives the same share
+// one verdict. With once, so do all that have the same software: see assessOnce.
+func (e Engine) judge(ctx context.Context, r *Report, record cve.Record, c investigate.CaseFile, search func() investigate.CaseFile, found []Found, hits [][]collect.Package, key func([]assess.Fact) string, once bool) {
 	var groups []*group
 	byFacts := map[string]*group{}
 	for i, f := range found {
@@ -187,19 +214,27 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 			r.NotInstalled = append(r.NotInstalled, f.Name)
 		default:
 			k := key(facts)
-			if byFacts[k] == nil {
-				byFacts[k] = &group{hits: hits[i], request: assess.Request{CVE: id, Facts: facts}, checked: map[string]bool{}}
-				groups = append(groups, byFacts[k])
+			g := byFacts[k]
+			if g == nil {
+				g = &group{checked: map[string]bool{}, reach: -1}
+				byFacts[k] = g
+				groups = append(groups, g)
 			}
-			byFacts[k].systems = append(byFacts[k].systems, f)
+			g.systems = append(g.systems, f)
+			g.facts = append(g.facts, facts)
+			// the one that's easiest to reach speaks for them all
+			if n := reach(facts); n > g.reach {
+				last := len(g.systems) - 1
+				g.systems[0], g.systems[last] = g.systems[last], g.systems[0]
+				g.facts[0], g.facts[last] = g.facts[last], g.facts[0]
+				g.reach, g.hits = n, hits[i]
+			}
 		}
 	}
 	if len(groups) > 0 {
-		// the search only matters for what code couldn't settle
-		e.Say("searching the web")
-		c = <-searched
+		c = search()
 		for _, g := range groups {
-			g.request.Documents = c.Documents(g.systems[0].OS, g.hits)
+			g.request = assess.Request{CVE: r.CVE, Documents: c.Documents(g.systems[0].OS, g.hits), Facts: g.facts[0]}
 		}
 		e.Say("assessing %s", count(len(groups), "different system"))
 	}
@@ -207,14 +242,25 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 	for _, s := range c.Signs {
 		r.Signs = append(r.Signs, Evidence{From: s.From.Name + ", " + s.From.Date, Text: s.Text, URL: s.From.URL})
 	}
-	for _, v := range e.assess(ctx, groups, c.Exploit, &r) {
+	verdicts := e.assess
+	if once {
+		verdicts = e.assessOnce
+	}
+	for _, v := range verdicts(ctx, groups, c.Exploit, r) {
 		r.Verdicts = join(r.Verdicts, v)
 	}
-	if err := ctx.Err(); err != nil {
-		return r, err
-	}
 	r.sort()
-	return r, nil
+}
+
+// reach counts the ways into a system.
+func reach(facts []assess.Fact) int {
+	n := 0
+	for _, f := range facts {
+		if f.Kind == "exposure" && (strings.Contains(f.Text, "routes into") || strings.Contains(f.Text, "LoadBalancer") || strings.Contains(f.Text, "listens on") || strings.Contains(f.Text, "is open on")) {
+			n++
+		}
+	}
+	return n
 }
 
 func (e Engine) read(ctx context.Context, systems []config.System, r *Report) []Found {
@@ -245,45 +291,52 @@ func (e Engine) read(ctx context.Context, systems []config.System, r *Report) []
 	return found
 }
 
-// match gives the packages that the CVE names on each system. Nothing is dropped for looking
-// fixed: somebody asked about this one, so they get to see why.
-func (e Engine) match(ctx context.Context, record cve.Record, found []Found, r *Report) ([][]collect.Package, error) {
-	systems := make([]collect.Inventory, len(found))
-	for i, f := range found {
-		systems[i] = f.Inventory
-	}
+// learn makes sure that every package's other names are known.
+func (e Engine) learn(ctx context.Context, found []Found, gaps *[]string) (match.Book, error) {
+	systems := inventories(found)
 	book, err := e.Names.Load()
 	if err != nil {
 		return nil, err
 	}
-	if unknown := book.Unknown(systems); len(unknown) > 0 {
-		e.Say("learning what %s might be called. This is only done once", count(len(unknown), "new package"))
-		err := book.Learn(ctx, e.Model, unknown, 50, max(1, e.Parallel))
-		if saveErr := e.Names.Save(book); saveErr != nil {
-			return nil, saveErr
-		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if err != nil {
-			r.Gaps = append(r.Gaps, fmt.Sprintf("the other names of %s aren't known, so it may have been missed: %v", count(len(book.Unknown(systems)), "package"), err))
-		}
+	unknown := book.Unknown(systems)
+	if len(unknown) == 0 {
+		return book, nil
 	}
-	sources, libraries, err := e.Sources.Lists(ctx, record)
+	e.Say("learning what %s might be called. This is only done once", count(len(unknown), "new package"))
+	err = book.Learn(ctx, e.Model, unknown, 50, max(1, e.Parallel))
+	if saveErr := e.Names.Save(book); saveErr != nil {
+		return nil, saveErr
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
-		r.Gaps = append(r.Gaps, "the lists of which packages it's in couldn't all be read: "+err.Error())
+		*gaps = append(*gaps, fmt.Sprintf("the other names of %s aren't known, so something may have been missed: %v", count(len(book.Unknown(systems)), "package"), err))
 	}
-	ix := match.NewIndex(systems, book)
-	out := make([][]collect.Package, len(found))
-	for _, h := range append(ix.Match(record), ix.Listed(sources, libraries)...) {
-		if h.Package.Type == "kernel" && match.IsKernel(record) {
-			continue // looked at by version and module
-		}
+	return book, nil
+}
+
+func inventories(found []Found) []collect.Inventory {
+	out := make([]collect.Inventory, len(found))
+	for i, f := range found {
+		out[i] = f.Inventory
+	}
+	return out
+}
+
+func index(found []Found, book match.Book) *match.Index {
+	return match.NewIndex(inventories(found), book)
+}
+
+// perSystem sorts hits by system, each package once.
+func perSystem(systems int, hits []match.Hit) [][]collect.Package {
+	out := make([][]collect.Package, systems)
+	for _, h := range hits {
 		if !slices.ContainsFunc(out[h.System], func(p collect.Package) bool { return same(p, *h.Package) }) {
 			out[h.System] = append(out[h.System], *h.Package)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // look settles what code can and gives the facts for the rest. Both are nil when there's
@@ -320,29 +373,190 @@ func (e Engine) look(record cve.Record, c investigate.CaseFile, f Found, hits []
 	})
 }
 
+const notAssessed = "it has the software, but wasn't assessed: "
+
 func (e Engine) assess(ctx context.Context, groups []*group, exploit assess.Exploit, r *Report) []Verdict {
-	out := make([]Verdict, len(groups))
+	out := make([][]Verdict, len(groups))
+	var mu sync.Mutex
+	failed := func(g *group, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, s := range g.systems {
+			r.Unseen = append(r.Unseen, Unseen{s.Name, notAssessed + err.Error()})
+		}
+	}
+	var wg sync.WaitGroup
+	for i, g := range groups {
+		wg.Go(func() { out[i] = e.assessGroup(ctx, g, exploit, failed) }) // the gate decides how many go at once
+	}
+	wg.Wait()
+	return slices.Concat(out...)
+}
+
+func (e Engine) assessGroup(ctx context.Context, g *group, exploit assess.Exploit, failed func(*group, error)) []Verdict {
+	v, err := e.decide(ctx, g, exploit)
+	if err != nil {
+		failed(g, err)
+		return nil
+	}
+	parts := g.apart()
+	if len(parts) == 1 || !v.personal(g.facts[0]) {
+		return []Verdict{v}
+	}
+	// It's safe for a reason of its own, such as a setting. That says nothing about the rest.
+	parts[0].request, parts[0].checked = g.request, g.checked
+	v.group, v.Systems = parts[0], names(parts[0].systems)
+	out := []Verdict{v}
+	for _, p := range parts[1:] {
+		p.request.Facts = p.facts[0]
+		out = append(out, e.assessGroup(ctx, p, exploit, failed)...)
+	}
+	return out
+}
+
+// assessOnce is for a check, where one fault in curl can be in fifty containers of a dozen
+// versions. Those past the fix are settled by now, so one upgrade does for the rest and they
+// don't need an opinion each. The one that's easiest to reach is assessed. If it's affected
+// or that isn't sure, the others are taken to be the same. "Not affected" is never passed on,
+// so then the next one is assessed.
+func (e Engine) assessOnce(ctx context.Context, groups []*group, exploit assess.Exploit, r *Report) []Verdict {
+	var order []string
+	same := map[string][]*group{}
+	for _, g := range groups {
+		software := "Linux"
+		if len(g.hits) > 0 {
+			software = g.hits[0].Type + " " + cmp.Or(g.hits[0].Source, g.hits[0].Name)
+		}
+		if same[software] == nil {
+			order = append(order, software)
+		}
+		same[software] = append(same[software], g)
+	}
+	out := make([][]Verdict, len(order))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, max(1, e.Parallel))
-	for i, g := range groups {
+	for i, software := range order {
 		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			v, err := e.decide(ctx, g, exploit)
-			if err != nil {
+			all := same[software]
+			slices.SortStableFunc(all, func(a, b *group) int { return b.reach - a.reach })
+			for len(all) > 0 {
+				g := all[0]
+				all = all[1:]
+				var mine Report
+				got := e.assess(ctx, []*group{g}, exploit, &mine)
 				mu.Lock()
-				defer mu.Unlock()
-				for _, s := range g.systems {
-					r.Unseen = append(r.Unseen, Unseen{s.Name, "it has the software, but wasn't assessed: " + err.Error()})
-				}
-				return
+				r.Unseen = append(r.Unseen, mine.Unseen...)
+				mu.Unlock()
+				out[i] = append(out[i], got...)
+				all = slices.DeleteFunc(all, func(other *group) bool {
+					for _, v := range got {
+						if v.holdsFor(g, other) {
+							out[i] = append(out[i], v.passedOn(other, exploit))
+							return true
+						}
+					}
+					return false
+				})
 			}
-			out[i] = v
 		})
 	}
 	wg.Wait()
-	return slices.DeleteFunc(out, func(v Verdict) bool { return v.Verdict == "" })
+	return slices.Concat(out...)
+}
+
+// holdsFor reports whether a verdict is also true of systems with other versions.
+func (v Verdict) holdsFor(g, other *group) bool {
+	switch {
+	case v.PartMissing:
+		return parts(g) == parts(other) // the same packages are there, so the same one isn't
+	case v.Verdict == assess.Unrelated:
+		return !v.personal(g.facts[0]) // it's about other software, whatever the version
+	}
+	return v.Verdict == assess.Affected || v.Verdict == assess.NotSure
+}
+
+// parts names what's installed of the software, without versions.
+func parts(g *group) string {
+	var out []string
+	for _, f := range g.facts[0] {
+		if f.Kind != assess.RelatedPackages {
+			continue
+		}
+		m := relatedList.FindStringSubmatch(f.Text)
+		if m == nil {
+			continue
+		}
+		for _, p := range strings.Split(m[1], ", ") {
+			name, _, _ := strings.Cut(p, " ")
+			out = append(out, name)
+		}
+	}
+	if len(out) == 0 {
+		return fmt.Sprintf("%p", g) // without the list nobody knows, so it's like no other
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
+}
+
+var relatedList = regexp.MustCompile(`(?:in their name|source package \S+): (.+?)\. (?:Snaps|Programs)`)
+
+// passedOn is the verdict for other systems with the same software.
+func (v Verdict) passedOn(g *group, exploit assess.Exploit) Verdict {
+	like := v.Systems[0]
+	v.Systems, v.group, v.Like, v.Check, v.Evidence = names(g.systems), g, like, "", nil
+	v.Packages = named(g.hits)
+	v.Reason = fmt.Sprintf("It has the same software as %s, where the answer was: %s", like, v.Reason)
+	if exploited := exploit == assess.Likely || exploit == assess.Confirmed; v.Urgency == assess.Urgent && g.reach == 0 && !exploited {
+		v.Urgency = assess.Soon // the first was urgent because attackers can get to it
+	}
+	return v
+}
+
+// apart splits a group by every fact. The first part has the one that was assessed.
+func (g *group) apart() []*group {
+	var out []*group
+	byFacts := map[string]*group{}
+	for i, s := range g.systems {
+		k := key(g.facts[i])
+		p := byFacts[k]
+		if p == nil {
+			p = &group{hits: g.hits, checked: map[string]bool{}, request: assess.Request{CVE: g.request.CVE, Documents: g.request.Documents}}
+			byFacts[k] = p
+			out = append(out, p)
+		}
+		p.systems, p.facts = append(p.systems, s), append(p.facts, g.facts[i])
+	}
+	return out
+}
+
+// shared are the kinds of fact that systems with the same packages have in common.
+var shared = []string{"package", "kernel", "os", assess.RelatedPackages}
+
+// personal reports whether an all-clear rests on more than the packages.
+func (v Verdict) personal(facts []assess.Fact) bool {
+	if v.Verdict != assess.NotAffected && v.Verdict != assess.Unrelated {
+		return false
+	}
+	return slices.ContainsFunc(v.Evidence, func(e Evidence) bool {
+		return !slices.Contains(shared, e.From) && slices.ContainsFunc(facts, func(f assess.Fact) bool { return f.Kind == e.From })
+	})
+}
+
+var packageCount = regexp.MustCompile(`Of the \d+ packages`)
+
+// packageKey is the same for systems with the same packages, whoever can reach them.
+func packageKey(facts []assess.Fact) string {
+	return key(slices.DeleteFunc(slices.Clone(facts), func(f assess.Fact) bool {
+		return f.Kind != "package" && f.Kind != "kernel" && f.Kind != assess.RelatedPackages
+	}))
+}
+
+func names(found []Found) []string {
+	var out []string
+	for _, f := range found {
+		out = append(out, f.Name)
+	}
+	return out
 }
 
 // maxLooks is how many facts are added before "not sure" stands.
@@ -432,9 +646,7 @@ func (e Engine) Look(ctx context.Context, v Verdict, exploit assess.Exploit) (Ve
 
 func (g *group) verdict(a assess.Assessment, exploit assess.Exploit) Verdict {
 	v := Verdict{Verdict: a.Verdict, Urgency: a.Urgency(exploit), Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, PartMissing: a.PartMissing, group: g}
-	for _, s := range g.systems {
-		v.Systems = append(v.Systems, s.Name)
-	}
+	v.Systems = names(g.systems)
 	for _, f := range g.request.Facts {
 		if f.Kind == "package" {
 			name, _, _ := strings.Cut(f.Text, " (")
@@ -459,7 +671,7 @@ var ownImage = regexp.MustCompile(`in container image \S+`)
 // key is the same for systems with the same facts. Which image they're in doesn't matter.
 func key(facts []assess.Fact) string {
 	b, _ := json.Marshal(facts)
-	return ownImage.ReplaceAllString(string(b), "")
+	return packageCount.ReplaceAllString(ownImage.ReplaceAllString(string(b), ""), "")
 }
 
 // blind reports whether a system's packages couldn't be seen, so that finding nothing says

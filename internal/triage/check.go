@@ -1,0 +1,699 @@
+package triage
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/investigate"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
+	"github.com/adegoodyer/save-my-mornings/internal/store"
+)
+
+// News is what a check needs beyond one CVE.
+type News interface {
+	// Changes gives every CVE record that's new or changed.
+	Changes(ctx context.Context, since, now time.Time, use func(cve.Record)) error
+	// Exploited gives CVEs that were lately seen in attacks, however old they are.
+	Exploited(ctx context.Context, since time.Time) ([]string, error)
+	// Sources gives the source packages that distributions list for each CVE.
+	Sources(ctx context.Context) (map[string][]string, error)
+	Libraries(ctx context.Context, r cve.Record) ([]match.Library, error)
+	// Known grades an exploit by the lists alone.
+	Known(ctx context.Context, r cve.Record) assess.Exploit
+	Rulings(ctx context.Context, id string) (investigate.CaseFile, error)
+}
+
+// Gone is the verdict on a system that isn't there any more.
+const Gone assess.Verdict = "gone"
+
+// Options are how a check is done.
+type Options struct {
+	CatchUp    time.Duration // how far back to look the first time
+	Since      time.Time     // in place of that
+	DailyLimit int           // Claude calls
+	KeepRuns   time.Duration
+	Now        time.Time
+}
+
+const (
+	// again is how long a CVE is looked at afresh. A distribution or GitHub can take days to say
+	// which packages it's in.
+	again = 14 * 24 * time.Hour
+	// advisories come sooner. Asking for them takes a request each
+	againLibraries = 7 * 24 * time.Hour
+	// longest is as far back as one check goes
+	longest = 60 * 24 * time.Hour
+	// refreshed is how many older ones are asked about again each time, to see if there's a fix
+	refreshed = 60
+)
+
+// Checked is what a check found.
+type Checked struct {
+	store.Run
+	Changed []store.Verdict   // what's new or different
+	Pending map[string]string // what matched but wasn't assessed, with why
+	Dropped int
+	First   bool // nothing had been checked before
+}
+
+// Check finds what's new since last time and keeps a verdict on each.
+func (e Engine) Check(ctx context.Context, st *store.Store, systems []config.System, o Options) (Checked, error) {
+	k := &checking{Engine: e, st: st, o: o, until: o.Now}
+	if err := k.window(ctx, systems); err != nil {
+		return k.out, err
+	}
+	id, err := st.Start(ctx, o.Now, k.out.Since)
+	if err != nil {
+		return k.out, err
+	}
+	k.out.ID, k.out.Started = id, o.Now
+	e.Gate.Count = func(ctx context.Context) error { return st.Call(ctx, id, o.DailyLimit, time.Now()) }
+	defer func() { e.Gate.Count = nil }()
+
+	err = k.run(ctx, systems)
+	k.out.Finished = time.Now()
+	if err != nil {
+		k.out.Error = err.Error()
+	}
+	return k.out, errors.Join(err, st.Finish(k.out.Run), st.Tidy(context.WithoutCancel(ctx), o.Now.Add(-o.KeepRuns)))
+}
+
+type checking struct {
+	Engine
+	st      *store.Store
+	o       Options
+	until   time.Time
+	reaches map[string]store.Reach // by system in the settings file
+	found   []Found
+	down    map[string]bool
+	ix      *match.Index
+	known   map[string]store.CVE
+	current map[string]map[string]store.Verdict // by CVE, then system
+
+	mu  sync.Mutex
+	out Checked
+}
+
+// window works out from when each system still has to be checked.
+func (k *checking) window(ctx context.Context, systems []config.System) error {
+	var err error
+	if k.reaches, err = k.st.Reaches(ctx); err != nil {
+		return err
+	}
+	k.out.First = len(k.reaches) == 0
+	start := k.o.Now.Add(-k.o.CatchUp)
+	if !k.o.Since.IsZero() {
+		start = k.o.Since
+	}
+	k.out.Since = k.o.Now
+	for _, s := range systems {
+		r, seen := k.reaches[s.Name]
+		if !seen || start.Before(r.Began) && !k.o.Since.IsZero() {
+			r = store.Reach{Began: start, Until: start}
+		}
+		if far := k.o.Now.Add(-longest); r.Until.Before(far) {
+			k.out.Gaps = append(k.out.Gaps, fmt.Sprintf("%s was last checked on %s. What came out before %s wasn't looked at", s.Name, r.Until.Format(time.DateOnly), far.Format(time.DateOnly)))
+			r.Until = far
+		}
+		k.reaches[s.Name] = r
+		if r.Until.Before(k.out.Since) {
+			k.out.Since = r.Until
+		}
+	}
+	return nil
+}
+
+// floor is the first day that counts for a system.
+func (k *checking) floor(source string) time.Time {
+	r := k.reaches[source]
+	floor := k.until.Add(-again)
+	if r.Until.Before(floor) {
+		floor = r.Until
+	}
+	if floor.Before(r.Began) {
+		floor = r.Began
+	}
+	return floor
+}
+
+func (k *checking) run(ctx context.Context, systems []config.System) error {
+	k.Say("reading %s and what came out since %s", count(len(systems), "system"), k.out.Since.Local().Format("2 January, 15:04"))
+	from := k.until
+	for _, s := range systems {
+		if f := k.floor(s.Name); f.Before(from) {
+			from = f
+		}
+	}
+	var records []cve.Record
+	var lists map[string][]string
+	var newsErr, listErr error
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		newsErr = k.Sources.Changes(ctx, from, k.until, func(r cve.Record) { records = append(records, r) })
+	})
+	wg.Go(func() { lists, listErr = k.Sources.Sources(ctx) })
+	var r Report
+	k.found = k.read(ctx, systems, &r)
+	wg.Wait()
+	if err := cmp.Or(ctx.Err(), newsErr); err != nil {
+		return err // without all the news, nothing can be called checked
+	}
+	if listErr != nil {
+		r.Gaps = append(r.Gaps, "the lists of which packages a CVE is in couldn't all be read: "+listErr.Error())
+	}
+	k.out.Gaps, k.out.Systems = append(k.out.Gaps, r.Gaps...), r.Total
+	k.down = map[string]bool{}
+	for _, u := range r.Unseen {
+		k.down[u.System] = true
+		k.out.Unseen = append(k.out.Unseen, u.System+": "+u.Why)
+	}
+	for _, f := range k.found {
+		if blind(f.Inventory) {
+			k.out.Unseen = append(k.out.Unseen, f.Name+": "+cmp.Or(first(f.Gaps), "its packages couldn't be read"))
+		}
+	}
+	book, err := k.learn(ctx, k.found, &k.out.Gaps)
+	if err != nil {
+		return err
+	}
+	k.ix = index(k.found, book)
+
+	if k.known, err = k.st.CVEs(ctx); err != nil {
+		return err
+	}
+	now, err := k.st.Current(ctx)
+	if err != nil {
+		return err
+	}
+	k.current = map[string]map[string]store.Verdict{}
+	for _, v := range now {
+		if k.current[v.CVE] == nil {
+			k.current[v.CVE] = map[string]store.Verdict{}
+		}
+		k.current[v.CVE][v.System] = v
+	}
+
+	cases, err := k.candidates(ctx, records, lists)
+	if err != nil {
+		return err
+	}
+	if len(cases) > 0 {
+		k.Say("%s may affect something here", count(len(cases), "CVE"))
+	}
+	k.decideAll(ctx, cases)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if k.out.Pending, err = k.st.Pending(ctx); err != nil {
+		return err
+	}
+	if k.out.Dropped, err = k.st.Dropped(ctx, k.o.Now); err != nil {
+		return err
+	}
+	for _, s := range systems {
+		if k.down[s.Name] {
+			continue // it's caught up from where it was, once it's back
+		}
+		if err := k.st.Checked(ctx, s.Name, store.Reach{Began: k.reaches[s.Name].Began, Until: k.until}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// candidate is a CVE with the systems that it has to be decided for.
+type candidate struct {
+	record cve.Record
+	hits   [][]collect.Package // by position in found
+	only   []int
+	forced bool // a system is looked at again whatever was said before
+}
+
+// candidates finds what's new, what changed and what was left over.
+func (k *checking) candidates(ctx context.Context, records []cve.Record, lists map[string][]string) ([]candidate, error) {
+	var out []candidate
+	have := map[string]bool{}
+	add := func(r cve.Record, hits []match.Hit, always bool) {
+		id := r.CVEMetadata.CVEID
+		if have[id] {
+			return
+		}
+		if c, ok := k.narrow(ctx, r, hits, always); ok {
+			have[id] = true
+			out = append(out, c)
+		}
+	}
+
+	var kernel, unmatched []cve.Record
+	for _, r := range records {
+		id := r.CVEMetadata.CVEID
+		published := r.Published()
+		if _, known := k.known[id]; !known && published.Before(k.earliest()) {
+			continue // an old one that somebody edited
+		}
+		if !published.Before(k.out.Since) {
+			k.out.Published++
+		}
+		if match.IsKernel(r) {
+			kernel = append(kernel, r)
+			continue
+		}
+		hits := append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...)
+		if len(hits) == 0 && k.until.Sub(published) < againLibraries {
+			unmatched = append(unmatched, r)
+			continue
+		}
+		add(r, hits, false)
+	}
+	k.kernels(kernel)
+	for _, r := range kernel {
+		// there are thousands, so only those that somebody can exploit get a verdict each
+		if k.Sources.Known(ctx, r) != assess.NoneKnown {
+			add(r, nil, false)
+		}
+	}
+	for _, f := range k.libraries(ctx, unmatched) {
+		add(f.record, f.hits, false)
+	}
+
+	old, err := k.Sources.Exploited(ctx, k.out.Since)
+	if err != nil {
+		k.out.Gaps = append(k.out.Gaps, "CISA's list of exploited vulnerabilities couldn't be read: "+err.Error())
+	}
+	pending, err := k.st.Pending(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range slices.Concat(old, slices.Sorted(maps.Keys(pending)), k.changed()) {
+		if have[id] {
+			continue
+		}
+		r, err := k.Sources.Record(ctx, id)
+		if err != nil {
+			k.out.Gaps = append(k.out.Gaps, id+" couldn't be looked at again: "+err.Error())
+			continue
+		}
+		_, waiting := pending[id]
+		add(r, append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...), waiting || slices.Contains(old, id))
+		if waiting && !have[id] {
+			if err := k.st.Unpend(ctx, id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	out = append(out, k.refresh(ctx, k.oldest(have), lists)...)
+	return out, ctx.Err()
+}
+
+// refresh asks the distributions again about what's still open. Most of the time nothing has
+// changed, so it's done without Claude.
+func (k *checking) refresh(ctx context.Context, ids []string, lists map[string][]string) []candidate {
+	var out []candidate
+	var mu sync.Mutex
+	each(ids, 8, func(id string) {
+		r, err := k.Sources.Record(ctx, id)
+		if err != nil {
+			return // it's still the oldest, so it's tried again next time
+		}
+		says, err := k.Sources.Rulings(ctx, id)
+		if err != nil || len(says.Gaps) > 0 {
+			return
+		}
+		c := candidate{record: r, hits: perSystem(len(k.found), append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...))}
+		for i, f := range k.found {
+			v, ok := k.current[id][f.Name]
+			if !ok || !open(v) || len(c.hits[i]) == 0 {
+				continue
+			}
+			if _, settled := says.Settle(f.OS, c.hits[i]); settled || says.FixFor(f.OS, c.hits[i][0]) != v.Fix {
+				c.only = append(c.only, i)
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(c.only) > 0 {
+			out = append(out, c)
+		} else if err := k.st.Looked(ctx, id, time.Now()); err != nil {
+			k.gap(err.Error())
+		}
+	})
+	return out
+}
+
+func (k *checking) earliest() time.Time {
+	out := k.until
+	for source := range k.reaches {
+		if f := k.floor(source); f.Before(out) {
+			out = f
+		}
+	}
+	return out
+}
+
+// narrow leaves the systems that need a verdict. always takes in a CVE from before a system's
+// first day.
+func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, always bool) (candidate, bool) {
+	id := r.CVEMetadata.CVEID
+	c := candidate{record: r, hits: perSystem(len(k.found), hits)}
+	published := r.Published()
+	fixed := map[int]bool{}
+	for _, h := range hits {
+		if was, seen := fixed[h.System]; !seen || was {
+			fixed[h.System] = h.Fixed
+		}
+	}
+	edited := k.known[id].Record != "" && k.known[id].Record != fingerprint(r)
+	for i, f := range k.found {
+		before, judged := k.current[id][f.Name]
+		runs := len(c.hits[i]) > 0 || match.IsKernel(r) && f.Kernel != nil
+		switch {
+		case !runs && !judged:
+			continue
+		case judged && before.Packages == k.packages(r, f, c.hits[i]) && !edited && !k.due(ctx, id, r, before):
+			continue
+		case !judged && !always && published.Before(k.floor(f.From.Name)):
+			continue
+		case !judged && fixed[i]:
+			// taken for fixed by its version. Nobody sees this, so it's written down
+			if err := k.st.Drop(ctx, id, f.Name, strings.Join(named(c.hits[i]), ", "), k.o.Now); err != nil {
+				k.gap(err.Error())
+			}
+			continue
+		}
+		c.only = append(c.only, i)
+	}
+	for name, v := range k.current[id] {
+		if v.Verdict != Gone && !k.down[v.Source] && !slices.ContainsFunc(k.found, func(f Found) bool { return f.Name == name }) && k.reaches[v.Source] != (store.Reach{}) {
+			c.forced = true // something has to be said about a system that went away
+		}
+	}
+	return c, len(c.only) > 0 || c.forced
+}
+
+// due reports whether an open verdict deserves another look: an exploit turned up.
+func (k *checking) due(ctx context.Context, id string, r cve.Record, v store.Verdict) bool {
+	if !open(v) {
+		return false
+	}
+	return worse(k.Sources.Known(ctx, r), k.known[id].Exploit)
+}
+
+func worse(a, b assess.Exploit) bool {
+	rank := []assess.Exploit{assess.NoneKnown, assess.Claimed, assess.Likely, assess.Confirmed}
+	return slices.Index(rank, a) > max(0, slices.Index(rank, b))
+}
+
+func open(v store.Verdict) bool { return v.Verdict == assess.Affected || v.Verdict == assess.NotSure }
+
+// packages says which versions a verdict is about.
+func (k *checking) packages(r cve.Record, f Found, hits []collect.Package) string {
+	if match.IsKernel(r) {
+		if f.Kernel == nil {
+			return ""
+		}
+		return "Linux " + f.Kernel.Version
+	}
+	p := named(hits)
+	slices.Sort(p)
+	return strings.Join(p, ", ")
+}
+
+// changed gives CVEs with an open verdict on a system whose packages aren't what they were.
+func (k *checking) changed() []string {
+	installed := map[string]map[string]bool{}
+	for _, f := range k.found {
+		has := map[string]bool{}
+		for _, p := range f.Packages {
+			has[strings.TrimSpace(p.Name+" "+p.Version)] = true
+		}
+		if f.Kernel != nil {
+			has["Linux "+f.Kernel.Version] = true
+		}
+		installed[f.Name] = has
+	}
+	var out []string
+	for id, systems := range k.current {
+		for name, v := range systems {
+			has, there := installed[name]
+			if !open(v) || k.down[v.Source] || k.reaches[v.Source] == (store.Reach{}) {
+				continue
+			}
+			if !there || slices.ContainsFunc(strings.Split(v.Packages, ", "), func(p string) bool { return p != "" && !has[p] }) {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// oldest gives open CVEs that nobody has asked the distributions about for the longest, at
+// least a day.
+func (k *checking) oldest(already map[string]bool) []string {
+	var out []string
+	for id, systems := range k.current {
+		if already[id] || k.until.Sub(k.known[id].Looked) < 24*time.Hour {
+			continue
+		}
+		for _, v := range systems {
+			if open(v) {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		return cmp.Or(k.known[a].Looked.Compare(k.known[b].Looked), strings.Compare(a, b))
+	})
+	return out[:min(len(out), refreshed)]
+}
+
+type matched struct {
+	record cve.Record
+	hits   []match.Hit
+}
+
+// libraries asks for the advisories of records that named nothing here.
+func (k *checking) libraries(ctx context.Context, records []cve.Record) []matched {
+	var out []matched
+	failed := 0
+	var mu sync.Mutex
+	each(records, 16, func(r cve.Record) {
+		l, err := k.Sources.Libraries(ctx, r)
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			failed++
+		}
+		if hits := k.ix.Listed(nil, l); len(hits) > 0 {
+			out = append(out, matched{r, hits})
+		}
+	})
+	if failed > 0 {
+		k.out.Gaps = append(k.out.Gaps, fmt.Sprintf("the advisories of %s couldn't be read, so a library may have been missed", count(failed, "CVE")))
+	}
+	return out
+}
+
+// kernels says how far behind each kernel is, in place of a verdict on every fault.
+func (k *checking) kernels(records []cve.Record) {
+	if len(records) == 0 {
+		return
+	}
+	var versions []string
+	by := map[string][]Found{}
+	for _, f := range k.found {
+		if f.Kernel != nil {
+			if by[f.Kernel.Version] == nil {
+				versions = append(versions, f.Kernel.Version)
+			}
+			by[f.Kernel.Version] = append(by[f.Kernel.Version], f)
+		}
+	}
+	for _, v := range versions {
+		var sum match.Kernel
+		for _, r := range records {
+			sum.Add(r, *by[v][0].Kernel)
+		}
+		line := fmt.Sprintf("Linux %s on %s: %d of %d recent faults aren't known to be fixed", v, strings.Join(names(by[v]), ", "), len(sum.Open), len(records))
+		if sum.Newest != "" {
+			line += ". " + sum.Newest + " has every fix known for its series"
+		}
+		k.out.Kernels = append(k.out.Kernels, line)
+	}
+}
+
+// decideAll goes through the candidates side by side and keeps each verdict as it comes, so
+// that stopping halfway loses nothing.
+func (k *checking) decideAll(ctx context.Context, cases []candidate) {
+	quiet := k.Engine
+	quiet.Say = func(string, ...any) {}
+	done := 0
+	each(cases, max(4, k.Parallel), func(c candidate) {
+		if ctx.Err() != nil {
+			return
+		}
+		err := k.decideOne(ctx, quiet, c)
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		done++
+		if err != nil && ctx.Err() == nil {
+			k.out.Gaps = append(k.out.Gaps, c.record.CVEMetadata.CVEID+": "+err.Error())
+		}
+		if done%25 == 0 {
+			k.Say("%d of %d done", done, len(cases))
+		}
+	})
+}
+
+func (k *checking) decideOne(ctx context.Context, e Engine, c candidate) error {
+	id := c.record.CVEMetadata.CVEID
+	file, err := e.Sources.Build(ctx, id)
+	if err != nil {
+		return errors.Join(err, k.st.Pend(ctx, id, err.Error(), k.o.Now))
+	}
+	var found []Found
+	var hits [][]collect.Package
+	for _, i := range c.only {
+		found, hits = append(found, k.found[i]), append(hits, c.hits[i])
+	}
+	judge := func(file investigate.CaseFile, found []Found, hits [][]collect.Package) Report {
+		r := Report{CVE: id, Title: title(c.record), Published: day(c.record.CVEMetadata.DatePublished), Kernel: match.IsKernel(c.record)}
+		e.judge(ctx, &r, c.record, file, func() investigate.CaseFile { return file }, found, hits, packageKey, true)
+		return r
+	}
+	r := judge(file, found, hits)
+
+	// the web is only searched for what would be an alert
+	alerts := map[string]bool{}
+	for _, v := range r.Verdicts {
+		if !v.Settled && v.Like == "" && (v.Urgency == assess.Urgent || v.Urgency == assess.Soon) {
+			for _, s := range v.Systems {
+				alerts[s] = true
+			}
+		}
+	}
+	for _, v := range r.Verdicts { // with those that took their verdict from one
+		if v.Like != "" && alerts[v.Like] {
+			for _, s := range v.Systems {
+				alerts[s] = true
+			}
+		}
+	}
+	if len(alerts) > 0 && e.Sources.Research(ctx, &file) == nil {
+		var some []Found
+		var theirs [][]collect.Package
+		for i, f := range found {
+			if alerts[f.Name] {
+				some, theirs = append(some, f), append(theirs, hits[i])
+			}
+		}
+		if after := judge(file, some, theirs); len(after.Unseen) == 0 {
+			r.Verdicts = append(slices.DeleteFunc(r.Verdicts, func(v Verdict) bool { return alerts[v.Systems[0]] }), after.Verdicts...)
+			r.Exploit = after.Exploit
+		}
+	}
+	return k.keep(ctx, c, r, file, found, hits)
+}
+
+func (k *checking) keep(ctx context.Context, c candidate, r Report, file investigate.CaseFile, found []Found, hits [][]collect.Package) error {
+	at := map[string]int{}
+	for i, f := range found {
+		at[f.Name] = i
+	}
+	var out []store.Verdict
+	say := func(system, source string, v Verdict, software, packages, fix string) error {
+		v.Systems, v.group = []string{system}, nil
+		b, err := json.Marshal(v)
+		out = append(out, store.Verdict{System: system, Source: source, Verdict: v.Verdict, Urgency: v.Urgency, Software: software, Packages: packages, Fix: fix, Detail: b})
+		return err
+	}
+	for _, v := range r.Verdicts {
+		for _, s := range v.Systems {
+			i := at[s]
+			software, fix := "Linux", ""
+			if len(hits[i]) > 0 {
+				software = cmp.Or(hits[i][0].Source, hits[i][0].Name)
+				fix = file.FixFor(found[i].OS, hits[i][0])
+			}
+			if err := say(s, found[i].From.Name, v, software, k.packages(c.record, found[i], hits[i]), fix); err != nil {
+				return err
+			}
+		}
+	}
+	id := r.CVE
+	for _, s := range r.NotInstalled {
+		if before, ok := k.current[id][s]; ok {
+			if err := say(s, before.Source, Verdict{Verdict: assess.NotAffected, Reason: before.Software + " isn't installed any more.", Settled: true}, before.Software, "", ""); err != nil {
+				return err
+			}
+		}
+	}
+	for name, before := range k.current[id] {
+		if c.forced && before.Verdict != Gone && !k.down[before.Source] && !slices.ContainsFunc(k.found, func(f Found) bool { return f.Name == name }) {
+			if err := say(name, before.Source, Verdict{Verdict: Gone, Reason: "This system isn't there any more.", Settled: true}, before.Software, "", ""); err != nil {
+				return err
+			}
+		}
+	}
+	var why string
+	for _, u := range r.Unseen {
+		if w, ok := strings.CutPrefix(u.Why, notAssessed); ok {
+			why = w
+		}
+	}
+	changed, err := k.st.Save(ctx, store.CVE{ID: id, Title: r.Title, Published: r.Published, Exploit: r.Exploit, Record: fingerprint(c.record)}, out, time.Now())
+	if err != nil {
+		return err
+	}
+	k.mu.Lock()
+	k.out.Changed = append(k.out.Changed, changed...)
+	k.out.Matched++
+	k.out.Assessed += len(r.Verdicts)
+	k.mu.Unlock()
+	if why != "" && ctx.Err() == nil {
+		return k.st.Pend(ctx, id, why, k.o.Now)
+	}
+	return nil
+}
+
+func (k *checking) gap(s string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.out.Gaps = append(k.out.Gaps, s)
+}
+
+// fingerprint changes when what a record says does. Most edits only touch its dates.
+func fingerprint(r cve.Record) string {
+	r.Containers.ADP = nil // what CISA adds to nearly every one within a day isn't news
+	sum := sha256.Sum256([]byte(r.Summary()))
+	return hex.EncodeToString(sum[:8])
+}
+
+func each[T any](all []T, parallel int, do func(T)) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, parallel)
+	for _, x := range all {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			do(x)
+		})
+	}
+	wg.Wait()
+}

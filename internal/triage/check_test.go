@@ -1,0 +1,445 @@
+package triage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/investigate"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
+	"github.com/adegoodyer/save-my-mornings/internal/store"
+)
+
+// feed is the CVE list and everything else that's public, at one moment.
+type feed struct {
+	records   []cve.Record
+	fixes     map[string][]investigate.Fix
+	sources   map[string][]string
+	libraries map[string][]match.Library
+	known     map[string]assess.Exploit
+	exploited []string
+	down      error
+	searched  *[]string
+}
+
+func (f feed) Number(_ context.Context, id string) (string, error) { return id, nil }
+func (f feed) Record(_ context.Context, id string) (cve.Record, error) {
+	for _, r := range f.records {
+		if r.CVEMetadata.CVEID == id {
+			return r, nil
+		}
+	}
+	return cve.Record{}, errors.New("not found")
+}
+func (f feed) Build(ctx context.Context, id string) (investigate.CaseFile, error) {
+	r, err := f.Record(ctx, id)
+	return investigate.CaseFile{CVE: id, Record: r.Summary(), Exploit: assess.Exploit(or(string(f.known[id]), string(assess.NoneKnown))), Fixes: f.fixes[id]}, err
+}
+func (f feed) Rulings(ctx context.Context, id string) (investigate.CaseFile, error) {
+	return f.Build(ctx, id)
+}
+func (f feed) Research(_ context.Context, c *investigate.CaseFile) error {
+	if f.searched != nil {
+		*f.searched = append(*f.searched, c.CVE)
+	}
+	return nil
+}
+func (f feed) Lists(context.Context, cve.Record) ([]string, []match.Library, error) {
+	return nil, nil, nil
+}
+func (f feed) Changes(_ context.Context, since, now time.Time, use func(cve.Record)) error {
+	for _, r := range f.records {
+		if !r.Published().Before(since) && !r.Published().After(now) {
+			use(r)
+		}
+	}
+	return f.down
+}
+func (f feed) Exploited(context.Context, time.Time) ([]string, error) { return f.exploited, nil }
+func (f feed) Sources(context.Context) (map[string][]string, error)   { return f.sources, nil }
+func (f feed) Libraries(_ context.Context, r cve.Record) ([]match.Library, error) {
+	return f.libraries[r.CVEMetadata.CVEID], nil
+}
+func (f feed) Known(_ context.Context, r cve.Record) assess.Exploit {
+	return assess.Exploit(or(string(f.known[r.CVEMetadata.CVEID]), string(assess.NoneKnown)))
+}
+
+func or(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a
+}
+
+var noon = time.Date(2031, 1, 10, 12, 0, 0, 0, time.UTC)
+
+// about makes a record for a product, published some time before noon.
+func about(id, product string, before time.Duration, fixed string) cve.Record {
+	var r cve.Record
+	r.CVEMetadata.CVEID, r.CVEMetadata.State, r.CVEMetadata.DatePublished = id, "PUBLISHED", noon.Add(-before).Format(time.RFC3339)
+	a := cve.Affected{Vendor: product, Product: product}
+	if fixed != "" {
+		a.Versions = []cve.Version{{Version: "0", Status: "affected", LessThan: fixed}}
+	}
+	r.Containers.CNA = cve.Container{Title: "Fault in " + product, Affected: []cve.Affected{a}}
+	return r
+}
+
+type lab struct {
+	t     *testing.T
+	st    *store.Store
+	feed  feed
+	sys   systems
+	model *oracle
+	limit int
+}
+
+func newLab(t *testing.T) *lab {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return &lab{t: t, st: st, limit: 100, sys: systems{"web": {{Inventory: inventory("web", "debian 13", "1.26.3-3")}}},
+		model: &oracle{answer: func(in string) string { return says("affected", "none", "", in) }}}
+}
+
+func (l *lab) check(at time.Time, names ...string) Checked {
+	l.t.Helper()
+	c, err := l.tryCheck(at, names...)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return c
+}
+
+func (l *lab) tryCheck(at time.Time, names ...string) (Checked, error) {
+	if names == nil {
+		names = []string{"web"}
+	}
+	g := NewGate(2)
+	e := Engine{Sources: l.feed, Reader: l.sys, Model: g.Through(l.model), Names: &shelf{}, Parallel: 2, Say: func(string, ...any) {}, Gate: g}
+	return e.Check(context.Background(), l.st, pick(names...), Options{CatchUp: 7 * day24, DailyLimit: l.limit, KeepRuns: 90 * day24, Now: at})
+}
+
+const day24 = 24 * time.Hour
+
+func said(vs []store.Verdict) []string {
+	var out []string
+	for _, v := range vs {
+		out = append(out, strings.Join([]string{v.CVE, v.System, string(v.Verdict)}, " "))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (l *lab) expect(what string, got []store.Verdict, want ...string) {
+	l.t.Helper()
+	if g := said(got); !slices.Equal(g, want) {
+		l.t.Errorf("%s: got %q, want %q", what, g, want)
+	}
+}
+
+func TestCheckFindsWhatsNewOnce(t *testing.T) {
+	l := newLab(t)
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, ""), about("CVE-2031-1002", "redis", day24, ""), about("CVE-2030-1", "nginx", 30*day24, "")}
+	c := l.check(noon)
+	l.expect("the first check", c.Changed, "CVE-2031-1001 web affected")
+	if c.Published != 2 || c.Matched != 1 || c.Systems != 1 {
+		t.Errorf("run: %+v", c.Run)
+	}
+	asked := len(l.model.asked)
+	l.expect("again", l.check(noon.Add(time.Hour)).Changed)
+	if len(l.model.asked) != asked {
+		t.Error("it paid twice for the same answer")
+	}
+	l.feed.records = append(l.feed.records, about("CVE-2031-1003", "nginx", -day24, ""))
+	l.expect("the next day", l.check(noon.Add(2*day24)).Changed, "CVE-2031-1003 web affected")
+}
+
+// F6: nothing is lost to a week off or to a system that was down.
+func TestCheckCatchesUp(t *testing.T) {
+	l := newLab(t)
+	l.sys["db"] = []Found{{Inventory: inventory("db", "debian 13", "1.26.3-3")}}
+	l.check(noon, "web", "db")
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", -day24, "")}
+	db := l.sys["db"]
+	delete(l.sys, "db")
+	c := l.check(noon.Add(2*day24), "web", "db")
+	l.expect("with one down", c.Changed, "CVE-2031-1001 web affected")
+	if len(c.Unseen) != 1 || !strings.Contains(c.Unseen[0], "no route to host") {
+		t.Errorf("unseen: %q", c.Unseen)
+	}
+	l.sys["db"] = db
+	l.expect("a month later, when it's back", l.check(noon.Add(30*day24), "web", "db").Changed, "CVE-2031-1001 db affected")
+
+	c = l.check(noon.Add(120*day24), "web", "db")
+	if len(c.Gaps) != 2 || !strings.Contains(c.Gaps[0], "wasn't looked at") {
+		t.Errorf("after too long off it has to say what it skipped: %q", c.Gaps)
+	}
+}
+
+func TestWithoutTheNewsNothingIsChecked(t *testing.T) {
+	l := newLab(t)
+	l.check(noon)
+	l.feed.down = errors.New("the CVE list's changes for 2031-01-11: timeout")
+	if _, err := l.tryCheck(noon.Add(2 * day24)); err == nil {
+		t.Fatal("it said nothing was wrong")
+	}
+	l.feed = feed{records: []cve.Record{about("CVE-2031-1001", "nginx", -day24, "")}}
+	l.expect("once it's back", l.check(noon.Add(20*day24)).Changed, "CVE-2031-1001 web affected")
+}
+
+// N.7: with the day's calls used up, what matched is known about and done later.
+func TestTheLimitLeavesNothingBehind(t *testing.T) {
+	l := newLab(t)
+	for _, id := range []string{"CVE-2031-1001", "CVE-2031-1002", "CVE-2031-1003"} {
+		l.feed.records = append(l.feed.records, about(id, "nginx", day24, ""))
+	}
+	l.check(noon.Add(-8 * day24)) // learns the names
+	l.limit = 1
+	c := l.check(noon)
+	if len(c.Changed)+len(c.Pending) != 3 || len(c.Pending) < 2 || !strings.Contains(c.Pending["CVE-2031-1003"]+c.Pending["CVE-2031-1002"], "daily_limit") {
+		t.Fatalf("changed %q, pending %v", said(c.Changed), c.Pending)
+	}
+	l.limit = 100
+	// long after they'd have been new
+	later := l.check(noon.Add(40 * day24))
+	if n := len(c.Changed) + len(later.Changed); n != 3 || len(later.Pending) != 0 {
+		t.Errorf("%d of 3 assessed, still waiting: %v", n, later.Pending)
+	}
+}
+
+// D6: it's looked at again when something changes.
+func TestVerdictsFollowTheSystem(t *testing.T) {
+	l := newLab(t)
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.check(noon)
+	l.feed.fixes = map[string][]investigate.Fix{"CVE-2031-1001": {{Release: "debian 13", Package: "nginx", Status: investigate.Fixed, Version: "1.26.3-3+deb13u1", From: investigate.Source{Name: "Debian", Trust: assess.Distribution}}}}
+	c := l.check(noon.Add(30 * day24))
+	l.expect("a fix came out", c.Changed, "CVE-2031-1001 web affected")
+	if len(c.Changed) == 1 && c.Changed[0].Fix != "1.26.3-3+deb13u1" {
+		t.Errorf("the fix: %+v", c.Changed[0])
+	}
+	l.sys["web"] = []Found{{Inventory: inventory("web", "debian 13", "1.26.3-3+deb13u1")}}
+	l.expect("it was installed", l.check(noon.Add(31*day24)).Changed, "CVE-2031-1001 web not_affected")
+
+	l.feed.records = append(l.feed.records, about("CVE-2031-1002", "nginx", -31*day24, ""))
+	l.check(noon.Add(32 * day24))
+	l.sys["web"][0].Packages = []collect.Package{{Type: "deb", Name: "curl", Version: "8"}}
+	l.expect("nginx was removed", l.check(noon.Add(33*day24)).Changed, "CVE-2031-1002 web not_affected")
+}
+
+func TestASystemThatWentAway(t *testing.T) {
+	l := newLab(t)
+	l.sys["lab"] = []Found{{Inventory: inventory("one", "debian 13", "1.26.3-3")}, {Inventory: inventory("two", "debian 13", "1.26.3-3")}}
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.expect("at first", l.check(noon, "lab").Changed, "CVE-2031-1001 one affected", "CVE-2031-1001 two affected")
+	if len(l.model.asked) != 2 { // before searching the web and after
+		t.Errorf("the same packages took %d calls", len(l.model.asked))
+	}
+	all := l.sys["lab"]
+	l.sys["lab"] = all[:1]
+	l.expect("one was deleted", l.check(noon.Add(day24), "lab").Changed, "CVE-2031-1001 two gone")
+	delete(l.sys, "lab")
+	l.expect("the cluster is down, not gone", l.check(noon.Add(2*day24), "lab").Changed)
+}
+
+// Nobody is told about these, so they have to be somewhere.
+func TestWhatCodeDropsIsWrittenDown(t *testing.T) {
+	l := newLab(t)
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "1.26.1")}
+	if c := l.check(noon); len(c.Changed) != 0 || c.Dropped != 1 {
+		t.Errorf("changed %q, dropped %d", said(c.Changed), c.Dropped)
+	}
+}
+
+func TestLateNews(t *testing.T) {
+	l := newLab(t)
+	l.sys["web"][0].Packages = append(l.sys["web"][0].Packages, collect.Package{Type: "npm", Name: "@sigstore/core", Version: "3.0.0"})
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "urllib3", day24, ""), about("CVE-2031-1002", "sigstore-js", day24, ""), about("CVE-2029-7", "nginx", 600*day24, "")}
+	l.expect("nothing by name", l.check(noon).Changed)
+	l.feed.sources = map[string][]string{"CVE-2031-1001": {"nginx"}}
+	l.feed.libraries = map[string][]match.Library{"CVE-2031-1002": {{Ecosystem: "npm", Name: "@sigstore/core"}}}
+	l.expect("days later, when others have looked", l.check(noon.Add(4*day24)).Changed, "CVE-2031-1001 web affected", "CVE-2031-1002 web affected")
+	l.feed.exploited = []string{"CVE-2029-7"}
+	l.expect("an old one is used in attacks", l.check(noon.Add(5*day24)).Changed, "CVE-2029-7 web affected")
+}
+
+func TestAnExploitRaisesIt(t *testing.T) {
+	l := newLab(t)
+	var searched []string
+	l.feed.searched = &searched
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	c := l.check(noon)
+	if len(c.Changed) != 1 || c.Changed[0].Urgency != assess.Soon || len(searched) != 1 {
+		t.Fatalf("got %+v, searched %q", c.Changed, searched)
+	}
+	l.feed.known = map[string]assess.Exploit{"CVE-2031-1001": assess.Confirmed}
+	if c := l.check(noon.Add(time.Hour)); len(c.Changed) != 1 || c.Changed[0].Urgency != assess.Urgent || c.Changed[0].Exploit != assess.Confirmed {
+		t.Errorf("with attacks seen: %+v", c.Changed)
+	}
+}
+
+// F8: a thousand kernel faults are one line, apart from those that can be exploited.
+func TestKernelFaultsAreOneLine(t *testing.T) {
+	l := newLab(t)
+	for _, n := range []string{"1", "2", "3"} {
+		r := about("CVE-2031-200"+n, "Linux", day24, "")
+		r.CVEMetadata.AssignerShortName = "Linux"
+		r.Containers.CNA.Affected[0].Versions = []cve.Version{{Version: "6.18.6" + n, Status: "unaffected", LessThanOrEqual: "6.18.*", VersionType: "semver"}}
+		l.feed.records = append(l.feed.records, r)
+	}
+	l.feed.known = map[string]assess.Exploit{"CVE-2031-2003": assess.Claimed}
+	node := inventory("node", "", "1")
+	node.Kernel = &collect.Kernel{Version: "6.18.61"}
+	node.Packages = []collect.Package{{Type: "kernel", Name: "linux", Version: "6.18.61"}}
+	l.sys["web"] = []Found{{Inventory: node}}
+	c := l.check(noon)
+	l.expect("the one with an exploit", c.Changed, "CVE-2031-2003 node affected")
+	if len(c.Kernels) != 1 || !strings.Contains(c.Kernels[0], "2 of 3 recent faults aren't known to be fixed. 6.18.63 has every fix") {
+		t.Errorf("kernels: %q", c.Kernels)
+	}
+}
+
+// Systems with the same packages share a verdict, except when it's safe for a reason that
+// only one of them has.
+func TestASharedAllClearNeedsASharedReason(t *testing.T) {
+	two := func() []Found {
+		a, b := inventory("a", "debian 13", "1.26.3-3"), inventory("b", "debian 13", "1.26.3-3")
+		a.Context = append(a.Context, assess.Fact{Kind: "exposure", Text: "routes into the cluster lead to it (1)"}, assess.Fact{Kind: "command", Text: "nginx --no-http3"})
+		return []Found{{Inventory: b}, {Inventory: a}}
+	}
+	clear := func(from string) func(string) string {
+		return func(in string) string {
+			if !strings.Contains(in, "no-http3") {
+				return says("affected", "none", "", in)
+			}
+			return allClear(from, in)
+		}
+	}
+	l := newLab(t)
+	l.sys["lab"] = two()
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.model.answer = clear("command")
+	l.expect("by its own settings", l.check(noon, "lab").Changed, "CVE-2031-1001 a not_affected", "CVE-2031-1001 b affected")
+
+	l = newLab(t)
+	l.sys["lab"] = two()
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.model.answer = clear("package")
+	l.expect("by its version", l.check(noon, "lab").Changed, "CVE-2031-1001 a not_affected", "CVE-2031-1001 b not_affected")
+	if len(l.model.asked) != 1 || !strings.Contains(l.model.asked[0], "routes into") {
+		t.Errorf("the one that's easiest to reach should speak for both, in %d calls", len(l.model.asked))
+	}
+}
+
+// One fault in fifty containers of a dozen versions is one upgrade, so it's one assessment.
+func TestTheSameSoftwareIsAssessedOnce(t *testing.T) {
+	versions := func() []Found {
+		var out []Found
+		for _, v := range []string{"1.24.1", "1.26.3", "1.28.0"} {
+			i := inventory("v"+v, "debian 13", v)
+			if v == "1.26.3" {
+				i.Context = append(i.Context, assess.Fact{Kind: "exposure", Text: "routes into the cluster lead to it (1)"})
+			}
+			out = append(out, Found{Inventory: i})
+		}
+		return out
+	}
+	l := newLab(t)
+	l.sys["lab"] = versions()
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.expect("affected", l.check(noon, "lab").Changed, "CVE-2031-1001 v1.24.1 affected", "CVE-2031-1001 v1.26.3 affected", "CVE-2031-1001 v1.28.0 affected")
+	if len(l.model.asked) != 2 || !strings.Contains(l.model.asked[0], "1.26.3") {
+		t.Errorf("%d calls, the first about %s", len(l.model.asked), l.model.asked[0])
+	}
+	story, err := l.st.Story(context.Background(), "CVE-2031-1001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range story {
+		if passed := strings.Contains(string(v.Detail), `"like":"v1.26.3"`); passed == (v.System == "v1.26.3") {
+			t.Errorf("%s: %s", v.System, v.Detail)
+		}
+	}
+
+	l = newLab(t)
+	l.sys["lab"] = versions()
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.model.answer = func(in string) string {
+		if strings.Contains(in, "nginx 1.26.3") {
+			return allClear("package", in)
+		}
+		return says("affected", "none", "", in)
+	}
+	l.expect("an all-clear isn't passed on", l.check(noon, "lab").Changed, "CVE-2031-1001 v1.24.1 affected", "CVE-2031-1001 v1.26.3 not_affected", "CVE-2031-1001 v1.28.0 affected")
+}
+
+func TestWhatElseIsPassedOn(t *testing.T) {
+	with := func(reach int, related ...string) *group {
+		g := &group{reach: reach, facts: [][]assess.Fact{{{Kind: "package", Text: "krb5-libs 1"}}}}
+		if related != nil {
+			g.facts[0] = append(g.facts[0], assess.Fact{Kind: assess.RelatedPackages, Text: `Of the 9 packages on this system, only these come from the source package krb5 or have "krb" in their name: ` + strings.Join(related, ", ") + ". Programs"})
+		}
+		return g
+	}
+	quoting := func(v assess.Verdict, missing bool, from string) Verdict {
+		return Verdict{Verdict: v, PartMissing: missing, Evidence: []Evidence{{From: from}}}
+	}
+	libs, newer, server := with(1, "krb5-conf 1", "krb5-libs 1"), with(0, "krb5-conf 1", "krb5-libs 2"), with(0, "krb5-conf 1", "krb5-libs 1", "krb5-server 1")
+	for _, tt := range []struct {
+		name  string
+		v     Verdict
+		other *group
+		want  bool
+	}{
+		{"affected", quoting(assess.Affected, false, "package"), server, true},
+		{"not sure", quoting(assess.NotSure, false, "package"), server, true},
+		{"not affected", quoting(assess.NotAffected, false, "package"), newer, false},
+		{"other software", quoting(assess.Unrelated, false, "package"), server, true},
+		{"a missing part, with the same packages", quoting(assess.NotSure, true, assess.RelatedPackages), newer, true},
+		{"a missing part, which this one has", quoting(assess.NotSure, true, assess.RelatedPackages), server, false},
+		{"a missing part, where nobody knows", quoting(assess.NotSure, true, assess.RelatedPackages), with(0), false},
+	} {
+		if got := tt.v.holdsFor(libs, tt.other); got != tt.want {
+			t.Errorf("%s: got %t", tt.name, got)
+		}
+	}
+}
+
+// The list is written in collect, so a change of words there must not make every system alike.
+func TestPartsReadsTheRealList(t *testing.T) {
+	var got []string
+	for _, p := range [][]collect.Package{
+		{{Type: "deb", Name: "perl-base", Source: "perl", Version: "1"}},
+		{{Type: "deb", Name: "perl-base", Source: "perl", Version: "2"}, {Type: "deb", Name: "perl", Version: "2"}},
+	} {
+		for range 2 { // few with the word in their name, then too many to list
+			i := collect.Inventory{OS: "debian 13", Packages: p}
+			got = append(got, parts(&group{facts: [][]assess.Fact{i.Facts(func(p collect.Package) bool { return p.Named("perl") })}}))
+			for n := range 70 {
+				p = append(slices.Clone(p), collect.Package{Type: "deb", Name: fmt.Sprintf("libx%d-perl", n), Version: "1"})
+			}
+		}
+	}
+	if want := []string{"perl-base", "perl-base", "perl perl-base", "perl perl-base"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestANewSystemStartsAfresh(t *testing.T) {
+	l := newLab(t)
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", 5*day24, ""), about("CVE-2031-1002", "nginx", 12*day24, "")}
+	l.check(noon.Add(-20 * day24))
+	l.sys["db"] = []Found{{Inventory: inventory("db", "debian 13", "1.26.3-3")}}
+	c := l.check(noon, "web", "db")
+	l.expect("added today, so it's looked at for a week back", c.Changed, "CVE-2031-1001 db affected", "CVE-2031-1001 web affected", "CVE-2031-1002 web affected")
+}

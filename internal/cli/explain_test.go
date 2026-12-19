@@ -18,7 +18,10 @@ import (
 )
 
 // world is everything outside: the web, the systems and Claude.
-type world struct{ title, verdict, check string }
+type world struct {
+	triage.News
+	title, verdict, check string
+}
 
 func (w world) Number(_ context.Context, id string) (string, error) {
 	if !strings.HasPrefix(id, "CVE-") {

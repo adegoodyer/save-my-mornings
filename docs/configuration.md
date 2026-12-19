@@ -43,11 +43,11 @@ defaults:
 | `keep.facts` | `10` | older copies for each system, to see what changed |
 | `keep.advisories` | `30d` | downloaded copies |
 | `claude.model` | `sonnet` | |
-| `claude.daily_limit` | `200` | calls a day for each profile. With about 33 matches a day, it's there to stop a runaway |
+| `claude.daily_limit` | `500` | calls that `smm check` may make in 24 hours, for each profile. It's there to stop a runaway. `smm explain` doesn't count |
 | `claude.parallel` | `8` | calls at once, up to 16 |
 | `claude.timeout` | `2m` | for each call |
 | `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |
-| `find.catch_up` | `7d` | how far back to look after being off |
+| `find.catch_up` | `2d` | how far back the first check looks. A large setup takes about 10 minutes for two days. `--since` goes further. After that it carries on from the last one, up to 60 days |
 
 ## Server
 Set in the Helm chart's values. The same settings, plus:

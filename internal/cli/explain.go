@@ -348,8 +348,10 @@ var aContainer = regexp.MustCompile(`^(\S+/([^/, ]+)), container (\S+)$`)
 
 const columns = 100
 
-func (p *page) wrapped(lead, text string) {
-	indent := "   "
+func (p *page) wrapped(lead, text string) { p.wrappedTo("   ", lead, text) }
+
+// wrappedTo lines up what follows the first line with an indent.
+func (p *page) wrappedTo(indent, lead, text string) {
 	line, used := lead, len(indent)
 	for i, w := range strings.Fields(clean(text)) {
 		if i > 0 && used+1+len(w) > columns {

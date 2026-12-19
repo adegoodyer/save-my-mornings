@@ -10,6 +10,7 @@
     - [What Was Missed](#what-was-missed)
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
     - [What the Assessor Said](#what-the-assessor-said)
+  - [What a Check Costs](#what-a-check-costs)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -236,6 +237,21 @@ With the record only, as first published:
 - three more looked like false all-clears in the first score, but the check was wrong: it used Debian's ruling on PyPI's `pydantic`
 
 What this doesn't show: only 109 verdicts could be checked, as a distribution has to have ruled. Case files weren't tested. Other scanners miss things too, so what they all miss isn't counted.
+
+## What a Check Costs
+`smm check` on one real setup: a cluster of 225 containers, its nodes, a server and a laptop.
+
+| | CVEs published | Matched | Claude calls | Time |
+| --- | --- | --- | --- | --- |
+| the first, two days back | 1,045 | 100 | 364 | 9 minutes |
+| the next, minutes later | 0 | 3, in containers that were new | 7 | 65 seconds |
+
+- it gave 3 urgent and 8 soon, as one entry for each piece of software. 78 more could wait
+- assessing every container that's different in some way would have taken about 1,850 calls a week. Sharing a verdict between those with the same packages only brought it to about 800, as it's the versions that differ
+- so a fault is assessed once for each piece of software, on the system that's easiest to reach. The others take the same verdict, unless it's "not affected"
+- `smm status` takes 0.03 seconds
+
+**So**: the first check looks two days back and not a week. `--since` goes further.
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:

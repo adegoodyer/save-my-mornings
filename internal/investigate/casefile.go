@@ -284,6 +284,18 @@ func (c CaseFile) Settle(os string, packages []collect.Package) (assess.Assessme
 	return assess.Assessment{Verdict: assess.NotAffected, Claimed: assess.NotAffected, Reason: strings.Join(reasons, " ")}, true
 }
 
+// FixFor gives the version of a package in which its distribution fixed this, if it has. With
+// more than one it's the newest.
+func (c CaseFile) FixFor(os string, p collect.Package) string {
+	fix := ""
+	for _, f := range c.concerning(os, p) {
+		if f.Status == Fixed && (fix == "" || Compare(p.Type, f.Version, fix) > 0) {
+			fix = f.Version
+		}
+	}
+	return fix
+}
+
 // Ruling is what a system's own distribution says about a package that's installed.
 type Ruling string
 
