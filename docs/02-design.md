@@ -124,6 +124,22 @@ Check the wiki's nginx settings now? This only reads them. [Y/n]
 
 - packages in cluster images: from Trivy Operator's reports when it's installed, otherwise from the registry with a pull-only login
 
+### Repos and Images
+[Syft](https://github.com/anchore/syft) lists the packages, run as a separate program: it needs about 250 MB of memory, too much to build into a collector. `smm` adds what it leaves out:
+
+| Syft doesn't | So `smm` |
+| --- | --- |
+| include development packages from npm, unless asked, or from Composer at all | asks, or reads them itself. They're marked as development only |
+| see packages a Dockerfile installs, as nothing is installed yet | reads the install commands. With no version given, it says so |
+| say who built a package. nginx.org's own looks like Debian's | adds the packager's name |
+| skip old builds that git ignores | leaves out files that aren't part of the repo |
+| run from a safe place. A `.syft.yaml` in the repo could hide packages | runs it in an empty folder |
+
+- an image also gives its C library, start command, ports and a short list of settings that matter
+- passwords and tokens are removed before anything is kept
+- **gaps** are named, such as a `package.json` with no lockfile. Finding nothing never means there's nothing
+- images named in Kubernetes or Compose files aren't read from the repo. The cluster's collector sees what's really running
+
 ### What They Send
 - facts, once a day and when something changes
 - answers to the server's questions. A collector picks these up itself: the server can't connect to it

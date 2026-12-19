@@ -28,7 +28,7 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.2 | [measure](measurements.md) how many vulnerabilities there are and how soon exploits show |
 | ✅ 2026-12-19 | 1.3 | the assessor: verdicts from case files and facts, both read from files, with code checking them |
 | ✅ 2026-12-19 | 1.4 | **stop and decide**: are the verdicts good enough to build on? Score them on new cases, as the rules were tuned on the first three. Publish the [scores](measurements.md#are-the-verdicts-good-enough): passed |
-| ⬜ | 1.5 | facts from repos and images, with Syft |
+| ✅ 2026-12-19 | 1.5 | facts from repos and images, with Syft |
 | ⬜ | 1.6 | facts from Linux machines, local and over SSH |
 | ⬜ | 1.7 | facts from clusters |
 | ⬜ | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |

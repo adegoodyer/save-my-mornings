@@ -134,6 +134,9 @@ func LoadAll(fsys fs.FS) ([]Case, error) {
 	return cases, nil
 }
 
+// Load loads the one case in fsys.
+func Load(fsys fs.FS) (Case, error) { return load(fsys, "case.yaml") }
+
 func load(fsys fs.FS, file string) (Case, error) {
 	var c Case
 	b, err := fs.ReadFile(fsys, file)

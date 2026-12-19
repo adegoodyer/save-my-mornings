@@ -1,0 +1,82 @@
+package collect
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+)
+
+// settings that can turn a weak part on or off. Others may hold secrets, so they're left out.
+var settings = []string{
+	"GODEBUG", "JAVA_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "NODE_ENV", "NODE_OPTIONS",
+	"PHP_INI_SCAN_DIR", "PYTHONOPTIMIZE", "RUBYOPT",
+}
+
+// Image reads a container image, from the local container engine or its registry, with the
+// registry login already on the machine.
+func (s Syft) Image(ctx context.Context, ref string) (Inventory, error) {
+	if strings.HasPrefix(ref, "-") {
+		return Inventory{}, fmt.Errorf("%q isn't an image", ref)
+	}
+	r, err := s.scan(ctx, ref)
+	if err != nil {
+		return Inventory{}, err
+	}
+	inv := Inventory{Name: ref, Collected: time.Now(), OS: r.Distro.PrettyName, Packages: r.packages()}
+	if len(inv.Packages) == 0 {
+		inv.Gaps = append(inv.Gaps, "no packages were recognised in the image")
+	}
+	inv.Context = append(inv.Context, assess.Fact{Kind: "os", Text: imageOS(inv, r.Source.Metadata.Architecture)})
+
+	var c struct {
+		Config struct {
+			Entrypoint, Cmd, Env []string
+			ExposedPorts         map[string]struct{}
+			User                 string
+		}
+	}
+	if len(r.Source.Metadata.Config) == 0 {
+		return inv, nil
+	}
+	if err := json.Unmarshal(r.Source.Metadata.Config, &c); err != nil {
+		return Inventory{}, fmt.Errorf("the image's config: %w", err)
+	}
+	add := func(kind, format string, a ...any) {
+		inv.Context = append(inv.Context, assess.Fact{Kind: kind, Text: redact(fmt.Sprintf(format, a...))})
+	}
+	if start := slices.Concat(c.Config.Entrypoint, c.Config.Cmd); len(start) > 0 {
+		add("command", "unless it's told otherwise, the image starts: %s", strings.Join(start, " "))
+	}
+	if len(c.Config.ExposedPorts) > 0 {
+		add("command", "the image says it listens on %s. That isn't proof of who can reach it", strings.Join(slices.Sorted(maps.Keys(c.Config.ExposedPorts)), ", "))
+	}
+	for _, e := range c.Config.Env {
+		if key, _, _ := strings.Cut(e, "="); slices.Contains(settings, key) {
+			add("setting", "%s", e)
+		}
+	}
+	return inv, nil
+}
+
+// imageOS names the system and its C library, which some faults depend on.
+func imageOS(inv Inventory, arch string) string {
+	os := inv.OS
+	if os == "" {
+		os = "no distribution found"
+	}
+	if arch != "" {
+		os += ", " + arch
+	}
+	for _, p := range inv.Packages {
+		if p.Named("musl", "glibc", "libc6") {
+			return fmt.Sprintf("%s, C library %s %s", os, p.Name, p.Version)
+		}
+	}
+	return os
+}
