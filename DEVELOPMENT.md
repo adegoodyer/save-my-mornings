@@ -1,0 +1,45 @@
+# Developing smm
+- [Layout](#layout)
+- [Tasks](#tasks)
+- [Rules](#rules)
+- [Releasing](#releasing)
+- [Dependencies](#dependencies)
+
+## Layout
+```
+cmd/smm/             terminal, signals, version -> internal/cli
+internal/
+  cli/               the commands
+docs/                requirements, design, acceptance tests, roadmap
+  images/src/        the script that draws the diagrams
+scripts/             checks for the docs
+tools/               go.mod of its own that pins govulncheck
+```
+
+## Tasks
+Needs [mise](https://mise.jdx.dev), which installs the rest from [mise.toml](mise.toml), plus Python 3 for the docs.
+
+```bash
+task check               # everything CI runs - before pushing
+task build               # bin/smm
+task install             # ~/go/bin/smm
+task diagrams            # after changing docs/images/src/diagrams.py
+task release:snapshot    # the release archives, in dist/
+```
+
+## Rules
+- write the test first. Run a whole command, as `internal/cli/cli_test.go` does
+- results go to standard output, messages to standard error
+- exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
+- tests never call Claude or the internet
+- a new requirement needs an acceptance test. `task docs` checks
+
+## Releasing
+1. rename `[Unreleased]` in the changelog to the version, such as `## [0.1.0] - 2027-01-31`, then start a new one above it
+2. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
+3. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`
+
+## Dependencies
+- [renovate.json](renovate.json) covers Go modules, `mise.toml`, `tools/go.mod` and the GitHub Actions
+- merged once CI passes, 3 days after the upstream release. Majors are merged by hand
+- GitHub Actions are pinned to a commit, not a tag

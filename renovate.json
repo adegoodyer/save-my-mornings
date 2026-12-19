@@ -1,0 +1,28 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Every update but majors automerges once CI passes; releases are tagged by hand, so merged updates ship in the next one",
+  "extends": ["config:recommended"],
+  "dependencyDashboard": { "enabled": false },
+  "timezone": "Europe/London",
+  "labels": ["dependencies"],
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "automerge": true,
+  "automergeType": "pr",
+  "automergeStrategy": "merge-commit",
+  "platformAutomerge": false,
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "packageRules": [
+    {
+      "description": "majors by hand - a new major can build and still change behaviour",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "one PR for Go module minor and patch updates - they all touch go.mod and go.sum",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Go modules (minor and patch)"
+    }
+  ]
+}

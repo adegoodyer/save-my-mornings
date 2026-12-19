@@ -1,6 +1,6 @@
 # Contributing
 
-Ideas, bug reports and pull requests are welcome. There's no code yet, so comments on [the design](docs/02-design.md) help most.
+Ideas, bug reports and pull requests are welcome. It's early, so comments on [the design](docs/02-design.md) help most.
 
 ## Before you start
 - search the [existing issues](https://github.com/adegoodyer/save-my-mornings/issues) first
@@ -19,6 +19,7 @@ Ideas, bug reports and pull requests are welcome. There's no code yet, so commen
 - one change each, on a branch named `<type>/<description>`, such as `docs/windows-hosts`
 - commit subjects: one line saying what it does, such as `Add host scan`
 - add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice
+- run `task check` before pushing: see [DEVELOPMENT.md](DEVELOPMENT.md)
 
 ## Licence
 Contributions are accepted under the [MIT licence](LICENSE).
