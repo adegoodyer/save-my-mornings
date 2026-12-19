@@ -21,7 +21,7 @@ const (
 	Affected    Verdict = "affected"
 	NotAffected Verdict = "not_affected"
 	NotSure     Verdict = "not_sure"
-	NoMatch     Verdict = "no_match" // dropped before judging: nothing it runs is named
+	NoMatch     Verdict = "no_match" // dropped before assessing: nothing it runs is named
 )
 
 // Trust says who wrote a document. Only some can support "not affected".

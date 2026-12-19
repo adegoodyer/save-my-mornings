@@ -14,8 +14,9 @@ Problems in the design count too.
 ## In scope
 - text from an advisory, source or system that makes `smm` run something, reach something, or say "not affected"
 - a "not affected" verdict without evidence for it
-- a scout doing anything beyond its fixed checks, or a way for the hub to control a system
-- a scout joining without a valid code, or one posing as another
+- a collector doing anything beyond its fixed checks, or a way for the server to control a system
+- a collector joining without a valid code, or one posing as another
+- the investigator learning what your systems are or run, beyond the CVE numbers it's asked about
 - one profile's data, login or alerts reaching another
 - exposure of logins, passwords or facts: in output, logs, alerts or what is sent to Claude
 - `smm` changing a system

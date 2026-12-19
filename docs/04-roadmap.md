@@ -3,8 +3,8 @@
   - [How to Use This](#how-to-use-this)
   - [Phase 0 - Setup](#phase-0---setup)
   - [Phase 1 - Local CLI](#phase-1---local-cli)
-  - [Phase 2 - Hub and Server Scouts](#phase-2---hub-and-server-scouts)
-  - [Phase 3 - Cluster Scouts](#phase-3---cluster-scouts)
+  - [Phase 2 - Server and Collectors](#phase-2---server-and-collectors)
+  - [Phase 3 - Cluster Collectors](#phase-3---cluster-collectors)
   - [Later](#later)
 
 ## How to Use This
@@ -25,45 +25,47 @@ Release: **1.0**
 | ✓ | # | Step |
 | --- | --- | --- |
 | ✅ 2026-12-19 | 1.1 | replay tests: sample systems and what was public, hour by hour, for PHP2Shell, Java4Shell and Dirty Wrap |
-| ⬜ | 1.2 | the engine: read, match, judge and check, on facts from files |
-| ⬜ | 1.3 | **stop and decide**: are the verdicts good enough to build on? Publish the scores. Answers Q1 |
-| ⬜ | 1.4 | facts from repos and images, with Syft |
-| ⬜ | 1.5 | facts from Linux servers, local and over SSH |
-| ⬜ | 1.6 | facts from clusters |
-| ⬜ | 1.7 | sources, with freshness and catching up. Answers Q2 |
-| ⬜ | 1.8 | `explain`, with the offer to look |
-| ⬜ | 1.9 | `check`, `status` and `history` |
-| ⬜ | 1.10 | `config`, profiles and `doctor` |
-| ⬜ | 1.11 | `sources suggest` |
-| ⬜ | 1.12 | two weeks of daily use, then the acceptance tests |
-| ⬜ | 1.13 | the Claude Code skill: ask about a verdict in chat |
+| ✅ 2026-12-19 | 1.2 | [measure](measurements.md) how many vulnerabilities there are and how soon exploits show |
+| ⬜ | 1.3 | the assessor: verdicts from case files and facts, both read from files, with code checking them |
+| ⬜ | 1.4 | **stop and decide**: are the verdicts good enough to build on? Publish the scores |
+| ⬜ | 1.5 | facts from repos and images, with Syft |
+| ⬜ | 1.6 | facts from Linux machines, local and over SSH |
+| ⬜ | 1.7 | facts from clusters |
+| ⬜ | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
+| ⬜ | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers Q2 |
+| ⬜ | 1.10 | `explain`, with the offer to look |
+| ⬜ | 1.11 | `check`, `status` and `history` |
+| ⬜ | 1.12 | `config`, profiles and `doctor` |
+| ⬜ | 1.13 | `sources suggest` |
+| ⬜ | 1.14 | two weeks of daily use, then the acceptance tests |
+| ⬜ | 1.15 | the Claude Code skill: ask about a verdict in chat |
 
-## Phase 2 - Hub and Server Scouts
+## Phase 2 - Server and Collectors
 Release: **1.1**
 
 | ✓ | # | Step |
 | --- | --- | --- |
-| ⬜ | 2.1 | hub: storage, the hourly run, HTTPS |
-| ⬜ | 2.2 | judge pod, with its own Claude login. Answers Q3 |
-| ⬜ | 2.3 | joining: invite codes, scout keys, removing a scout |
-| ⬜ | 2.4 | server scout: facts, the fixed checks, removing secrets |
+| ⬜ | 2.1 | server: storage, the hourly run, HTTPS |
+| ⬜ | 2.2 | investigator and assessor pods, with a Claude login. Answers Q3 |
+| ⬜ | 2.3 | joining: invite codes, collector keys, removing a collector |
+| ⬜ | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets |
 | ⬜ | 2.5 | `.deb`, `.rpm` and container, signed |
 | ⬜ | 2.6 | Slack, quiet hours, `mute` |
-| ⬜ | 2.7 | `login`: the CLI shows what the hub knows |
+| ⬜ | 2.7 | `login`: the CLI shows what the server knows |
 | ⬜ | 2.8 | `upload` for package lists |
 | ⬜ | 2.9 | Helm chart |
 | ⬜ | 2.10 | alerts about `smm` itself and the outside monitor |
 | ⬜ | 2.11 | `--docker` |
 | ⬜ | 2.12 | acceptance tests |
 
-## Phase 3 - Cluster Scouts
+## Phase 3 - Cluster Collectors
 Release: **1.2**
 
 | ✓ | # | Step |
 | --- | --- | --- |
-| ⬜ | 3.1 | cluster scout: workloads, what's exposed, settings from ConfigMaps |
+| ⬜ | 3.1 | cluster collector: workloads, what's exposed, settings from ConfigMaps |
 | ⬜ | 3.2 | packages in running images, from Trivy Operator or the registry |
-| ⬜ | 3.3 | node scout |
+| ⬜ | 3.3 | node collector |
 | ⬜ | 3.4 | Helm chart for both |
 | ⬜ | 3.5 | a month of use, then the acceptance tests |
 
@@ -71,7 +73,8 @@ Release: **1.2**
 In no particular order:
 
 - **teams**: logins, permissions, owners for systems, who is dealing with what
-- **high availability**: several hubs, Postgres
-- **Windows scouts**: for exploits like NemesIIS
-- **managed cloud services**: databases and functions with nowhere to put a scout
+- **shared case files**: one public investigator, with a signed feed. Answers Q4
+- **high availability**: several copies of the server, Postgres
+- **Windows collectors**: for exploits like NemesIIS
+- **managed cloud services**: databases and functions with nowhere to put a collector
 - **more alert channels**: a general webhook first
