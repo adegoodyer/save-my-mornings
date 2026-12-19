@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answers", "verdict", "reason", "attacker_gains", "next_check", "fix"],
+  "properties": {
+    "answers": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "quotes", "answer"],
+        "properties": {
+          "question": { "enum": ["present", "used", "attacker_input", "exposed"] },
+          "quotes": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["evidence", "text"],
+              "properties": { "evidence": { "enum": ["EVIDENCE_IDS"] }, "text": { "type": "string" } }
+            }
+          },
+          "answer": { "enum": ["yes", "no", "not_sure"] }
+        }
+      }
+    },
+    "verdict": { "enum": ["affected", "not_affected", "not_sure"] },
+    "reason": { "type": "string" },
+    "attacker_gains": { "enum": ["control", "data", "disruption", "little"] },
+    "next_check": {
+      "enum": ["none", "package_version", "setting", "kernel_module", "process_running", "listening_port", "cpu_feature"]
+    },
+    "fix": { "type": "string" }
+  }
+}

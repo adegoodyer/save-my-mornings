@@ -14,7 +14,7 @@ Past vulnerabilities as they unfolded, to score `smm`'s verdicts. Each folder is
 - systems are made up. Documents are real: CVE records are complete, the rest are excerpts or short summaries with a link
 - exploits are only dated, never linked or copied
 
-The loader in `internal/replay` refuses a case that breaks these.
+The loader in `internal/replay` refuses a case that breaks these. `task replay` scores the assessor on them.
 
 ## Where the dates come from
 | Document | Dated by |

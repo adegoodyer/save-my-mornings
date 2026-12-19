@@ -9,8 +9,12 @@
 ```
 cmd/smm/             terminal, signals, version -> internal/cli
 internal/
+  assess/            the assessor: its rules for Claude and the code that checks the answer
+  claude/            runs Claude Code with no tools
   cli/               the commands
+  cve/               reads CVE records
   replay/            loads the replay cases and refuses mistakes in them
+    score/           runs the assessor on them
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 scripts/             checks for the docs
@@ -27,13 +31,15 @@ task build               # bin/smm
 task install             # ~/go/bin/smm
 task diagrams            # after changing docs/images/src/diagrams.py
 task release:snapshot    # the release archives, in dist/
+task replay              # score the assessor. Uses your Claude login, about 26 calls
 ```
 
 ## Rules
 - write the test first. Run a whole command, as `internal/cli/cli_test.go` does
 - results go to standard output, messages to standard error
 - exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
-- tests never call Claude or the internet
+- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`
+- never change a replay case's expected verdict to match what Claude said
 - a new [replay case](testdata/replay/README.md) needs dated sources. Never guess when something became public
 - a new requirement needs an acceptance test. `task docs` checks
 
