@@ -114,11 +114,11 @@ func (r *result) ask(ctx context.Context, m assess.Model, req assess.Request, e 
 	}
 	r.Got, r.Claimed, r.Overruled, r.Gains, r.Reason = a.Verdict, a.Claimed, a.Overruled, a.Gains, a.Reason
 	switch {
-	case r.Got == e.Verdict:
-		r.Outcome = "right"
+	case r.Got == e.Verdict, r.Got == assess.Unrelated && e.Verdict == assess.NotAffected:
+		r.Outcome = "right" // either way, there's nothing to do
 	case e.Allows(r.Got):
 		r.Outcome = "acceptable"
-	case r.Got == assess.NotAffected:
+	case r.Got == assess.NotAffected, r.Got == assess.Unrelated:
 		r.Outcome = "false all-clear"
 	default:
 		r.Outcome = "wrong"

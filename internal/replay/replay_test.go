@@ -36,7 +36,7 @@ func at(t *testing.T, s string) time.Time {
 // Every case needs a system for each verdict, or a score would say little.
 func TestCasesCoverEveryVerdict(t *testing.T) {
 	all := cases(t)
-	for _, name := range []string{"PHP2Shell", "Java4Shell", "Dirty Wrap", "NemesIIS", "Vite", "Django", "OpenSSH", "Kubernetes"} {
+	for _, name := range []string{"PHP2Shell", "Java4Shell", "Dirty Wrap", "OpenSSL", "NemesIIS", "Vite", "Django", "OpenSSH", "Kubernetes"} {
 		c, ok := all[name]
 		if !ok {
 			t.Errorf("no case for %s", name)

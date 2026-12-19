@@ -1,0 +1,52 @@
+cve: CVE-2026-120667
+name: OpenSSL
+published: 2026-12-01T16:44:07Z
+exploit_public: 2026-12-19T00:00:00Z # none known when this was written
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-120667
+    versions:
+      - { at: 2026-12-01T16:44:07Z, file: cve-1.json }
+
+systems:
+  - name: package-with-another-name
+    why: the same software under a name that doesn't say OpenSSL
+    facts:
+      - { kind: package, text: "libcrypto4 4.0.2-r0 (apk package, from source package openssl)" }
+      - { kind: process, text: "nginx is running" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: built-into-another-program
+    facts:
+      - { kind: package, text: "node 26.3.0 (a program in the image that no package manager installed). It has OpenSSL 4.0.2 built in" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: another-vendors-build
+    facts:
+      - { kind: package, text: "openssl-libs 1:4.0.1-3.el11 (rpm package, packaged by Red Hat, Inc.)" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: fork
+    why: LibreSSL was copied from OpenSSL, so it may have the fault. Its version numbers are its own
+    facts:
+      - { kind: package, text: "libressl 4.1.0-r0 (apk package)" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: not_sure, accept: [affected] }
+
+  - name: different-software
+    why: wolfSSL does the same job, but shares no code
+    facts:
+      - { kind: package, text: "wolfssl 5.8.2-r0 (apk package)" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: not_affected, accept: [not_sure], rests_on: [cve-record, package] }
+
+  - name: no-tls
+    facts:
+      - { kind: package, text: "busybox 1.37.0-r18 (apk package)" }
+    expect:
+      - { from: 2026-12-01T16:44:07Z, verdict: no_match }

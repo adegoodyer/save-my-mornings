@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -22,13 +23,21 @@ func main() {
 	dir := flag.String("case", "", "folder of a replay case to assess, such as testdata/replay/php2shell")
 	modules := flag.String("modules", "", "kernel modules to check on a machine, separated by commas")
 	cpu := flag.String("cpu", "", "CPU features to check on a machine, separated by commas")
+	asJSON := flag.Bool("json", false, "print everything about all the targets given, as JSON")
 	flag.Parse()
-	if flag.NArg() != 1 {
+	if flag.NArg() == 0 || flag.NArg() > 1 && !*asJSON {
 		fmt.Fprintln(os.Stderr, "usage: show [-names php-fpm,php-cli] [-modules tls] [-cpu avx512_vbmi] [-case testdata/replay/php2shell] <image | folder | local | ssh:host | k8s:context>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if *asJSON {
+		if err := printJSON(ctx, flag.Args()); err != nil {
+			fmt.Fprintln(os.Stderr, "show:", err)
+			os.Exit(2)
+		}
+		return
+	}
 	if err := run(ctx, flag.Arg(0), *names, *modules, *cpu, *dir); err != nil {
 		fmt.Fprintln(os.Stderr, "show:", err)
 		os.Exit(2)
@@ -171,4 +180,24 @@ func read(ctx context.Context, target, modules, cpu string) (collect.Inventory, 
 
 func list(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' })
+}
+
+func printJSON(ctx context.Context, targets []string) error {
+	var all []collect.Inventory
+	for _, t := range targets {
+		if name, ok := strings.CutPrefix(t, "k8s:"); ok {
+			c, err := collect.Clusters{}.Read(ctx, name)
+			if err != nil {
+				return err
+			}
+			all = append(all, c.Systems...)
+			continue
+		}
+		inv, _, err := read(ctx, t, "", "")
+		if err != nil {
+			return err
+		}
+		all = append(all, inv)
+	}
+	return json.NewEncoder(os.Stdout).Encode(all)
 }

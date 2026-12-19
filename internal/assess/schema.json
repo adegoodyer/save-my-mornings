@@ -27,7 +27,7 @@
         }
       }
     },
-    "verdict": { "enum": ["affected", "not_affected", "not_sure"] },
+    "verdict": { "enum": ["affected", "not_affected", "unrelated", "not_sure"] },
     "reason": { "type": "string" },
     "attacker_gains": { "enum": ["control", "data", "disruption", "little"] },
     "next_check": {

@@ -43,7 +43,7 @@ defaults:
 | `keep.facts` | `10` | older copies for each system, to see what changed |
 | `keep.advisories` | `30d` | downloaded copies |
 | `claude.model` | `sonnet` | |
-| `claude.daily_limit` | `200` | calls a day for each profile. With about 23 matches a day, it's there to stop a runaway |
+| `claude.daily_limit` | `200` | calls a day for each profile. With about 27 matches a day, it's there to stop a runaway |
 | `claude.parallel` | `4` | calls at once |
 | `claude.timeout` | `2m` | for each call |
 | `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |
@@ -57,7 +57,7 @@ Set in the Helm chart's values. The same settings, plus:
 | `slack.webhookSecret` | - | the Kubernetes Secret with the webhook |
 | `claude.loginSecret` | - | the Secret with a token from `claude setup-token`. It lasts a year |
 | `alerts.on` | `urgent, soon` | see [urgency](02-design.md#alerts) |
-| `alerts.quiet_hours` | `22:00-07:00` | |
+| `alerts.quiet_hours` | `22:00-07:00` | the morning's message comes when they end |
 | `alerts.wake_for` | `urgent` | gets through quiet hours |
 | `alerts.remind_after` | `never` | asks again about anything unfixed |
 | `mute.longest` | `90d` | so nothing is silenced for good |

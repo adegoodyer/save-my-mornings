@@ -5,6 +5,7 @@ Past vulnerabilities as they unfolded, to score `smm`'s verdicts. Each folder is
 | --- | --- | --- |
 | [PHP2Shell](php2shell/case.yaml) | 7 | the CVE record doesn't mention PHP 7.3, which needed the fix too |
 | [Java4Shell](java4shell/case.yaml) | 8 | the CVE record doesn't mention the CPU, which decides it |
+| [OpenSSL](openssl/case.yaml) | 6 | the same code under other names, next to different software that does the same job |
 | [Dirty Wrap](dirty-wrap/case.yaml) | 7 | the CVE record says older kernels are safe. Red Hat's older kernel isn't |
 
 ## Rules

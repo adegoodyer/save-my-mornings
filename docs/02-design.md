@@ -182,17 +182,31 @@ Read with your own `kubectl`, always with a named context. It asks for pods, Ser
 - `setting` knows which files and settings it may read. It sends the matching lines only, with passwords removed
 
 ## Matching
-About 700 CVEs are published a day. About 23 name something in a real cluster.
+About 700 CVEs are published a day. About 27 name something in one real setup: see the [measurements](measurements.md#matching). It's all code, so checking a month of them takes seconds and nothing is sent anywhere.
 
-- **names**: Claude gives each package you run the names a CVE might use, such as OpenSSL for `libssl3`. Once for each package, then kept
-- code compares them with the vendor, product, package and title in every new CVE. Whole words only. A vendor alone isn't a match
+- **names**: Claude gives each package the names a CVE might use, once, then they're kept
+  - **same**: the same software, such as OpenSSL for `libssl3`
+  - **part of**: a larger product it's in, such as Firefox for NSS. That only counts if the record mentions NSS
+  - libraries from npm, PyPI, Go and others don't need it: records use their own names
+  - names of images from a private registry are never sent
+- **what counts as a match**
+  - a vendor alone doesn't, nor does a general word such as "hub", unless the vendor is right too
+  - plugins for WordPress, Jenkins and others only match by their whole name. They're called things like "Spin Wheel"
+  - Red Hat's records match by package, not by "Red Hat Enterprise Linux"
 - **no filter on rating**: one in five exploited CVEs wasn't rated high when published
-- dropped for its version only if a trusted source says that package version has the fix
-- **Linux kernel**: the record lists the files changed. Code drops drivers and filesystems that aren't loaded and can't be. The rest become one question for each kernel: is it behind?
+- **dropped for its version** only when it's at or past every fix the record lists. "Affected up to the latest" isn't a fix
 
-A missed name means silence, so:
-- the packages inside an image are named, not only the image
-- a list of known pairs is tested on every release
+A missed name means silence, so known pairs of package and record are tested on every change.
+
+### The Linux Kernel
+A thousand can arrive in a day, so the question is how far behind a kernel is, not what each one does. Code answers it from the files and versions in each record:
+
+- **fixed** in this version of its own series, or the fault came later
+- **no hardware**: only in drivers that aren't loaded
+- **open**: everything else, with the version that has every fix
+
+- a module that isn't loaded still counts as open, even if `modprobe` is told not to load it
+- kernels from Red Hat, Ubuntu and others carry extra fixes (and extra faults) under an old number. Upstream's versions say nothing about them, so their own trackers have to
 
 ## Investigator
 Builds a **case file** for each match:
@@ -235,6 +249,7 @@ Each verdict answers four questions, with a quote for each:
 
 It also says what an attacker would gain: **control**, **data**, **disruption** or **little**.
 
+- **unrelated** is a fourth verdict: the CVE is in different software with a similar name, such as Nginx Proxy Manager and nginx. A rebuild, a fork or another vendor's build is never unrelated
 - "not affected" needs a "no" to one of the four. It has to quote both a fact about the system and the vendor's or distribution's document that makes the fact matter
 - a version in the affected range is **affected** unless something shows that package has the fix. A wrong "affected" costs a look
 - a workaround counts only once the vendor or distribution says it works, however sound it looks
@@ -251,10 +266,12 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 | --- | --- | --- |
 | **urgent** | affected, attackers can reach it and would gain control or data | at once, even at night |
 | **urgent** | affected, with a likely or confirmed exploit | at once, even at night |
-| **soon** | affected and would gain control or data, but hard to reach | after quiet hours |
-| **soon** | not sure, with control or data at stake or a likely or confirmed exploit | after quiet hours |
+| **soon** | affected and would gain control or data, but hard to reach | the morning's message |
+| **soon** | not sure, with control or data at stake or a likely or confirmed exploit | the morning's message |
 | **later** | anything else that's affected | none: it's in `smm status` |
 
+- **urgent**: one message for each piece of software, with all its vulnerabilities and the version that fixes them
+- **soon**: one message a morning, for everything new since the last
 - a second message only if it becomes more urgent, or a fix arrives for something that had none
 - also when `smm` needs you: a silent collector, a dead source, a Claude login about to end
 - each message ends with the command to run: `smm explain <CVE>`
@@ -282,8 +299,9 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 | Go, one program for every part | a single file to install, small enough for a collector, with good Kubernetes libraries |
 | local CLI first | useful alone. Shows whether the verdicts are good before building the rest |
 | a separate investigator | the part that reads untrusted pages never learns what you run |
-| match what you run first, not what's serious | 23 a day to look at in place of 452. Nothing is lost to a wrong rating |
+| match what you run first, not what's serious | 27 a day to look at in place of 452. Nothing is lost to a wrong rating |
 | alert on being affected, not on an exploit | half of exploited CVEs show no sign of it in the first day |
+| group alerts by software | one upgrade fixes many. 14 messages in a real week in place of 100 |
 | grade exploits, don't wait for proof | proof takes about six days |
 | collectors, not stored logins | nothing holds the keys to everything. Works behind firewalls |
 | fixed checks, not commands | two-way contact can't become remote control |

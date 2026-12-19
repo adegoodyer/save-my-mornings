@@ -1,0 +1,207 @@
+package match
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
+)
+
+func record(t *testing.T, file string) cve.Record {
+	t.Helper()
+	b, err := os.ReadFile("../../testdata/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := cve.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func about(title string, affected ...cve.Affected) cve.Record {
+	var r cve.Record
+	r.Containers.CNA = cve.Container{Title: title, Affected: affected}
+	return r
+}
+
+func matches(p collect.Package, b Book, r cve.Record) bool {
+	return len(NewIndex([]collect.Inventory{{Packages: []collect.Package{p}}}, b).Match(r)) > 0
+}
+
+func TestMatch(t *testing.T) {
+	book := Book{
+		"package openjdk-17":        {Same: []string{"OpenJDK", "Java SE", "Oracle Java SE", "Oracle"}},
+		"container image shop-java": {Same: []string{"GraalVM"}},
+		"package php7.3":            {Same: []string{"PHP"}},
+		"package nss":               {Same: []string{"NSS", "Network Security Services"}, PartOf: []string{"Firefox"}},
+		"package krb5":              {Same: []string{"Kerberos 5", "MIT Kerberos", "krb5"}},
+		"container image argocd":    {Same: []string{"Argo CD"}},
+	}
+	pkg := func(kind, name, source string) collect.Package {
+		return collect.Package{Type: kind, Name: name, Source: source}
+	}
+	product := func(vendor, name string) cve.Record { return about("", cve.Affected{Vendor: vendor, Product: name}) }
+	for _, tt := range []struct {
+		name string
+		p    collect.Package
+		r    cve.Record
+		want bool
+	}{
+		{"by its source package", pkg("deb", "libssl3", "openssl"), product("OpenSSL", "OpenSSL"), true},
+		{"a learned name", pkg("deb", "openjdk-17-jre-headless", "openjdk-17"), record(t, "replay/java4shell/cve-1.json"), true},
+		{"a learned name", pkg("deb", "php7.3-fpm", "php7.3"), record(t, "replay/php2shell/cve-1.json"), true},
+		{"a name inside the product's", pkg("deb", "libkrb5-3", "krb5"), product("MIT", "Kerberos 5 (krb5)"), true},
+		{"spelt another way", pkg("container image", "argocd", ""), product("argoproj", "Argo-CD"), true},
+		{"a Go project", pkg("golang", "github.com/traefik/traefik/v3", ""), product("traefik", "traefik"), true},
+		{"a Go package", pkg("golang", "golang.org/x/net", ""), product("golang.org/x/net", "golang.org/x/net/html"), true},
+		{"another Go module", pkg("golang", "golang.org/x/net", ""), product("golang.org/x/crypto", "golang.org/x/crypto/ssh"), false},
+		{"Go itself", pkg("golang", "stdlib", ""), product("Go standard library", "net/http"), true},
+		{"Go's mime and npm's", pkg("npm", "mime", ""), product("Go standard library", "mime"), false},
+		{"a Go package, by its path", pkg("golang", "golang.org/x/net", ""), about("", cve.Affected{Product: "net", PackageName: "golang.org/x/net"}), true},
+		{"npm", pkg("npm", "vite", ""), record(t, "unseen/vite/cve-1.json"), true},
+		{"PyPI", pkg("pypi", "Django", ""), record(t, "unseen/django/cve-1.json"), true},
+		{"a distribution's own", pkg("apk", "openssh-server-pam", "openssh"), record(t, "unseen/openssh/cve-1.json"), true},
+		{"the control plane", pkg("Kubernetes", "kube-apiserver", "kubernetes"), record(t, "unseen/kubernetes/cve-1.json"), true},
+		{"no product, so by title", pkg("deb", "nginx", ""), about("Buffer overflow in nginx", cve.Affected{Product: "n/a", Vendor: "n/a"}), true},
+
+		{"part of a larger product, which says so", pkg("deb", "libnss3", "nss"), about("Use-after-free in the Security: NSS component", cve.Affected{Vendor: "Mozilla", Product: "Firefox"}), true},
+		{"part of a larger product, elsewhere in it", pkg("deb", "libnss3", "nss"), about("Use-after-free in the Graphics component", cve.Affected{Vendor: "Mozilla", Product: "Firefox"}), false},
+		{"Red Hat's package", pkg("rpm", "openssl-libs", "openssl"), about("", cve.Affected{Vendor: "Red Hat", Product: "Red Hat Enterprise Linux 10", PackageName: "openssl"}), true},
+		{"Red Hat's whole system", pkg("rpm", "redhat-release", ""), about("", cve.Affected{Vendor: "Red Hat", Product: "Red Hat Enterprise Linux 10", PackageName: "firefox"}), false},
+		{"part of the vendor's name", pkg("deb", "openjdk-17-jre-headless", "openjdk-17"), product("Oracle Corporation", "Oracle Internet Directory"), false},
+		{"an everyday word in a title", pkg("deb", "perl-base", "perl"), about("Foo::Bar versions before 1.2 for Perl", cve.Affected{}), false},
+		{"a name in brackets", pkg("pypi", "grpcio", ""), product("Google", "gRPC Python (grpcio)"), true},
+		{"a Go project by its vendor", pkg("golang", "github.com/hashicorp/consul", ""), product("HashiCorp", "Consul"), true},
+		{"a Go project with the same last name", pkg("golang", "github.com/kvtools/consul", ""), product("HashiCorp", "Consul"), false},
+		{"a Go project with a general name", pkg("golang", "github.com/urfave/cli/v2", ""), product("Devolutions", "CLI"), false},
+		{"a WordPress plugin", pkg("deb", "python3-wheel", "wheel"), product("BdThemes", "Spin Wheel – Gamified Popups"), false},
+		{"a Jenkins plugin", pkg("deb", "libpipeline1", "libpipeline"), product("Jenkins Project", "Jenkins libpipeline Groovy Plugin"), false},
+		{"a general word as the whole name", pkg("container image", "hub", ""), product("JetBrains", "Hub"), false},
+		{"a vendor alone", pkg("deb", "openjdk-17-jre-headless", "openjdk-17"), product("Oracle", "Oracle Database Server"), false},
+		{"a library and a plugin named after it", pkg("npm", "axios", ""), product("someone", "Axios for WordPress"), false},
+		{"a general word", pkg("deb", "server", ""), product("x", "Backup Server"), false},
+		{"part of a word", pkg("deb", "git", ""), product("x", "GitLab"), false},
+		{"nothing alike", pkg("deb", "nginx", ""), record(t, "unseen/django/cve-1.json"), false},
+	} {
+		if got := matches(tt.p, book, tt.r); got != tt.want {
+			t.Errorf("%s: %s and %v: got %v", tt.name, tt.p.Name, tt.r.Containers.CNA.Affected[0].Product, got)
+		}
+	}
+}
+
+func TestMatchSaysWhereAndOnce(t *testing.T) {
+	systems := []collect.Inventory{
+		{Name: "a", Packages: []collect.Package{{Type: "deb", Name: "libssl3", Source: "openssl", Version: "3.0.13-1"}, {Type: "deb", Name: "openssl", Version: "3.0.13-1"}}},
+		{Name: "b", Packages: []collect.Package{{Type: "deb", Name: "openssl", Version: "3.5.9-1"}}},
+		{Name: "c", Packages: []collect.Package{{Type: "deb", Name: "nginx"}}},
+	}
+	r := about("", cve.Affected{Vendor: "OpenSSL", Product: "OpenSSL", Versions: []cve.Version{{Version: "3.0.0", Status: "affected", LessThan: "3.0.15"}, {Version: "3.5.0", Status: "affected", LessThan: "3.5.2"}}})
+	hits := NewIndex(systems, nil).Match(r)
+	var got []string
+	for _, h := range hits {
+		got = append(got, systems[h.System].Name+" "+h.Package.Name+" "+map[bool]string{true: "fixed", false: "open"}[h.Fixed])
+	}
+	slices.Sort(got)
+	if want := []string{"a libssl3 open", "a openssl open", "b openssl fixed"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Dropping a system because of its version has to be certain.
+func TestPastEveryFix(t *testing.T) {
+	below := func(fixes ...string) []cve.Version {
+		var out []cve.Version
+		for _, f := range fixes {
+			out = append(out, cve.Version{Version: "0", Status: "affected", LessThan: f})
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		version string
+		list    []cve.Version
+		want    bool
+	}{
+		{"8.5.12", below("8.2.35", "8.5.12"), true},
+		{"9.0.0", below("8.2.35", "8.5.12"), true},
+		{"8.2.35", below("8.2.35", "8.5.12"), false}, // fixed, but a person or Claude has to say so
+		{"8.2.35-1~deb12u1", below("8.2.35"), true},
+		{"1:3.0.13-0ubuntu3.6", below("3.0.15"), false},
+		{"v1.36.8", below("1.36.8"), true},
+		{"go1.27.5", below("1.27.5"), true},
+		{"2.0.0-rc1", below("2.0.0"), false},
+		{"1.21.0", []cve.Version{{Version: ">= 1.0.0, < 1.21.0", Status: "affected"}}, true},
+		{"1.20.9", []cve.Version{{Version: ">= 1.0.0, < 1.21.0", Status: "affected"}}, false},
+
+		{"", below("1.0"), false},
+		{"latest", below("1.0"), false},
+		{"9.9", nil, false},
+		{"9.9", []cve.Version{{Version: "2.11.0", Status: "affected"}}, false},                       // no fix named
+		{"9.9", []cve.Version{{Version: "0", Status: "affected", LessThanOrEqual: "2.11.0"}}, false}, // the last one known then
+		{"9.9", []cve.Version{{Version: "All versions", Status: "affected"}}, false},
+		{"9.9", append(below("1.0"), cve.Version{Version: "unspecified", Status: "affected"}), false},
+		{"9.9", []cve.Version{{Version: "1.0", Status: "unaffected"}}, false},
+	} {
+		if got := PastEveryFix(tt.version, tt.list); got != tt.want {
+			t.Errorf("%q against %+v: got %v", tt.version, tt.list, got)
+		}
+	}
+}
+
+type model func(input string) (string, error)
+
+func (m model) Ask(_ context.Context, _, _, input string) (json.RawMessage, error) {
+	s, err := m(input)
+	return json.RawMessage(s), err
+}
+
+func TestLearn(t *testing.T) {
+	systems := []collect.Inventory{{Packages: []collect.Package{
+		{Type: "deb", Name: "libssl3", Source: "openssl"},
+		{Type: "deb", Name: "openssl"},
+		{Type: "deb", Name: "nginx"},
+		{Type: "npm", Name: "axios"},
+		{Type: "kernel", Name: "linux"},
+		{Type: "container image", Name: "payroll", Private: true},
+	}}}
+	b := Book{"package nginx": {Same: []string{"F5 NGINX"}}}
+	keys := b.Unknown(systems)
+	if !slices.Equal(keys, []string{"package openssl"}) {
+		t.Fatalf("it would ask about %q", keys)
+	}
+	var asked string
+	if err := b.Learn(t.Context(), model(func(in string) (string, error) {
+		asked = in
+		return `{"packages":[{"package":"package openssl","same":["OpenSSL"],"part_of":[]},{"package":"deb other","same":["x"],"part_of":[]}]}`, nil
+	}), keys, 40, 2); err != nil {
+		t.Fatal(err)
+	}
+	if asked != `["package openssl"]` || len(b) != 2 || len(b.Unknown(systems)) != 0 {
+		t.Errorf("asked %s, now knows %v", asked, b)
+	}
+}
+
+func TestLearnKeepsWhatItGot(t *testing.T) {
+	b := Book{}
+	err := b.Learn(t.Context(), model(func(in string) (string, error) {
+		if strings.Contains(in, "bad") {
+			return "", errors.New("usage limit")
+		}
+		return `{"packages":[{"package":"deb good","same":["Good"],"part_of":[]}]}`, nil
+	}), []string{"deb bad", "deb good"}, 1, 1)
+	if err == nil || b["deb good"].Same == nil || b["deb bad"].Same != nil {
+		t.Errorf("got %v, %v", b, err)
+	}
+	// one left out of the answer isn't taken as having no other names
+	err = b.Learn(t.Context(), model(func(string) (string, error) { return `{"packages":[]}`, nil }), []string{"deb quiet"}, 1, 1)
+	if _, known := b["deb quiet"]; err == nil || known {
+		t.Errorf("got %v, %v", b, err)
+	}
+}

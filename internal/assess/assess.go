@@ -20,6 +20,8 @@ const (
 	Affected    Verdict = "affected"
 	NotAffected Verdict = "not_affected"
 	NotSure     Verdict = "not_sure"
+	// Unrelated means the vulnerability is in other software, matched by a similar name.
+	Unrelated Verdict = "unrelated"
 )
 
 // Trust says who a document comes from.
@@ -197,6 +199,14 @@ func check(a Assessment, ev []evidence) error {
 			}
 		}
 		return errors.New("\"not affected\" needs a fact about the system and a vendor or distribution document, with nothing less trusted")
+	case Unrelated:
+		// nobody publishes a list of what their product isn't, so this rests on the names:
+		// what the document says is at fault and what the system has
+		p := answers["present"]
+		if p.Answer != "no" || !cites(p, byID, evidence.isFact) || !cites(p, byID, func(e evidence) bool { return e.trust.CanClear() }) {
+			return errors.New("\"unrelated\" needs the software the vendor names and the software the system has")
+		}
+		return nil
 	default:
 		return fmt.Errorf("unknown verdict %q", a.Verdict)
 	}

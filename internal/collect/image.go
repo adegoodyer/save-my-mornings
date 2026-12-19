@@ -74,7 +74,7 @@ func itself(ref string) Package {
 	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
 		name, tag = name[:i], name[i+1:]
 	}
-	p := Package{Name: path.Base(name), Version: tag, Type: "container image", Note: "named and numbered by whoever built it"}
+	p := Package{Name: path.Base(name), Version: tag, Type: "container image", Note: "named and numbered by whoever built it", Private: publicName(ref) != ref}
 	if tag == "" && digest != "" {
 		p.Note += ", with no version in its name"
 	}

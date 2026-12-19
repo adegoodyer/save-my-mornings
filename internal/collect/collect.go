@@ -17,8 +17,26 @@ type Inventory struct {
 	OS        string // such as "Debian GNU/Linux 13 (trixie)"; empty for a repo
 	Packages  []Package
 	Context   []assess.Fact // facts that bear on every vulnerability
+	Kernel    *Kernel       // nil when it has none of its own, such as a container
 	Gaps      []string      // what couldn't be read, so that finding nothing isn't taken for safe
 }
+
+// Kernel is the Linux kernel that's running.
+type Kernel struct {
+	Version string
+	// Modules says how the code in each folder of the kernel's source is used. It's empty
+	// when that couldn't be read.
+	Modules map[string]Use
+}
+
+// Use is how a part of the kernel is used.
+type Use string
+
+const (
+	InUse      Use = "in use"          // loaded, or built in
+	Loadable   Use = "could be loaded" // even if modprobe is told not to: that has failed before
+	NoHardware Use = "no hardware"     // a driver that isn't loaded
+)
 
 // Package is one piece of software.
 type Package struct {
@@ -29,6 +47,7 @@ type Package struct {
 	Packager string // who built it
 	Paths    []string
 	Dev      bool   // only a development dependency
+	Private  bool   // from a private registry, so its name stays here
 	Note     string // anything else worth knowing
 }
 

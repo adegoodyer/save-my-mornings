@@ -15,6 +15,9 @@ internal/
   collect/           what a repo, image, Linux machine or cluster runs
     show/            prints it, for trying things out
   cve/               reads CVE records
+  match/             which CVEs name something that runs, with the Linux kernel apart
+    measure/         counts them on real data, for docs/measurements.md
+    pairs/           checks known packages and records match
   replay/            loads the replay cases and refuses mistakes in them
     score/           runs the assessor on them
 docs/                requirements, design, acceptance tests, roadmap
@@ -37,6 +40,7 @@ task release:snapshot    # the release archives, in dist/
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task facts -- -names linux -modules tls local   # ... or a machine: local, or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster
+task names               # known packages against what CVE records call them. One Claude call
 task replay              # score the assessor. Uses your Claude login, about 26 calls
 ```
 
@@ -46,7 +50,7 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 - exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
 - `internal/collect/machine.sh` only reads, without root, in any `sh`. Try a change on Debian, Alpine and a Red Hat system
 - test data is made up. Never save a real cluster's or machine's answer in the repo
-- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`
+- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`, or `task names` after `internal/match`
 - never change a replay case's expected verdict to match what Claude said
 - a new [replay case](testdata/replay/README.md) needs dated sources. Never guess when something became public
 - a new requirement needs an acceptance test. `task docs` checks

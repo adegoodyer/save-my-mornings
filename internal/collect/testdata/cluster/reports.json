@@ -7,6 +7,7 @@
   {"type":"library","name":"nginx","version":"1.29.4-1","purl":"pkg:deb/debian/nginx@1.29.4-1"},
   {"type":"library","name":"libssl3t64","version":"3.5.4-1","purl":"pkg:deb/debian/libssl3t64@3.5.4-1","properties":[{"name":"aquasecurity:trivy:SrcName","value":"openssl"}]},
   {"type":"library","name":"libc6","version":"2.41-12","purl":"pkg:deb/debian/libc6@2.41-12","properties":[{"name":"aquasecurity:trivy:SrcName","value":"glibc"}]},
+  {"type":"library","group":"@sigstore","name":"core","version":"3.0.0","purl":"pkg:npm/%40sigstore/core@3.0.0"},
   {"type":"library","name":"golang.org/x/net","version":"v0.40.0","purl":"pkg:golang/golang.org/x/net@v0.40.0","properties":[{"name":"aquasecurity:trivy:FilePath","value":"usr/local/bin/app"}]}
  ]}}},
 {"kind":"SbomReport","metadata":{"name":"r2","namespace":"test","labels":{"trivy-operator.resource.namespace":"test","trivy-operator.resource.kind":"Pod","trivy-operator.resource.name":"shop-copy","trivy-operator.container.name":"proxy"}},

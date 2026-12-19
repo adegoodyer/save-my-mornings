@@ -490,8 +490,8 @@ func readReports(reports []object) (map[string]packageList, error) {
 			Artifact   struct{ Repository, Tag string }
 			Components struct {
 				Components []struct {
-					Type, Name, Version, Purl string
-					Properties                []struct{ Name, Value string }
+					Type, Group, Name, Version, Purl string
+					Properties                       []struct{ Name, Value string }
 				}
 			}
 		}
@@ -510,6 +510,12 @@ func readReports(reports []object) (map[string]packageList, error) {
 				continue // a file that holds packages, not a package
 			}
 			p := Package{Name: c.Name, Version: c.Version, Type: kind}
+			switch { // npm's @sigstore/core isn't just core
+			case c.Group != "" && kind == "maven":
+				p.Name = c.Group + ":" + c.Name
+			case c.Group != "":
+				p.Name = c.Group + "/" + c.Name
+			}
 			for _, q := range c.Properties {
 				switch strings.TrimPrefix(q.Name, "aquasecurity:trivy:") {
 				case "SrcName":
@@ -555,6 +561,7 @@ func nodeSystems(nodes []object) []Inventory {
 		engine, version, _ := strings.Cut(k.ContainerRuntimeVersion, "://")
 		out = append(out, Inventory{
 			Name: "nodes " + strings.Join(names[k], ", "), Collected: time.Now(), OS: k.OsImage,
+			Kernel: &Kernel{Version: k.KernelVersion},
 			Packages: []Package{
 				{Name: "linux", Version: k.KernelVersion, Type: "kernel", Note: "the kernel that's running"},
 				{Name: "kubelet", Version: k.KubeletVersion, Type: "Kubernetes", Source: "kubernetes"},

@@ -69,6 +69,7 @@ func TestClusterFacts(t *testing.T) {
 			"exposure: a LoadBalancer Service leads to it, at a public address",
 			"exposure: network policies (1) limit",
 		}},
+		{"shop/shop, container web", "@sigstore/core", []string{"@sigstore/core 3.0.0 (npm)"}},
 		{"shop/shop, container web", "golang.org/x/net", []string{"golang.org/x/net v0.40.0 (golang, in usr/local/bin/app)"}},
 		// its own list is missing, but another system runs the same image
 		{"test/shop-copy, container main", "openssl", []string{"libssl3t64 3.5.4-1"}},

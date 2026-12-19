@@ -3,40 +3,75 @@ package cve
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 )
 
-type container struct {
-	Title        string
-	Descriptions []struct{ Lang, Value string }
-	Affected     []struct {
-		Vendor, Product, PackageName string
-		ProgramFiles                 []string
-		Versions                     []struct{ Version, Status, LessThan, LessThanOrEqual, VersionType string }
+// Record is a CVE record.
+type Record struct {
+	CVEMetadata struct {
+		CVEID, State, AssignerShortName, DatePublished string
 	}
-	Metrics []map[string]json.RawMessage
+	Containers struct {
+		CNA Container
+		ADP []Container
+	}
 }
 
-// Summary gives the parts of a record that bear on a verdict, as text.
+// Container is what one publisher says about a vulnerability.
+type Container struct {
+	Title        string
+	Descriptions []struct{ Lang, Value string }
+	Affected     []Affected
+	Metrics      []map[string]json.RawMessage
+}
+
+// Affected is one product, with its versions.
+type Affected struct {
+	Vendor, Product, PackageName string
+	ProgramFiles                 []string
+	Versions                     []Version
+}
+
+// Version is one version, or a range from it.
+type Version struct{ Version, Status, LessThan, LessThanOrEqual, VersionType string }
+
+// Parse reads a published record.
+func Parse(record []byte) (Record, error) {
+	var r Record
+	if err := json.Unmarshal(record, &r); err != nil {
+		return r, err
+	}
+	if r.CVEMetadata.State != "PUBLISHED" {
+		return r, fmt.Errorf("the record is %s, not published", strings.ToLower(r.CVEMetadata.State))
+	}
+	return r, nil
+}
+
+// Description is the publisher's, in English.
+func (r Record) Description() string {
+	for _, d := range r.Containers.CNA.Descriptions {
+		if strings.HasPrefix(d.Lang, "en") {
+			return strings.TrimSpace(d.Value)
+		}
+	}
+	return ""
+}
+
+// Summary reads a record and gives the parts that bear on a verdict, as text.
 //
 // It leaves out defaultStatus, the publisher's answer for versions the record doesn't list.
 // PHP2Shell's says "unaffected", though PHP 7.3 wasn't.
 func Summary(record []byte) (string, error) {
-	var r struct {
-		CVEMetadata struct{ CVEID, State string }
-		Containers  struct {
-			CNA container
-			ADP []container
-		}
-	}
-	if err := json.Unmarshal(record, &r); err != nil {
+	r, err := Parse(record)
+	if err != nil {
 		return "", err
 	}
-	if r.CVEMetadata.State != "PUBLISHED" {
-		return "", fmt.Errorf("the record is %s, not published", strings.ToLower(r.CVEMetadata.State))
-	}
+	return r.Summary(), nil
+}
+
+// Summary gives the parts of a record that bear on a verdict, as text.
+func (r Record) Summary() string {
 	var b strings.Builder
 	line := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
 	line("%s", r.CVEMetadata.CVEID)
@@ -67,17 +102,14 @@ func Summary(record []byte) (string, error) {
 			line("%s: %s %s", name, s, v.Status)
 		}
 	}
-	for _, c := range append([]container{r.Containers.CNA}, r.Containers.ADP...) {
+	for _, c := range append([]Container{r.Containers.CNA}, r.Containers.ADP...) {
 		for _, m := range c.Metrics {
 			for kind, raw := range m {
 				metric(line, kind, raw)
 			}
 		}
 	}
-	if b.Len() == 0 {
-		return "", errors.New("the record is empty")
-	}
-	return strings.TrimSpace(b.String()), nil
+	return strings.TrimSpace(b.String())
 }
 
 func metric(line func(string, ...any), kind string, raw json.RawMessage) {
