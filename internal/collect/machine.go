@@ -47,8 +47,16 @@ func (m Machines) Local(ctx context.Context) (Machine, error) {
 
 // Remote reads another machine. The host is anything ssh takes, such as a name in its config.
 func (m Machines) Remote(ctx context.Context, host string) (Machine, error) {
+	cmd, err := m.ssh(ctx, host, "sh -s")
+	if err != nil {
+		return Machine{}, err
+	}
+	return read(cmd, host)
+}
+
+func (m Machines) ssh(ctx context.Context, host, run string) (*exec.Cmd, error) {
 	if host == "" || strings.HasPrefix(host, "-") {
-		return Machine{}, fmt.Errorf("%q isn't a host", host)
+		return nil, fmt.Errorf("%q isn't a host", host)
 	}
 	command := m.SSH
 	if command == "" {
@@ -58,7 +66,7 @@ func (m Machines) Remote(ctx context.Context, host string) (Machine, error) {
 	if m.Unattended {
 		args = append(args, "-o", "BatchMode=yes")
 	}
-	return read(exec.CommandContext(ctx, command, append(args, "--", host, "sh -s")...), host)
+	return exec.CommandContext(ctx, command, append(args, "--", host, run)...), nil
 }
 
 func read(cmd *exec.Cmd, name string) (Machine, error) {

@@ -32,7 +32,7 @@ var wellKnown = map[string][]string{
 	"openjdk": {"OpenJDK", "Java SE", "Oracle Java SE"}, "java": {"OpenJDK", "Java SE", "Oracle Java SE"}, "jre": {"OpenJDK", "Java SE", "Oracle Java SE"},
 	"httpd": {"Apache HTTP Server"}, "apache2": {"Apache HTTP Server"}, "nginx": {"nginx", "NGINX Open Source"}, "postgresql": {"PostgreSQL"}, "postgres": {"PostgreSQL"},
 	"mysqld": {"MySQL", "MySQL Server"}, "mysql": {"MySQL", "MySQL Server"}, "mariadb": {"MariaDB"}, "redis-server": {"Redis"}, "redis": {"Redis"}, "valkey-server": {"Valkey"},
-	"memcached": {"memcached"}, "haproxy": {"HAProxy"}, "go": {"Go standard library", "Go toolchain"}, "busybox": {"BusyBox"}, "bash": {"GNU Bash"}, "openssl": {"OpenSSL"},
+	"linux": {"Linux Kernel", "kernel"}, "memcached": {"memcached"}, "haproxy": {"HAProxy"}, "go": {"Go standard library", "Go toolchain"}, "busybox": {"BusyBox"}, "bash": {"GNU Bash"}, "openssl": {"OpenSSL"},
 }
 
 //go:embed names.md

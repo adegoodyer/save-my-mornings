@@ -72,7 +72,10 @@ type Assessment struct {
 	Gains     string   `json:"attacker_gains"`
 	Answers   []Answer `json:"answers"`
 	NextCheck string   `json:"next_check"`
-	Fix       string   `json:"fix"`
+	// CheckName says what to check: a module, a program, a port, a CPU feature or a program's
+	// setting. Claude wrote it, so it's only ever compared with a fixed form.
+	CheckName string `json:"check_name"`
+	Fix       string `json:"fix"`
 	// Overruled says why code changed Claude's verdict to "not sure".
 	Overruled string  `json:"-"`
 	Claimed   Verdict `json:"-"` // what Claude said
@@ -92,6 +95,7 @@ type Answer struct {
 type Quote struct {
 	Evidence string `json:"evidence"`
 	Text     string `json:"text"`
+	From     string `json:"-"` // who says it or the kind of fact
 }
 
 // Model answers a prompt with JSON that fits a schema.
@@ -141,6 +145,15 @@ func Assess(ctx context.Context, m Model, r Request) (Assessment, error) {
 	a.Claimed = a.Verdict
 	if err := check(a, ev); err != nil {
 		a.Verdict, a.Overruled = NotSure, err.Error()
+	}
+	for i := range a.Answers {
+		for j, q := range a.Answers[i].Quotes {
+			for _, e := range ev {
+				if e.ID == q.Evidence {
+					a.Answers[i].Quotes[j].From = e.From
+				}
+			}
+		}
 	}
 	a.PartMissing = a.Verdict == NotSure && partMissing(a, ev)
 	return a, nil

@@ -4,6 +4,7 @@ package investigate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -73,7 +74,7 @@ func (b Builder) Build(ctx context.Context, id string) (CaseFile, error) {
 	c := CaseFile{CVE: id, Built: time.Now().UTC()}
 	raw, err := b.Web.Get(ctx, recordPage(id))
 	if errors.Is(err, errNotFound) {
-		return c, fmt.Errorf("%s has no record in the CVE list", id)
+		return c, fmt.Errorf("%s isn't published. It may be reserved for something that isn't public yet, or mistyped", id)
 	} else if len(raw) == 0 {
 		return c, err
 	}
@@ -172,6 +173,34 @@ func (w *Web) Record(ctx context.Context, id string) (cve.Record, error) {
 	return cve.Parse(raw)
 }
 
+// Number turns a GitHub advisory's ID into its CVE number. A CVE number stays as it is.
+func (b Builder) Number(ctx context.Context, id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if cveID.MatchString(strings.ToUpper(id)) {
+		return strings.ToUpper(id), nil
+	}
+	advisory := ghsa.FindString("GHSA" + strings.TrimPrefix(strings.ToLower(id), "ghsa"))
+	if advisory == "" || len(advisory) != len(id) {
+		return "", fmt.Errorf("%q isn't a CVE number or a GitHub advisory, such as CVE-2021-44228 or GHSA-jfh8-c2jp-5v3q", id)
+	}
+	raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+advisory)
+	if errors.Is(err, errNotFound) {
+		return "", fmt.Errorf("there's no public advisory %s", advisory)
+	} else if len(raw) == 0 {
+		return "", err
+	}
+	var v struct{ Aliases []string }
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", fmt.Errorf("osv.dev's record: %w", err)
+	}
+	for _, a := range v.Aliases {
+		if cveID.MatchString(a) {
+			return a, nil
+		}
+	}
+	return "", fmt.Errorf("%s has no CVE number, so there's no record to work from. Read it at https://github.com/advisories/%s", advisory, advisory)
+}
+
 func recordPage(id string) string {
 	p := strings.Split(id, "-")
 	return fmt.Sprintf("https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/%s/%sxxx/%s.json", p[1], p[2][:len(p[2])-3], id)
@@ -212,13 +241,13 @@ func cut(s string, n int) string {
 // else's build of the same software.
 func (c CaseFile) concerning(os string, p collect.Package) []Fix {
 	release := Release(os)
-	if release == "" || foreign(p) || p.Type != "deb" && p.Type != "rpm" && p.Type != "apk" { // Debian's pydantic isn't PyPI's
+	if release == "" || foreign(p) || p.Type != "deb" && p.Type != "rpm" && p.Type != "apk" && p.Type != "kernel" { // Debian's pydantic isn't PyPI's
 		return nil
 	}
 	var out []Fix
 	for _, f := range c.Fixes {
 		// "ubuntu Pro:24.04:LTS" isn't used: Ubuntu's own record covers both
-		if f.Release == release && (f.Package == p.Source || f.Package == p.Name) {
+		if f.Release == release && (f.Package == p.Source || f.Package == p.Name || p.Type == "kernel" && f.Package == "kernel") {
 			out = append(out, f)
 		}
 	}

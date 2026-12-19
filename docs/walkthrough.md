@@ -112,15 +112,21 @@ Came back:
 07:30, on your laptop. You can read that Secret, though the collector can't:
 ```
 $ smm explain CVE-2099-10432
-QuicSand: attackers can take over nginx servers that have HTTP/3 on
+CVE-2099-10432: QuicSand
+Published 2099-03-04. Exploit claimed
 
-✗  shop      affected       nginx 1.29.4 with HTTP/3 on. Upgrade to 1.30.2
-✓  monitor   not affected   already has the fix
-?  wiki      not sure       can't see if HTTP/3 is on
+✗  shop  affected, urgent
+   nginx 1.29.4 with HTTP/3 on.
+   Fix: upgrade to 1.30.2.
+?  wiki  not sure
+   Can't see if HTTP/3 is on.
+✓  monitor  not affected
+   Debian fixed this in 1.26.3-3+deb13u4, which is installed.
 
-Check the wiki's nginx settings now? This only reads them. [Y/n] y
+Check nginx's listen setting on wiki now? This only reads it. [Y/n] y
 
-✓  wiki      not affected   HTTP/3 is off
+✓  wiki  not affected
+   HTTP/3 is off.
 ```
 - the answer goes to the server, so it knows too. Only the `listen` line is sent
 
@@ -128,9 +134,12 @@ Check the wiki's nginx settings now? This only reads them. [Y/n] y
 08:15, the shop is rebuilt on nginx 1.30.2 and deployed. Its collector reports the new version:
 ```
 $ smm explain CVE-2099-10432
-✓  shop      not affected   fixed: nginx 1.30.2
-✓  monitor   not affected   already has the fix
-✓  wiki      not affected   HTTP/3 is off
+✓  shop  not affected
+   nginx 1.30.2 has the fix.
+✓  monitor  not affected
+   Debian fixed this in 1.26.3-3+deb13u4, which is installed.
+✓  wiki  not affected
+   HTTP/3 is off.
 ```
 
 ## 10. Attacks Begin

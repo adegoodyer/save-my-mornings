@@ -43,7 +43,7 @@ func answer(verdict, question, value string, quotes ...string) string {
 		if q == question {
 			an.Answer = value
 			for i := 0; i < len(quotes); i += 2 {
-				an.Quotes = append(an.Quotes, Quote{quotes[i], quotes[i+1]})
+				an.Quotes = append(an.Quotes, Quote{Evidence: quotes[i], Text: quotes[i+1]})
 			}
 		}
 		a.Answers = append(a.Answers, an)

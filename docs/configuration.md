@@ -44,7 +44,7 @@ defaults:
 | `keep.advisories` | `30d` | downloaded copies |
 | `claude.model` | `sonnet` | |
 | `claude.daily_limit` | `200` | calls a day for each profile. With about 33 matches a day, it's there to stop a runaway |
-| `claude.parallel` | `4` | calls at once |
+| `claude.parallel` | `8` | calls at once, up to 16 |
 | `claude.timeout` | `2m` | for each call |
 | `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |
 | `find.catch_up` | `7d` | how far back to look after being off |
