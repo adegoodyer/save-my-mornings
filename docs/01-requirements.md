@@ -81,7 +81,7 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | T1 | The local CLI prints to the terminal, as JSON, Markdown or SARIF | 1 |
 | T2 | The server uses Slack, only when a person needs to do something | 2 |
 | T3 | Alerts on being affected, without waiting for an exploit | 2 |
-| T4 | One message for each vulnerability. Another only if it becomes more urgent or a fix arrives | 2 |
+| T4 | Urgent: one message for each piece of software, as one upgrade fixes it all. Everything else: one message a morning. Nothing is repeated unless it becomes more urgent or a fix arrives | 2 |
 | T5 | Quiet hours, which urgent ones ignore | 2 |
 | T6 | History shows every vulnerability assessed, what happened and when | 1 |
 
@@ -127,9 +127,8 @@ N2 counts from publication because that can be relied on. Signs of an exploit ca
 ## Open Questions
 | # | Question | Needed by |
 | --- | --- | --- |
-| Q1 | How many alerts a week is this in practice? We know about 23 vulnerabilities a day name something in one real cluster, not how many turn out to affect it | Phase 1 |
 | Q2 | How to tell when two sources are really one, repeated | Phase 1 |
 | Q3 | Whether a Helm chart may install Claude Code at startup under Anthropic's terms | Phase 2 |
 | Q4 | Whether one shared investigator could publish case files for everyone, so each install doesn't repeat the work | Later |
 
-Answered: how many need reading each day. See the [measurements](measurements.md).
+Answered: how many need reading each day. Q1: [how many alerts that gives](measurements.md#how-many-alerts): 14 messages in a busy week.

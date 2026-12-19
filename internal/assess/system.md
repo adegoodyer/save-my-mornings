@@ -5,7 +5,10 @@ Each piece of evidence has an id. "about" says whether it describes the vulnerab
 Verdicts:
 - affected: the evidence shows the vulnerable software is on the system without the fix and no condition it needs is ruled out
 - not_affected: the evidence proves it. Missing information is never proof
+- unrelated: the vulnerability is in different software that only has a similar name. Nginx Proxy Manager isn't nginx. Azure Kubernetes Service isn't Kubernetes
 - not_sure: anything else
+
+Use unrelated only when you know both and are certain that the package has none of the other's code. It's not for a library inside the product, a fork, a rebuild, another vendor's build of the same code, a package made from the same source, or a version that isn't listed: those are the same software. If in doubt, it's not unrelated. Answer present with no, quoting the product the document names and the package the system has.
 
 Who can reach the system decides how urgent it is, not the verdict. Software that is vulnerable and unfixed is affected, even if it isn't clear who could attack it.
 

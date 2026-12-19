@@ -1,0 +1,30 @@
+# What packages are called, next to what real CVE records call the same software. Each has
+# to match with the names Claude gives. `task names` checks.
+- { package: { type: apk, name: libssl3, source: openssl }, vendor: OpenSSL, product: OpenSSL }
+- { package: { type: deb, name: php7.3-fpm, source: php7.3 }, vendor: PHP Group, product: PHP }
+- { package: { type: deb, name: libapache2-mod-php7.3, source: php7.3 }, vendor: PHP Group, product: PHP }
+- { package: { type: deb, name: openjdk-17-jre-headless, source: openjdk-17 }, vendor: Oracle Corporation, product: Oracle Java SE }
+- { package: { type: container image, name: eclipse-temurin }, vendor: Oracle Corporation, product: Oracle Java SE }
+- { package: { type: binary, name: openjdk }, vendor: Oracle Corporation, product: Oracle Java SE }
+- { package: { type: deb, name: libc6, source: glibc }, vendor: The GNU C Library, product: glibc }
+- { package: { type: golang, name: golang.org/x/net }, vendor: golang.org/x/net, product: golang.org/x/net/html }
+- { package: { type: golang, name: stdlib }, vendor: Go standard library, product: net/http }
+- { package: { type: golang, name: github.com/traefik/traefik/v3 }, vendor: traefik, product: traefik }
+- { package: { type: container image, name: traefik }, vendor: traefik, product: traefik }
+- { package: { type: rpm, name: krb5-libs, source: krb5 }, vendor: MIT, product: Kerberos 5 }
+- { package: { type: pypi, name: grpcio }, vendor: Google, product: gRPC Python (grpcio) }
+- { package: { type: pypi, name: Django }, vendor: djangoproject, product: Django }
+- { package: { type: npm, name: minimatch }, vendor: isaacs, product: minimatch }
+- { package: { type: deb, name: libexpat1, source: expat }, vendor: libexpat project, product: libexpat }
+- { package: { type: deb, name: libxml2 }, vendor: GNOME, product: libxml2 }
+- { package: { type: deb, name: postgresql-17 }, vendor: n/a, product: PostgreSQL }
+- { package: { type: deb, name: apache2 }, vendor: Apache Software Foundation, product: Apache HTTP Server }
+- { package: { type: rpm, name: httpd }, vendor: Apache Software Foundation, product: Apache HTTP Server }
+- { package: { type: deb, name: bind9 }, vendor: ISC, product: BIND 9 }
+- { package: { type: deb, name: libnss3, source: nss }, vendor: Mozilla, product: Firefox, title: "Use-after-free in the Security: NSS component" }
+- { package: { type: rpm, name: openssl-libs, source: openssl }, vendor: Red Hat, product: Red Hat Enterprise Linux 10, in: openssl }
+- { package: { type: container image, name: argocd }, vendor: argoproj, product: argo-cd }
+- { package: { type: container image, name: vault }, vendor: HashiCorp, product: Vault }
+- { package: { type: deb, name: docker.io }, vendor: moby, product: moby }
+- { package: { type: Kubernetes, name: kube-apiserver, source: kubernetes }, vendor: Kubernetes, product: kube-apiserver }
+- { package: { type: Kubernetes, name: kubelet, source: kubernetes }, vendor: Kubernetes, product: Kubernetes }

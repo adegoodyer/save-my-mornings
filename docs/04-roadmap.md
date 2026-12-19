@@ -31,7 +31,7 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.5 | facts from repos and images, with Syft |
 | ✅ 2026-12-19 | 1.6 | facts from Linux machines, local and over SSH |
 | ✅ 2026-12-19 | 1.7 | facts from clusters |
-| ⬜ | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
+| ✅ 2026-12-19 | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
 | ⬜ | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers Q2 |
 | ⬜ | 1.10 | `explain`, with the offer to look |
 | ⬜ | 1.11 | `check`, `status` and `history` |

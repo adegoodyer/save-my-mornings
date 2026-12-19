@@ -111,6 +111,26 @@ func TestABlockThatDidntWorkIsNamed(t *testing.T) {
 	}
 }
 
+func TestKernelUse(t *testing.T) {
+	k := machine(t, "machine-ubuntu.txt").Kernel
+	want := map[string]Use{
+		"net/tls": InUse, "fs/ext4": InUse,
+		"drivers/net/bonding": NoHardware, "drivers/infiniband/hw/mlx5": NoHardware,
+		"fs/udf": Loadable, // modprobe is told not to, which isn't proof
+	}
+	if k.Version != "6.8.0-155-generic" || len(k.Modules) != len(want) {
+		t.Errorf("got %+v", k)
+	}
+	for dir, use := range want {
+		if k.Modules[dir] != use {
+			t.Errorf("%s: got %q, want %q", dir, k.Modules[dir], use)
+		}
+	}
+	if k := machine(t, "machine-alpine.txt").Kernel; len(k.Modules) != 0 {
+		t.Errorf("it says it knows about modules: %+v", k)
+	}
+}
+
 func TestMachineGaps(t *testing.T) {
 	if got := machine(t, "machine-ubuntu.txt").Gaps; !slices.Equal(got, []string{"it runs containers (dockerd), which aren't covered"}) {
 		t.Errorf("ubuntu: %q", got)

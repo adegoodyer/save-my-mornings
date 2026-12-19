@@ -2,6 +2,8 @@
 - [Measurements](#measurements)
   - [Are the Verdicts Good Enough](#are-the-verdicts-good-enough)
   - [How Many](#how-many)
+  - [Matching](#matching)
+  - [How Many Alerts](#how-many-alerts)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -50,12 +52,53 @@ CVEs published in the 30 days to 2026-12-18:
 | --- | --- | --- |
 | published | 21,542 | 718 |
 | rated high or critical, not rated, or flagged as exploited | 13,559 | 452 |
-| naming something in one real cluster, whatever the rating | 703 | 23 |
+| naming something in one real setup, whatever the rating | 797 | 27 |
 
 - the busiest day had 2,752
-- the cluster has 114 images with about 5,300 different package names
+- the setup is a cluster of 270 pods, a server and a laptop: about 9,000 different packages and versions
 
 **So**: match against what you run first, in code. Claude only sees what's left.
+
+## Matching
+The same 30 days against that setup, with the real matcher:
+
+| | CVEs | A day |
+| --- | --- | --- |
+| name something that runs | 865 | 29 |
+| of those, not past every fix | 797 | 27 |
+
+- it takes 4 seconds for all 21,542
+- Claude was asked once for the names of 1,151 packages, in 51 seconds. The other 3,800 or so are libraries, which didn't need it
+- [28 known pairs](../testdata/names/pairs.yaml) of package and record all match
+- its first version gave twice as many. The extra ones were vendors' names, general words, plugins with everyday names and libraries taken for the whole product they're in
+
+The Linux kernel's 3,109 become one question for each kernel:
+
+| Kernel | Open | Fixed or not there yet | No such hardware | Has every fix known for it |
+| --- | --- | --- | --- | --- |
+| 6.18.65 | 1,133 | 1,976 | not known | 6.18.68 |
+| 6.18.33 | 2,131 | 416 | 562 | 6.18.68 |
+| Ubuntu's 6.8.0 | 2,771 | 0 | 338 | upstream can't say: Ubuntu adds fixes itself |
+
+## How Many Alerts
+Every match from one real week, 2026-12-12 to 2026-12-18, assessed on the system that's easiest to reach. Only the CVE record was used, as the investigator doesn't exist yet.
+
+| | Matches |
+| --- | --- |
+| urgent | 19 |
+| soon | 81 |
+| later | 152 |
+| nothing to do | 23 |
+| **all** | **275** |
+
+As messages: **7 urgent and 7 in the morning**, so 14 in a busy week.
+
+- that needs grouping: one upgrade fixes all 11 of a day's FFmpeg faults, so they're one message. Whatever is "soon" waits for one message each morning
+- without grouping it would have been 100
+- "not sure" was the verdict for 169. Many would be settled by the distribution's own tracker, which the investigator will read
+- 15 were in different software with a similar name, which needed a verdict of its own
+
+**So**: alerts are grouped by software, with one message a morning for what can wait.
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:
@@ -120,8 +163,8 @@ CVE records and packages use different names. Claude was given 20 package names,
 **So**: Claude names what you run, not what's in each advisory. The other way round it listed over 100 names for PHP without `php7.3`. The packages inside an image are named too, not only the image.
 
 ## How Far to Trust This
-- matching was by name only, after removing 18 words that were plainly wrong, such as "oracle" and "router". Real matching will differ
-- one cluster, without the servers around it
+- one real setup, looked after by one person. Another will differ
+- nobody has checked each of the 275 verdicts by hand
 - the 123 were chosen because CISA listed them, so exploits CISA missed aren't counted
 - KEV gives a date with no time, counted as the end of that day
 - GitHub repos were only dated. Nobody checked that their exploits work

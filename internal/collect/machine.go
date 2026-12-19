@@ -117,6 +117,7 @@ func parseMachine(name, out string) (Machine, error) {
 	}
 	m.readPackages(sections)
 	m.Packages = append(m.Packages, m.kernelPackage())
+	m.Kernel = &Kernel{Version: m.kernel, Modules: m.use(sections["builtin"], sections["loadable"])}
 
 	m.Context = []assess.Fact{{Kind: "os", Text: imageOS(m.Inventory, m.arch)}}
 	if open := slices.DeleteFunc(slices.Clone(m.listening), loopback); len(open) > 0 {
@@ -195,6 +196,27 @@ func (m *Machine) findGaps(sections map[string][]string) {
 			break
 		}
 	}
+}
+
+// use works out how each folder of the kernel's code is used, from where its modules are.
+func (m *Machine) use(builtin, loadable []string) map[string]Use {
+	out := map[string]Use{}
+	for _, p := range slices.Concat(builtin, loadable) {
+		dir := strings.TrimPrefix(path.Dir(strings.TrimSpace(p)), "kernel/")
+		n, _, _ := strings.Cut(path.Base(strings.TrimSpace(p)), ".ko")
+		n = module(n)
+		use := Loadable
+		switch {
+		case m.loaded[n] || m.builtin[n]:
+			use = InUse
+		case strings.HasPrefix(dir, "drivers/") || strings.HasPrefix(dir, "sound/"):
+			use = NoHardware // udev loads a driver when it finds the hardware
+		}
+		if was, ok := out[dir]; !ok || use == InUse || use == Loadable && was == NoHardware {
+			out[dir] = use
+		}
+	}
+	return out
 }
 
 // The fixed checks. Each answers one question about the machine, as a fact.

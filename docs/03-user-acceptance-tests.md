@@ -65,6 +65,7 @@
 | ⬜ | 2.12 | Delete the server pod. It comes back with its history, the collectors reconnect and nothing is alerted twice | N10 |
 | ⬜ | 2.13 | An idle collector stays under 1% CPU and 50 MB for a day | N8 |
 | ⬜ | 2.14 | A collector on a Docker server reports its containers with `--docker`. Without it, status says they aren't covered | D4 |
+| ⬜ | 2.15 | Eleven faults in one piece of software give one urgent message. Everything else from a day comes in one message the next morning `[A]` | T4 |
 
 ## 3 - Cluster Collectors
 | ✓ | # | Test | For |

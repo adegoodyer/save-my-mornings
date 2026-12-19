@@ -59,6 +59,7 @@ func TestAnswersThatHoldUp(t *testing.T) {
 	for _, tt := range []struct{ name, answer, want string }{
 		{"present without the fix", answer("affected", "present", "yes", "E4", "thing 1.9", "E1", "Fixed in 2.0."), "affected"},
 		{"a condition isn't met", answer("not_affected", "used", "no", "E5", "turbo off", "E1", "Only with turbo on."), "not_affected"},
+		{"other software", answer("unrelated", "present", "no", "E1", "Fixed in 2.0.", "E4", "thing 1.9"), "unrelated"},
 		{"a quote wrapped differently", answer("not_affected", "used", "no", "E5", "turbo off", "E1", "Fixed in 2.0. Only with turbo on."), "not_affected"},
 		{"not sure needs no proof", answer("not_sure", "present", "not_sure"), "not_sure"},
 	} {
@@ -84,6 +85,9 @@ func TestAnswersThatDontHoldUpBecomeNotSure(t *testing.T) {
 		{"safe with no document", answer("not_affected", "used", "no", "E5", "turbo off"), "needs a fact"},
 		{"safe with nothing ruled out", answer("not_affected", "used", "yes", "E5", "turbo off", "E1", "Only with turbo on."), "needs a fact"},
 		{"safe with no quotes", answer("not_affected", "used", "no"), "needs a fact"},
+		{"other software, by a blog", answer("unrelated", "present", "no", "E2", "Nobody uses turbo.", "E4", "thing 1.9"), "needs the software"},
+		{"other software, with no package", answer("unrelated", "present", "no", "E1", "Fixed in 2.0."), "needs the software"},
+		{"other software that's present", answer("unrelated", "present", "yes", "E1", "Fixed in 2.0.", "E4", "thing 1.9"), "needs the software"},
 		{"a verdict that isn't one", answer("fine", "used", "no", "E5", "turbo off"), "unknown verdict"},
 		{"a missing question", `{"verdict":"affected","answers":[{"question":"present","answer":"yes","quotes":[{"evidence":"E4","text":"thing 1.9"}]}]}`, "wasn't answered"},
 		{"a question answered twice", strings.Replace(answer("affected", "present", "yes", "E4", "thing 1.9"), `"question":"used"`, `"question":"present"`, 1), "answered twice"},
