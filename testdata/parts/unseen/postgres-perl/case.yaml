@@ -1,0 +1,20 @@
+cve: CVE-2024-10979
+name: postgres-perl
+published: 2024-11-14T13:00:08Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2024-10979
+    versions:
+      - { at: 2024-11-14T13:00:08Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "PL/Perl runs in the server"
+    facts:
+      - { kind: package, text: "libpq5 15.8-0+deb12u1 (deb package, on debian 12.7, from source package postgresql-15)" }
+      - { kind: package, text: "postgresql-client-15 15.8-0+deb12u1 (deb package, on debian 12.7, from source package postgresql-15)" }
+      - { kind: related packages, text: "Of the 171 packages on this system, only these come from the source package postgresql-15 or have \"postgresql\" in their name: libpq5 15.8-0+deb12u1, postgresql-client-15 15.8-0+deb12u1. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2024-11-14T13:00:08Z, verdict: not_sure, accept: [affected], part_missing: true }

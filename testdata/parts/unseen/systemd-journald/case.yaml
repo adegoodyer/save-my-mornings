@@ -1,0 +1,21 @@
+cve: CVE-2018-16865
+name: systemd-journald
+published: 2019-01-11T21:00:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2018-16865
+    versions:
+      - { at: 2019-01-11T21:00:00Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "journald is in systemd itself"
+    facts:
+      - { kind: package, text: "libsystemd0 232-25+deb9u6 (deb package, on debian 9.6, from source package systemd)" }
+      - { kind: package, text: "libudev1 232-25+deb9u6 (deb package, on debian 9.6, from source package systemd)" }
+      - { kind: related packages, text: "Of the 96 packages on this system, only these come from the source package systemd or have \"systemd\" in their name: libsystemd0 232-25+deb9u6, libudev1 232-25+deb9u6. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "nginx is running, with no init system" }
+    expect:
+      - { from: 2019-01-11T21:00:00Z, verdict: not_sure, accept: [affected], part_missing: true }

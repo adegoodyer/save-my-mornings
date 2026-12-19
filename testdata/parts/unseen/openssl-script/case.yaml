@@ -1,0 +1,20 @@
+cve: CVE-2022-2068
+name: openssl-script
+published: 2022-06-21T14:45:20Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-2068
+    versions:
+      - { at: 2022-06-21T14:45:20Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "c_rehash is a script in the openssl package"
+    facts:
+      - { kind: package, text: "libssl1.1 1.1.1n-0+deb11u2 (deb package, on debian 11.3, from source package openssl)" }
+      - { kind: related packages, text: "Of the 104 packages on this system, only these come from the source package openssl or have \"openssl\" in their name: libssl1.1 1.1.1n-0+deb11u2. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "nginx is running" }
+    expect:
+      - { from: 2022-06-21T14:45:20Z, verdict: not_sure, accept: [affected], part_missing: true }

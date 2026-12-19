@@ -1,0 +1,22 @@
+cve: CVE-2024-37371
+name: kerberos-tokens
+published: 2024-06-28T00:00:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2024-37371
+    versions:
+      - { at: 2024-06-28T00:00:00Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "GSS tokens are read in libgssapi-krb5-2"
+    facts:
+      - { kind: package, text: "libgssapi-krb5-2 1.20.1-2+deb12u1 (deb package, on debian 12.5, from source package krb5)" }
+      - { kind: package, text: "libk5crypto3 1.20.1-2+deb12u1 (deb package, on debian 12.5, from source package krb5)" }
+      - { kind: package, text: "libkrb5-3 1.20.1-2+deb12u1 (deb package, on debian 12.5, from source package krb5)" }
+      - { kind: package, text: "libkrb5support0 1.20.1-2+deb12u1 (deb package, on debian 12.5, from source package krb5)" }
+      - { kind: related packages, text: "Of the 152 packages on this system, only these come from the source package krb5 or have \"krb\" in their name: libgssapi-krb5-2 1.20.1-2+deb12u1, libk5crypto3 1.20.1-2+deb12u1, libkrb5-3 1.20.1-2+deb12u1, libkrb5support0 1.20.1-2+deb12u1. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2024-06-28T00:00:00Z, verdict: affected, accept: [not_sure], part_missing: false }

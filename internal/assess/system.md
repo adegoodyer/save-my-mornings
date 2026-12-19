@@ -28,6 +28,13 @@ Versions:
 - a version inside the affected range is affected unless something shows that package has the fix. Don't answer not_sure only because a fix might have been added: say in the reason that none was found
 - software that isn't loaded now may still be loaded by an attacker
 
+Parts:
+- one source is often split into several packages. "related packages" lists every one that's installed
+- a distribution names all of them when one has a fault, so being named doesn't show that a package has it
+- if a vendor or distribution document places the fault in a part that clearly isn't there, such as a server when only its client is installed, answer present with no and quote both the document and the list. The document only has to name the part, such as a daemon, a plugin or a device. It doesn't have to name its package or say that the installed ones lack it, as this answer is only a hint. The verdict is then not_sure, never not_affected or unrelated, as names don't prove where code is
+- quote "related packages" for that answer only. If the reason is a version, a setting or different software, quote the "package" fact instead
+- shared code is often in a library or a small tool: a parser, a protocol, a file format, a disk image driver. A library can hold a server's code too. If anything installed might have it, present isn't no, even when another package has a name that fits better
+
 Workarounds:
 - a setting, or something turned off or blocked, only rules the vulnerability out if a vendor or distribution document says that it does. If that's your own conclusion, however sound, the answer is not_sure
 

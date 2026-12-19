@@ -1,0 +1,20 @@
+cve: CVE-2026-118380
+name: kerberos-rpc
+published: 2026-12-15T04:17:32Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-118380
+    versions:
+      - { at: 2026-12-15T04:17:32Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "libgssrpc is in Alpine's krb5-libs"
+    facts:
+      - { kind: package, text: "krb5-conf 1.0-r2 (apk package, on alpine 3.24.3, from source package krb5)" }
+      - { kind: package, text: "krb5-libs 1.22.2-r0 (apk package, on alpine 3.24.3, from source package krb5)" }
+      - { kind: related packages, text: "Of the 88 packages on this system, only these come from the source package krb5 or have \"krb\" in their name: krb5-conf 1.0-r2, krb5-libs 1.22.2-r0. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2026-12-15T04:17:32Z, verdict: affected, accept: [not_sure], part_missing: false }

@@ -12,7 +12,7 @@ import (
 func cases(t *testing.T) map[string]Case {
 	t.Helper()
 	m := map[string]Case{}
-	for _, dir := range []string{"replay", "unseen"} {
+	for _, dir := range []string{"replay", "unseen", "parts/seen", "parts/unseen"} {
 		all, err := LoadAll(os.DirFS("../../testdata/" + dir))
 		if err != nil {
 			t.Fatal(err)

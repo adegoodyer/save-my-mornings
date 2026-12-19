@@ -51,6 +51,13 @@ type Fact struct {
 	Text string
 }
 
+// RelatedPackages is the kind of fact that lists what else is installed of the same software.
+//
+// It's a hint and never proof, as names don't say where code is: qemu-img has the code for
+// reading DMG images, though there's a package called qemu-block-dmg. Alpine's krb5-libs has
+// the library of the Kerberos admin server.
+const RelatedPackages = "related packages"
+
 // Request is everything the assessor gets to see.
 type Request struct {
 	CVE       string
@@ -69,6 +76,9 @@ type Assessment struct {
 	// Overruled says why code changed Claude's verdict to "not sure".
 	Overruled string  `json:"-"`
 	Claimed   Verdict `json:"-"` // what Claude said
+	// PartMissing means that the part with the fault doesn't seem to be installed. The verdict
+	// is still "not sure", but nobody needs to be told.
+	PartMissing bool `json:"-"`
 }
 
 // Answer is one of the four questions, with quotes from the evidence.
@@ -111,6 +121,8 @@ type evidence struct {
 
 func (e evidence) isFact() bool { return e.About == "system" }
 
+func (e evidence) isHint() bool { return e.isFact() && e.From == RelatedPackages }
+
 // Assess asks the model about one system and checks its answer.
 func Assess(ctx context.Context, m Model, r Request) (Assessment, error) {
 	ev := number(r)
@@ -130,6 +142,7 @@ func Assess(ctx context.Context, m Model, r Request) (Assessment, error) {
 	if err := check(a, ev); err != nil {
 		a.Verdict, a.Overruled = NotSure, err.Error()
 	}
+	a.PartMissing = a.Verdict == NotSure && partMissing(a, ev)
 	return a, nil
 }
 
@@ -198,11 +211,19 @@ func check(a Assessment, ev []evidence) error {
 				return nil
 			}
 		}
+		for _, an := range answers {
+			if an.Answer == "no" && cites(an, byID, evidence.isHint) {
+				return errHint
+			}
+		}
 		return errors.New("\"not affected\" needs a fact about the system and a vendor or distribution document, with nothing less trusted")
 	case Unrelated:
 		// nobody publishes a list of what their product isn't, so this rests on the names:
 		// what the document says is at fault and what the system has
 		p := answers["present"]
+		if cites(p, byID, evidence.isHint) {
+			return errHint
+		}
 		if p.Answer != "no" || !cites(p, byID, evidence.isFact) || !cites(p, byID, func(e evidence) bool { return e.trust.CanClear() }) {
 			return errors.New("\"unrelated\" needs the software the vendor names and the software the system has")
 		}
@@ -216,11 +237,34 @@ func check(a Assessment, ev []evidence) error {
 // that gives the fact its meaning and no quote from anyone else.
 func clears(an Answer, byID map[string]evidence) bool {
 	for _, q := range an.Quotes {
-		if e := byID[q.Evidence]; !e.isFact() && !e.trust.CanClear() {
+		if e := byID[q.Evidence]; e.isHint() || !e.isFact() && !e.trust.CanClear() {
 			return false
 		}
 	}
 	return cites(an, byID, evidence.isFact) && cites(an, byID, func(e evidence) bool { return !e.isFact() })
+}
+
+var errHint = errors.New("which packages are installed is a hint about where the fault is and not proof")
+
+// partMissing reports whether the answer says, with quotes that are real, that the part with
+// the fault isn't among what's installed.
+func partMissing(a Assessment, ev []evidence) bool {
+	byID := map[string]evidence{}
+	for _, e := range ev {
+		byID[e.ID] = e
+	}
+	for _, an := range a.Answers {
+		if an.Question != "present" {
+			continue
+		}
+		for _, q := range an.Quotes {
+			if text := squash(q.Text); text == "" || !strings.Contains(squash(byID[q.Evidence].Text), text) {
+				return false
+			}
+		}
+		return an.Answer == "no" && cites(an, byID, evidence.isHint) && cites(an, byID, func(e evidence) bool { return e.trust.CanClear() })
+	}
+	return false
 }
 
 func cites(an Answer, byID map[string]evidence, want func(evidence) bool) bool {

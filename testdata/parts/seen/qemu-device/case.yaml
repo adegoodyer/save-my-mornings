@@ -1,0 +1,21 @@
+cve: CVE-2026-63323
+name: qemu-device
+published: 2026-12-16T09:28:57Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-63323
+    versions:
+      - { at: 2026-12-16T09:28:57Z, file: cve.json }
+
+systems:
+  - name: part-missing
+    why: "a device of a virtual machine, with nothing to run one"
+    facts:
+      - { kind: package, text: "qemu-img 9.2.4-150700.3.28.1 (rpm package, on sles 15.7, from source package qemu)" }
+      - { kind: package, text: "qemu-tools 9.2.4-150700.3.28.1 (rpm package, on sles 15.7, from source package qemu)" }
+      - { kind: related packages, text: "Of the 131 packages on this system, only these come from the source package qemu or have \"qemu\" in their name: qemu-img 9.2.4-150700.3.28.1, qemu-tools 9.2.4-150700.3.28.1. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "sleep infinity" }
+    expect:
+      - { from: 2026-12-16T09:28:57Z, verdict: not_sure, accept: [affected], part_missing: true }

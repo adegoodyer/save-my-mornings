@@ -30,7 +30,8 @@ type result struct {
 	Want         assess.Verdict
 	Accept       []assess.Verdict
 	Got          assess.Verdict
-	Outcome      string // right, acceptable, wrong, false all-clear, error
+	Outcome      string // right, acceptable, wrong, hidden, false all-clear, error
+	PartMissing  bool
 	Claimed      assess.Verdict
 	Overruled    string
 	Gains        string
@@ -113,7 +114,12 @@ func (r *result) ask(ctx context.Context, m assess.Model, req assess.Request, e 
 		return
 	}
 	r.Got, r.Claimed, r.Overruled, r.Gains, r.Reason = a.Verdict, a.Claimed, a.Overruled, a.Gains, a.Reason
+	r.PartMissing = a.PartMissing
 	switch {
+	case a.PartMissing && e.PartMissing != nil && !*e.PartMissing:
+		r.Outcome = "hidden" // it's there, but nobody would be told
+	case e.PartMissing != nil && *e.PartMissing && !a.PartMissing && r.Got == assess.NotSure:
+		r.Outcome = "acceptable" // only noise
 	case r.Got == e.Verdict, r.Got == assess.Unrelated && e.Verdict == assess.NotAffected:
 		r.Outcome = "right" // either way, there's nothing to do
 	case e.Allows(r.Got):
@@ -144,8 +150,8 @@ func print(results []*result) {
 		}
 		fmt.Printf("%16s%s%s\n", "", r.Reason, r.Error)
 	}
-	fmt.Printf("\n%d assessments: %d right, %d acceptable, %d wrong, %d false all-clear, %d errors. %d overruled by code. %.1f s each\n",
-		len(results), count["right"], count["acceptable"], count["wrong"], count["false all-clear"], count["error"], overruled, seconds/float64(max(len(results), 1)))
+	fmt.Printf("\n%d assessments: %d right, %d acceptable, %d wrong, %d hidden, %d false all-clear, %d errors. %d overruled by code. %.1f s each\n",
+		len(results), count["right"], count["acceptable"], count["wrong"], count["hidden"], count["false all-clear"], count["error"], overruled, seconds/float64(max(len(results), 1)))
 	hard, good := 0, 0
 	for _, r := range results {
 		if r.Hard {

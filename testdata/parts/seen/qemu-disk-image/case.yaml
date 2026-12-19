@@ -1,0 +1,21 @@
+cve: CVE-2026-65928
+name: qemu-disk-image
+published: 2026-12-15T18:56:59Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-65928
+    versions:
+      - { at: 2026-12-15T18:56:59Z, file: cve.json }
+
+systems:
+  - name: part-installed
+    why: "SUSE has a qemu-block-dmg package, which isn't installed. qemu-img has the faulty code all the same: it knows the dmg format without it"
+    facts:
+      - { kind: package, text: "qemu-img 9.2.4-150700.3.28.1 (rpm package, on sles 15.7, from source package qemu)" }
+      - { kind: package, text: "qemu-tools 9.2.4-150700.3.28.1 (rpm package, on sles 15.7, from source package qemu)" }
+      - { kind: related packages, text: "Of the 131 packages on this system, only these come from the source package qemu or have \"qemu\" in their name: qemu-img 9.2.4-150700.3.28.1, qemu-tools 9.2.4-150700.3.28.1. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "sleep infinity" }
+    expect:
+      - { from: 2026-12-15T18:56:59Z, verdict: affected, accept: [not_sure], part_missing: false }

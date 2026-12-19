@@ -290,12 +290,22 @@ It also says what an attacker would gain: **control**, **data**, **disruption** 
 - **unrelated** is a fourth verdict: the CVE is in different software with a similar name, such as Nginx Proxy Manager and nginx. A rebuild, a fork or another vendor's build is never unrelated
 - "not affected" needs a "no" to one of the four. It has to quote both a fact about the system and the vendor's or distribution's document that makes the fact matter
 - a version in the affected range is **affected** unless something shows that package has the fix. A wrong "affected" costs a look
+- **a part that isn't installed** is "not sure" with no alert, unless there's an exploit. See [parts](#parts)
 - a workaround counts only once the vendor or distribution says it works, however sound it looks
 - who can reach the system sets the urgency, not the verdict
 - a quote that isn't in the evidence makes it "not sure"
 - a source that failed is shown as a gap, never as "no exploit"
 - systems with exactly the same facts share one verdict
 - each verdict is kept with its evidence, Claude's answer and the model used
+
+### Parts
+Distributions split one source into many packages and name all of them when one has a fault. So a Kerberos client library gets every fault of the server.
+
+- collectors list everything installed from the same source or with the same word in its name
+- if the vendor places the fault in a part that isn't on the list, the verdict says so and nobody is woken
+- **it's never "not affected"**, as names don't say where code is. SUSE has a package called `qemu-block-dmg` for DMG images, but `qemu-img` can read them without it. Alpine's client library for Kerberos includes the admin server's
+- code holds to that: an answer that rests on the list can't clear anything, whatever Claude says
+- a repo gets no list, as a Dockerfile doesn't name everything that ends up installed
 
 ## Alerts
 Slack, from the server. Being affected is enough: it doesn't wait for an exploit.
@@ -306,7 +316,7 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 | **urgent** | affected, with a likely or confirmed exploit | at once, even at night |
 | **soon** | affected and would gain control or data, but hard to reach | the morning's message |
 | **soon** | not sure, with control or data at stake or a likely or confirmed exploit | the morning's message |
-| **later** | anything else that's affected | none: it's in `smm status` |
+| **later** | anything else. Also a part that doesn't seem to be installed, with no likely exploit | none: it's in `smm status` |
 
 - **urgent**: one message for each piece of software, with all its vulnerabilities and the version that fixes them
 - **soon**: one message a morning, for everything new since the last
@@ -327,6 +337,7 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 
 ## Testing
 - **replay**: past vulnerabilities, hour by hour, with only what was public at the time. The [cases](../testdata/replay/README.md) are in the repo
+- **parts**: a fault in a part that's missing and traps where it only looks missing. The [cases](../testdata/parts/README.md)
 - **names**: known pairs of package and CVE record, all of which must match
 - **hostile**: pages and settings with hidden instructions
 - **compared**: the same cases through other scanners, with the scores published

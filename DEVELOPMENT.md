@@ -26,6 +26,7 @@ docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 scripts/             checks for the docs, comparison with other scanners
 testdata/replay/     past vulnerabilities, hour by hour, to tune the assessor
+testdata/parts/      faults in one part of a package that's split up, with traps
 testdata/unseen/     others it wasn't tuned on, to score it
 tools/               go.mod of its own that pins govulncheck
 ```
@@ -53,7 +54,7 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 - exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
 - `internal/collect/machine.sh` only reads, without root, in any `sh`. Try a change on Debian, Alpine and a Red Hat system
 - test data is made up. Never save a real cluster's or machine's answer in the repo
-- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`. Run `task names` after `internal/match`
+- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`, then again with `-- -cases testdata/parts/unseen -runs 3`. Run `task names` after `internal/match`
 - a source that fails or changes its form has to show as a gap. Never read it as empty
 - a new way to say "not affected" needs a test for each way it could be wrong
 - never change a replay case's expected verdict to match what Claude said

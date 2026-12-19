@@ -58,18 +58,21 @@ func (p Package) Named(names ...string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, p.Name) || strings.EqualFold(n, p.Source) })
 }
 
-// Facts gives the packages that match, with the context they need to be judged in.
+// Facts gives the packages that match, with their relatives and the context they need to be
+// judged in.
 func (i Inventory) Facts(match func(Package) bool) []assess.Fact {
 	var facts []assess.Fact
+	var matched []Package
 	for _, p := range i.Packages {
 		if match(p) {
+			matched = append(matched, p)
 			facts = append(facts, assess.Fact{Kind: "package", Text: p.describe(i.OS)})
 		}
 	}
 	if len(facts) == 0 {
 		return nil
 	}
-	return append(facts, i.Context...)
+	return slices.Concat(facts, i.related(matched), i.Context)
 }
 
 func (p Package) describe(os string) string {
