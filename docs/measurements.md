@@ -11,6 +11,7 @@
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
     - [What the Assessor Said](#what-the-assessor-said)
   - [What a Check Costs](#what-a-check-costs)
+  - [The Live Run](#the-live-run)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -252,6 +253,26 @@ What this doesn't show: only 109 verdicts could be checked, as a distribution ha
 - `smm status` takes 0.03 seconds
 
 **So**: the first check looks two days back and not a week. `--since` goes further.
+
+## The Live Run
+Started on 2026-12-19: `smm check` every morning on a real cluster, a server and a laptop. It's scored from 2027-01-02, when distributions have had time to rule on what came out.
+
+Agreed on 2026-12-19, before any score:
+
+1. **no false all-clear**, whether from the assessor or from code that dropped a CVE as fixed
+2. **at most 5%** of the new CVEs that Trivy finds on the cluster weren't mentioned. Every miss is explained
+3. **at most 10%** of the "affected" verdicts are false alarms, with inherited ones counted apart
+4. **a check on at least 12 of the 14 days**, with nothing lost on the others
+
+```bash
+scripts/trivy-findings.py <kubeconfig context> > findings.json
+task lookback -- ~/.local/state/smm/<profile> findings.json
+```
+
+- each verdict is judged by what was installed when it was given, as that's what somebody acted on
+- one verdict counts for each CVE, OS and version, however many containers have it
+- a verdict that code took from the distribution is right by definition unless the distribution changes its mind, so those are counted apart
+- what's wrong is listed for a person to read: last time, 4 of 8 were mistakes in the check
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:

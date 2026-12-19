@@ -97,6 +97,27 @@ func TestTheDayHasSoManyCalls(t *testing.T) {
 }
 
 // It lists somebody's weak spots.
+func TestAnOlderDatabaseIsUpgraded(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "smm.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(upgrades[0] + "\nPRAGMA user_version = 1; INSERT INTO dropped (cve, system, packages, at) VALUES ('CVE-2031-1', 'web', 'nginx 2', '2031-01-10T12:00:00.000Z');"); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.Close()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	d, err := s.Drops(context.Background())
+	if err != nil || len(d) != 1 || d[0].Packages != "nginx 2" || !d[0].At.Equal(noon) || string(d[0].Detail) != "{}" {
+		t.Errorf("got %+v, %v", d, err)
+	}
+}
+
 func TestOnlyItsOwnerCanRead(t *testing.T) {
 	_, dir := open(t)
 	for path, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, "smm.db"): 0o600} {
@@ -124,7 +145,7 @@ func TestOpenedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", version+1)); err != nil {
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", len(upgrades)+1)); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()

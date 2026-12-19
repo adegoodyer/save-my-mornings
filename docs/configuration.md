@@ -2,6 +2,7 @@
 - [Configuration](#configuration)
   - [Local CLI](#local-cli)
   - [Settings](#settings)
+  - [Every Morning](#every-morning)
   - [Server](#server)
   - [What You Can't Change](#what-you-cant-change)
 
@@ -48,6 +49,48 @@ defaults:
 | `claude.timeout` | `2m` | for each call |
 | `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |
 | `find.catch_up` | `2d` | how far back the first check looks. A large setup takes about 10 minutes for two days. `--since` goes further. After that it carries on from the last one, up to 60 days |
+
+## Every Morning
+`~/.config/systemd/user/smm-check.service`:
+
+```ini
+[Unit]
+Description=Look for new vulnerabilities that affect these systems
+
+[Service]
+Type=oneshot
+# 1 means that something needs looking at, which isn't a failure
+SuccessExitStatus=1
+TimeoutStartSec=1h
+Environment=PATH=%h/go/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/go/bin/smm check
+```
+
+`~/.config/systemd/user/smm-check.timer`:
+
+```ini
+[Unit]
+Description=Run smm check every morning
+
+[Timer]
+OnCalendar=*-*-* 07:00
+# after the machine was off, as soon as it's on
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now smm-check.timer
+loginctl enable-linger                         # also when you aren't logged in
+journalctl --user -u smm-check -o cat -e       # what it said
+```
+
+- a timer has a bare environment. Add the folders of `claude`, `kubectl` and `syft` to `PATH` if they're somewhere else, such as mise's `%h/.local/share/mise/shims`
+- `KUBECONFIG` isn't set either. Set it if yours isn't `~/.kube/config`
+- SSH keys need to work without a passphrase prompt
 
 ## Server
 Set in the Helm chart's values. The same settings, plus:

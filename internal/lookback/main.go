@@ -1,6 +1,7 @@
 // Command lookback checks smm against answers that are known by now, for docs/measurements.md.
 //
 //	lookback missed <inventory.json> <names.json> <another scanner's findings.json>
+//	lookback live <folder of smm's database> [another scanner's findings.json]
 //	lookback judge [-dry] <inventory.json> <names.json> <folder of cvelistV5's daily change sets>
 package main
 
@@ -32,7 +33,21 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	usage := errors.New("usage: lookback missed|judge [-dry] <inventory.json> <names.json> <findings.json | folder>")
+	usage := errors.New("usage: lookback live <folder> [findings.json] | lookback missed|judge [-dry] <inventory.json> <names.json> <findings.json | folder>")
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	web := investigate.NewWeb(filepath.Join(cache, "smm", "web"), 24*time.Hour)
+	if len(args) >= 2 && len(args) <= 3 && args[0] == "live" {
+		var findings []finding
+		if len(args) == 3 {
+			if err := load(args[2], &findings); err != nil {
+				return err
+			}
+		}
+		return live(ctx, web, args[1], findings, time.Now())
+	}
 	if len(args) < 4 {
 		return usage
 	}
@@ -48,11 +63,6 @@ func run(ctx context.Context, args []string) error {
 	if err := errors.Join(load(args[1], &systems), load(args[2], &book)); err != nil {
 		return err
 	}
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return err
-	}
-	web := investigate.NewWeb(filepath.Join(cache, "smm", "web"), 24*time.Hour)
 	switch args[0] {
 	case "missed":
 		var findings []finding
