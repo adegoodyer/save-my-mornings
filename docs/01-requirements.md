@@ -110,5 +110,5 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | # | Question | Needed by |
 | --- | --- | --- |
 | Q1 | How many serious vulnerabilities a day need reading. Does that fit a Claude plan? | Phase 1 |
-| Q2 | How to tell a real public exploit from a repo that only names the CVE | Phase 1 |
+| Q2 | How to tell a real public exploit from a repo that only names the CVE. CISA's flags are too late by themselves: see [what the dates show](02-design.md#what-the-dates-show) | Phase 1 |
 | Q3 | Whether a Helm chart may install Claude Code at startup under Anthropic's terms | Phase 2 |

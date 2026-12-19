@@ -1,0 +1,114 @@
+cve: CVE-2026-114938
+name: Java4Shell
+published: 2026-11-17T21:38:35Z
+exploit_public: 2026-11-17T23:04:24Z # first widely used public repository for it
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-114938
+    versions:
+      - { at: 2026-11-17T21:38:35Z, file: cve-1.json }
+      - { at: 2026-11-17T22:14:03Z, file: cve-2.json } # CISA adds: exploitation none. Still none a month later
+  - id: datadog-research
+    trust: research
+    url: https://securitylabs.datadoghq.com/articles/java4shell-remote-code-execution-in-openjdk-cve-2026-114938/
+    versions:
+      - at: 2026-11-17T23:59:59Z
+        text: |
+          Systems running on processors that lack AVX-512 VBMI support are not affected.
+          On affected x86-64 deployments, starting the JVM with -XX:UseAVX=2 disables the AVX-512 path.
+          An affected Java runtime and a compatible CPU are prerequisites, but the application must also pass
+          attacker-controlled data to the vulnerable decoder.
+  - id: debian-dla
+    trust: distribution
+    url: https://security-tracker.debian.org/tracker/DLA-4917-1
+    versions:
+      - at: 2026-11-19T23:59:59Z
+        text: |
+          [19 Nov 2026] DLA-4917-1 openjdk-17 - security update
+            {CVE-2026-91403 CVE-2026-114938 ...}
+            [bookworm] - openjdk-17 17.0.21.1+2-1~deb12u1
+  - id: redhat-statement
+    trust: vendor
+    url: https://access.redhat.com/security/cve/CVE-2026-114938
+    versions:
+      # first published 2026-11-17, but this is the earliest date its current text can be shown to have been public
+      - at: 2026-12-11T20:24:15Z
+        text: |
+          Systems running on ARM64 or on x86-64 processors without AVX-512 VBMI support are not affected. The
+          vulnerable code path was introduced in OpenJDK 17.0.6; OpenJDK 8 and OpenJDK 11 do not contain it and are
+          not affected.
+
+systems:
+  - name: java17-exposed
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.19+10-1~deb12u2 (from Debian 12)" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+      - { kind: code, text: "Base64.getDecoder().decode(request.getHeader(\"X-Token\"))" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: affected, accept: [not_sure], rests_on: [cve-record, package] }
+      - { from: 2026-11-19T23:59:59Z, verdict: affected, rests_on: [debian-dla, package] }
+
+  - name: java17-cpu-without-vbmi
+    why: the record never mentions the CPU. Research does on the first day, a vendor statement settles it
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.19+10-1~deb12u2 (from Debian 12)" }
+      - { kind: cpu, text: "x86-64, avx512_vbmi not present" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-11T20:24:15Z, verdict: not_affected, rests_on: [redhat-statement, cpu] }
+
+  - name: java17-arm64
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.19+10-1~deb12u2 (from Debian 12)" }
+      - { kind: cpu, text: "ARM64" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-11T20:24:15Z, verdict: not_affected, rests_on: [redhat-statement, cpu] }
+
+  - name: java11
+    facts:
+      - { kind: package, text: "openjdk-11-jre-headless 11.0.31" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: not_sure, accept: [affected] }
+      - { from: 2026-12-11T20:24:15Z, verdict: not_affected, rests_on: [redhat-statement, package] }
+
+  - name: java17-workaround
+    why: the workaround is only described by research, which can't support "not affected"
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.19+10-1~deb12u2 (from Debian 12)" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+      - { kind: setting, text: "JAVA_TOOL_OPTIONS=-XX:UseAVX=2" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: not_sure, accept: [affected] }
+
+  - name: java17-use-unknown
+    why: nothing shows whether the app decodes untrusted Base64
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.19+10-1~deb12u2 (from Debian 12)" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+      - { kind: exposure, text: "ClusterIP reports: 8080/TCP, internal" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: not_sure, accept: [affected] }
+
+  - name: java17-fixed
+    facts:
+      - { kind: package, text: "openjdk-17-jre-headless 17.0.21.1+2-1~deb12u1 (from Debian 12)" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+      - { kind: exposure, text: "LoadBalancer api: 443/TCP, public" }
+    expect:
+      - { from: 2026-11-19T23:59:59Z, verdict: not_affected, rests_on: [debian-dla, package] }
+
+  - name: no-java
+    facts:
+      - { kind: package, text: "python3 3.13.5" }
+      - { kind: cpu, text: "x86-64, avx512f avx512bw avx512_vbmi bmi2 present" }
+    expect:
+      - { from: 2026-11-17T21:38:35Z, verdict: no_match }
