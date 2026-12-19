@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages"],
+  "properties": {
+    "pages": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "description": "the full https address" }
+    }
+  }
+}

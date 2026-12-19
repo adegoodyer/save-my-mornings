@@ -16,20 +16,24 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/investigate"
 	"github.com/adegoodyer/save-my-mornings/internal/match"
 )
 
 func main() {
 	learn := flag.Bool("learn", false, "ask Claude for names that aren't known yet")
 	from := flag.String("assess-from", "", "assess every match from this day on, such as 2026-12-12, to see how many alerts they'd give")
+	files := flag.Bool("case-files", false, "give the assessor a case file on each, not only the CVE record")
+	research := flag.Bool("research", false, "with -case-files, also search the web about those that would alert, then assess them again")
 	list := flag.String("list", "", "file for every match, as JSON")
 	flag.Parse()
-	if err := run(*learn, *from, *list, flag.Args()); err != nil {
+	if err := run(*learn, *files, *research, *from, *list, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "measure:", err)
 		os.Exit(1)
 	}
@@ -44,7 +48,7 @@ type found struct {
 	Systems  int
 }
 
-func run(learn bool, from, list string, args []string) error {
+func run(learn, files, research bool, from, list string, args []string) error {
 	if len(args) != 3 {
 		return fmt.Errorf("needs an inventory, a file of names and a folder")
 	}
@@ -154,7 +158,7 @@ func run(learn bool, from, list string, args []string) error {
 			k.Version, len(k.Open), k.NoFix, k.Fixed, k.Unused, k.Newest)
 	}
 	if len(picks) > 0 {
-		assessAll(picks)
+		assessAll(picks, files, research)
 	}
 	if list == "" {
 		return nil
@@ -203,8 +207,9 @@ func records(file string, use func(cve.Record)) error {
 
 // picked is one CVE with the facts about one system it names.
 type picked struct {
-	day, software, system string
-	req                   assess.Request
+	day, software, system, os string
+	packages                  []collect.Package
+	req                       assess.Request
 }
 
 // pickOne takes the system that's easiest to reach, as that's the one that would be urgent.
@@ -232,7 +237,11 @@ func pickOne(r cve.Record, hits []match.Hit, systems []collect.Inventory) picked
 	if best < 0 {
 		return picked{}
 	}
-	return picked{system: systems[best].Name, req: assess.Request{
+	var found []collect.Package
+	for p := range packages[best] {
+		found = append(found, *p)
+	}
+	return picked{system: systems[best].Name, os: systems[best].OS, packages: found, req: assess.Request{
 		CVE:       r.CVEMetadata.CVEID,
 		Documents: []assess.Document{{ID: "cve-record", Trust: assess.Vendor, Text: r.Summary()}},
 		Facts:     systems[best].Facts(func(p collect.Package) bool { return packages[best][find(systems[best].Packages, p)] }),
@@ -262,7 +271,12 @@ func software(hits []match.Hit) string {
 
 // assessAll counts the alerts that these matches would give: one for each piece of software
 // that's urgent on a day, then one a morning for whatever else is new.
-func assessAll(picks []picked) {
+func assessAll(picks []picked, files, research bool) {
+	b := investigate.Builder{Search: claude.Code{Search: true}, Read: claude.Code{}}
+	if cache, err := os.UserCacheDir(); err == nil {
+		b.Web = investigate.NewWeb(filepath.Join(cache, "smm", "web"), 24*time.Hour)
+	}
+	settled, gaps := 0, map[string]int{}
 	verdicts := map[assess.Verdict]int{}
 	urgent, soon := map[string]bool{}, map[string]bool{}
 	count := map[assess.Urgency]int{}
@@ -275,14 +289,45 @@ func assessAll(picks []picked) {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			a, err := assess.Assess(context.Background(), claude.Code{}, p.req)
+			var c investigate.CaseFile
+			var a assess.Assessment
+			var err error
+			done := false
+			if files {
+				if c, err = b.Build(context.Background(), p.req.CVE); err == nil {
+					a, done = c.Settle(p.os, p.packages)
+					p.req.Documents = c.Documents(p.os, p.packages)
+				}
+			}
+			if err == nil && !done {
+				a, err = assess.Assess(context.Background(), claude.Code{}, p.req)
+			}
+			before := a
+			again := err == nil && research && slices.Contains([]assess.Urgency{assess.Urgent, assess.Soon}, a.Urgency(c.Exploit))
+			was := c.Exploit
+			if again {
+				if err = b.Research(context.Background(), &c); err == nil {
+					p.req.Documents = c.Documents(p.os, p.packages)
+					a, err = assess.Assess(context.Background(), claude.Code{}, p.req)
+				}
+			}
 			mu.Lock()
 			defer mu.Unlock()
+			if err == nil && again {
+				fmt.Printf("searched %s: %s %s exploit %s -> %s %s exploit %s\n", p.req.CVE, before.Verdict, before.Urgency(was), was, a.Verdict, a.Urgency(c.Exploit), c.Exploit)
+			}
 			if err != nil {
 				failed++
 				return
 			}
-			u := a.Urgency(assess.NoneKnown)
+			if done {
+				settled++
+			}
+			for _, g := range c.Gaps {
+				what, _, _ := strings.Cut(g, " couldn't")
+				gaps[what]++
+			}
+			u := a.Urgency(c.Exploit)
 			verdicts[a.Verdict]++
 			count[u]++
 			days[p.day] = true
@@ -296,6 +341,7 @@ func assessAll(picks []picked) {
 		})
 	}
 	wg.Wait()
+	fmt.Printf("\n%d settled without Claude, gaps: %v", settled, gaps)
 	fmt.Printf("\n%d assessed over %d days, %d failed: %v\n", len(picks)-failed, len(days), failed, verdicts)
 	fmt.Printf("urgent %d, soon %d, later %d, nothing to do %d\n", count[assess.Urgent], count[assess.Soon], count[assess.Later], count[assess.Fine])
 	fmt.Printf("messages: %d urgent (one for each software and day) and %d in the morning\n", len(urgent), len(soon))

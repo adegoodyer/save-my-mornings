@@ -26,7 +26,7 @@ What it has to do is in the [requirements](01-requirements.md). This is how. The
 | **Investigator** | builds a case file on each vulnerability | no | yes |
 | **Assessor** | compares the two and gives a verdict | one at a time | no |
 | **Server** | connects them, keeps the records, alerts | yes | the CVE list only |
-| **CLI** | shows results, or does all of it on your laptop | what you point it at | yes |
+| **CLI** | shows results or does all of it on your laptop | what you point it at | yes |
 
 - one program, `smm`, plays every part
 - in a cluster, the server, investigator and assessor are separate pods. In the CLI they're steps in one run
@@ -62,7 +62,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm status` | shows what needs you today. Plain `smm` does the same |
 | `smm check` | looks for new vulnerabilities that affect you |
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
-| `smm history [CVE]` | shows past ones, or the story of one |
+| `smm history [CVE]` | shows past ones or the story of one |
 | `smm sources` | shows where the news comes from. `suggest` finds more |
 | `smm config` | shows and changes [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup. `--redact` hides names, for bug reports |
@@ -129,7 +129,7 @@ Check the wiki's nginx settings now? This only reads them. [Y/n]
 
 | Syft doesn't | So `smm` |
 | --- | --- |
-| include development packages from npm, unless asked, or from Composer at all | asks, or reads them itself. They're marked as development only |
+| include development packages from npm, unless asked. It leaves out Composer's altogether | asks, or reads them itself. They're marked as development only |
 | see packages a Dockerfile installs, as nothing is installed yet | reads the install commands. With no version given, it says so |
 | say who built a package. nginx.org's own looks like Debian's | adds the packager's name |
 | skip old builds that git ignores | leaves out files that aren't part of the repo |
@@ -148,7 +148,7 @@ One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs
 - it gives the packages with who built them, the kernel that's running, its modules, the CPU's features, programs running and ports open
 - **programs by name only**: their arguments can hold passwords
 - **the running kernel, not the newest**: a fix that's installed does nothing until the machine restarts
-- **a module** is loaded, built in, could be loaded, or can't be. Only the last is safe by itself
+- **a module** is loaded, built in, could be loaded or can't be. Only the last is safe by itself
 - **a block that didn't work is named**: a module can be loaded even though `modprobe.d` forbids it. This happened on a real machine, where the block was undone by a restart
 - an answer that's cut short is an error, never a machine with less on it
 - gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
@@ -201,7 +201,7 @@ A missed name means silence, so known pairs of package and record are tested on 
 ### The Linux Kernel
 A thousand can arrive in a day, so the question is how far behind a kernel is, not what each one does. Code answers it from the files and versions in each record:
 
-- **fixed** in this version of its own series, or the fault came later
+- **fixed** in this version of its own series or the fault came later
 - **no hardware**: only in drivers that aren't loaded
 - **open**: everything else, with the version that has every fix
 
@@ -209,35 +209,73 @@ A thousand can arrive in a day, so the question is how far behind a kernel is, n
 - kernels from Red Hat, Ubuntu and others carry extra fixes (and extra faults) under an old number. Upstream's versions say nothing about them, so their own trackers have to
 
 ## Investigator
-Builds a **case file** for each match:
+Builds a **case file** for each match. It's given the CVE number and nothing else.
 
+### Case Files
 | Part | From |
 | --- | --- |
-| affected and fixed versions | CVE record, vendor, distribution trackers, package changelogs |
-| conditions, such as a CPU feature or setting | vendor, then research |
-| workarounds | vendor, distribution, then research |
-| exploit status | CISA, GitHub repos, maintained collections, security firms |
+| which versions each distribution fixed | Debian, Ubuntu, Alpine, Wolfi, Red Hat (also for Rocky and Alma) and SUSE |
+| the vendor's own words | the advisory that the CVE record links to |
+| affected versions of libraries | GitHub's reviewed advisories, through OSV |
+| conditions and workarounds | the same, then web pages |
+| exploit status | CISA, Nuclei, Metasploit, Exploit-DB, GitHub repos, then web pages |
 
 - every item has its source, a date and how far that source is trusted
-- code gathers the routine parts. Claude searches for the rest, with web search only
+- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run
+- **a source that can't be read is a gap**, shown with the verdict. So is a list that has changed its form. Neither is taken for "nothing found"
+- other distributions, such as Photon and Amazon Linux, have no source yet, so code never settles those
+- no page yet from a distribution means it hasn't looked, never "not affected"
 - the case file is updated when a source changes. That can change a verdict
+
+### Settled Without Claude
+If the system's own distribution says it's fixed or not affected, code gives the verdict. It has to be sure, so all of this must hold:
+
+- it's about the same release of the same distribution
+- the package is the distribution's own build. nginx.org's 1.29.3 looks newer than Debian's fix in 1.26.3, but doesn't have it
+- the installed version is at or past **every** fix listed for that release, as one release can carry two versions
+- versions are compared the way `dpkg`, `rpm` and `apk` do it, with the source package's version where that's different
+
+Anything else goes to the assessor, with what the distribution said.
+
+### Searching the Web
+Only for what would alert, as it takes two more Claude calls:
+
+1. Claude **searches**, with no other tool. It gives up to 8 addresses
+2. code **fetches** them, plus the vendor's. Public `https` addresses only, so a page can't point it at your network
+3. Claude **reads** them with no tools and picks out quotes
+4. code **checks** that each quote is on its page and that the page names this CVE
+
+### How Far a Source Is Trusted
+It depends on the address, never on what a page says about itself.
+
+| Trust | Who | Can support "not affected" |
+| --- | --- | --- |
+| **vendor** | whoever the CVE record names. Also a project's own advisories and releases on GitHub | yes |
+| **distribution** | the six above, for their own packages | yes |
+| **government** | CISA and its equals | no |
+| **research** | a list of security firms | no |
+| **unofficial** | everyone else | no |
+
+- issues, forums, wikis and bug trackers are unofficial, even on the vendor's site: anyone can write there
 
 ### Exploit Status
 | Status | Needs | Effect |
 | --- | --- | --- |
 | **claimed** | one repo, blog or post | shown, nothing more |
-| **likely** | a test in a maintained collection, or two independent sources | raises the urgency |
+| **likely** | a test in a maintained collection or two independent sources | raises the urgency |
 | **confirmed** | the vendor, CISA or a security firm that has seen attacks | urgent |
 
 - passed on at once. Waiting for two sources to agree takes about six days
-- sources that point to the same original count as one
-- it only ever raises the urgency. No status, or "none known", never makes anything safe
 
-### Sources
-- `smm sources` adds, changes and turns them off
-- `smm sources suggest`: Claude looks for gaps, such as "you run Redis, but nothing covers it". You approve each one
-- only a vendor's or distribution's own word can support "not affected"
-- `smm doctor` finds sources that have stopped updating
+Two sources count as one when:
+- they're on the same site or by the same user of a shared one
+- one credits the other or both credit a third
+- one doesn't say where it got it while there's another that it could be repeating
+- both are repos on GitHub. Nobody checks those and most are copies, so a hundred still count as one
+
+### Catching Up
+- the CVE list publishes a set of changes each day, so after time off `smm` reads every day since
+- if a day is missing it says so and tries again, instead of skipping it
 
 ## Assessor
 Each verdict answers four questions, with a quote for each:
@@ -272,7 +310,7 @@ Slack, from the server. Being affected is enough: it doesn't wait for an exploit
 
 - **urgent**: one message for each piece of software, with all its vulnerabilities and the version that fixes them
 - **soon**: one message a morning, for everything new since the last
-- a second message only if it becomes more urgent, or a fix arrives for something that had none
+- a second message only if it becomes more urgent or a fix arrives for something that had none
 - also when `smm` needs you: a silent collector, a dead source, a Claude login about to end
 - each message ends with the command to run: `smm explain <CVE>`
 

@@ -127,8 +127,7 @@ N2 counts from publication because that can be relied on. Signs of an exploit ca
 ## Open Questions
 | # | Question | Needed by |
 | --- | --- | --- |
-| Q2 | How to tell when two sources are really one, repeated | Phase 1 |
 | Q3 | Whether a Helm chart may install Claude Code at startup under Anthropic's terms | Phase 2 |
 | Q4 | Whether one shared investigator could publish case files for everyone, so each install doesn't repeat the work | Later |
 
-Answered: how many need reading each day. Q1: [how many alerts that gives](measurements.md#how-many-alerts): 14 messages in a busy week.
+Answered: how many need reading each day. Q1: [how many alerts that gives](measurements.md#how-many-alerts): 14 messages in a busy week. Q2: [when two sources count as one](02-design.md#exploit-status).

@@ -10,7 +10,7 @@ import (
 // Record is a CVE record.
 type Record struct {
 	CVEMetadata struct {
-		CVEID, State, AssignerShortName, DatePublished string
+		CVEID, State, AssignerShortName, DatePublished, DateUpdated string
 	}
 	Containers struct {
 		CNA Container
@@ -24,11 +24,19 @@ type Container struct {
 	Descriptions []struct{ Lang, Value string }
 	Affected     []Affected
 	Metrics      []map[string]json.RawMessage
+	References   []Reference
+}
+
+// Reference is a link, with what the publisher says it is, such as "vendor-advisory".
+type Reference struct {
+	URL  string
+	Tags []string
 }
 
 // Affected is one product, with its versions.
 type Affected struct {
 	Vendor, Product, PackageName string
+	CollectionURL                string // the registry it's in, such as https://pypi.org
 	ProgramFiles                 []string
 	Versions                     []Version
 }

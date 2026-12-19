@@ -1,0 +1,132 @@
+{
+ "id": "ALPINE-CVE-2025-49844",
+ "modified": "2026-12-03T23:32:32.597655814Z",
+ "affected": [
+  {
+   "package": {
+    "name": "redict",
+    "ecosystem": "Alpine:v3.22",
+    "purl": "pkg:apk/alpine/redict?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "7.3.6-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  },
+  {
+   "package": {
+    "name": "redict",
+    "ecosystem": "Alpine:v3.23",
+    "purl": "pkg:apk/alpine/redict?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "7.3.6-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  },
+  {
+   "package": {
+    "name": "redis",
+    "ecosystem": "Alpine:v3.22",
+    "purl": "pkg:apk/alpine/redis?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "8.0.0"
+      },
+      {
+       "fixed": "8.0.4-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  },
+  {
+   "package": {
+    "name": "redis",
+    "ecosystem": "Alpine:v3.23",
+    "purl": "pkg:apk/alpine/redis?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "8.2.0"
+      },
+      {
+       "fixed": "8.2.2-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  },
+  {
+   "package": {
+    "name": "valkey",
+    "ecosystem": "Alpine:v3.22",
+    "purl": "pkg:apk/alpine/valkey?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "8.1.0"
+      },
+      {
+       "fixed": "8.1.4-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  },
+  {
+   "package": {
+    "name": "valkey",
+    "ecosystem": "Alpine:v3.23",
+    "purl": "pkg:apk/alpine/valkey?arch=source"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "8.1.0"
+      },
+      {
+       "fixed": "8.1.4-r0"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {}
+  }
+ ]
+}

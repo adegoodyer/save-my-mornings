@@ -224,7 +224,7 @@ func TestKernelHeadersArentTheKernel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := parseMachine("example", strings.Replace(string(b), "@@deb\n", "@@deb\nii \tlinux-headers-6.8.0-155\t6.8.0-155.155\tlinux\tX <x>\nii \tlinux-libc-dev\t6.8.0-155.155\tlinux\tX <x>\n", 1))
+	m, err := parseMachine("example", strings.Replace(string(b), "@@deb\n", "@@deb\nii \tlinux-headers-6.8.0-155\t6.8.0-155.155\tlinux\tX <x>\t6.8.0-155.155\nii \tlinux-libc-dev\t6.8.0-155.155\tlinux\tX <x>\t6.8.0-155.155\n", 1))
 	if err != nil {
 		t.Fatal(err)
 	}

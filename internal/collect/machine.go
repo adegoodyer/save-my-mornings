@@ -136,8 +136,11 @@ func (m *Machine) readPackages(sections map[string][]string) {
 		m.Packages = append(m.Packages, Package{Name: f[0], Version: f[1], Type: kind, Source: source, Packager: packager})
 	}
 	for _, l := range sections["deb"] {
-		if f := strings.Split(l, "\t"); len(f) == 5 && strings.HasPrefix(f[0], "ii") && !kernelParts.MatchString(f[1]) { // installed, not just known about
+		if f := strings.Split(l, "\t"); len(f) == 6 && strings.HasPrefix(f[0], "ii") && !kernelParts.MatchString(f[1]) { // installed, not just known about
 			add("deb", f[1:], f[3], person(f[4]))
+			if f[5] != f[2] {
+				m.Packages[len(m.Packages)-1].SourceVersion = f[5]
+			}
 		}
 	}
 	for _, l := range sections["rpm"] {

@@ -516,16 +516,26 @@ func readReports(reports []object) (map[string]packageList, error) {
 			case c.Group != "":
 				p.Name = c.Group + "/" + c.Name
 			}
+			var epoch, version, release string
 			for _, q := range c.Properties {
 				switch strings.TrimPrefix(q.Name, "aquasecurity:trivy:") {
 				case "SrcName":
 					p.Source = q.Value
+				case "SrcEpoch":
+					epoch = q.Value + ":"
+				case "SrcVersion":
+					version = q.Value
+				case "SrcRelease":
+					release = "-" + q.Value
 				case "FilePath":
 					p.Paths = []string{q.Value}
 				}
 			}
 			if p.Source == p.Name {
 				p.Source = ""
+			}
+			if v := epoch + version + release; version != "" && v != p.Version {
+				p.SourceVersion = v
 			}
 			if key := kind + "/" + p.Name + "@" + p.Version; !have[key] {
 				have[key] = true

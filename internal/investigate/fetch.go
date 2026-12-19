@@ -1,0 +1,168 @@
+package investigate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Web fetches public pages and keeps copies. It can't reach the network it runs in: some
+// addresses come from pages that anyone can write.
+type Web struct {
+	Dir    string        // where copies are kept
+	Fresh  time.Duration // how long a copy will do; default an hour
+	client *http.Client
+	busy   sync.Map // a lock for each address, so that it's fetched once and not by everyone at the same time
+}
+
+const maxPage = 64 << 20
+
+var errNotFound = errors.New("not found")
+
+// NewWeb makes one that keeps copies in dir.
+func NewWeb(dir string, fresh time.Duration) *Web {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: onlyPublic}
+	return &Web{Dir: dir, Fresh: fresh, client: &http.Client{
+		Timeout:   60 * time.Second,
+		Transport: &http.Transport{DialContext: dialer.DialContext, MaxIdleConnsPerHost: 4, ForceAttemptHTTP2: true},
+		CheckRedirect: func(r *http.Request, via []*http.Request) error {
+			if len(via) > 5 {
+				return errors.New("too many redirects")
+			}
+			return checkURL(r.URL)
+		},
+	}}
+}
+
+// onlyPublic is asked about the address a name turned out to be, so a public name that
+// points inside doesn't get through.
+func onlyPublic(_, address string, _ syscall.RawConn) error {
+	a, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if !public(a.Addr()) {
+		return fmt.Errorf("%s isn't a public address", a.Addr())
+	}
+	return nil
+}
+
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"),
+}
+
+func public(a netip.Addr) bool {
+	a = a.Unmap()
+	for _, p := range notPublic {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return a.IsGlobalUnicast() && !a.IsPrivate()
+}
+
+func checkURL(u *url.URL) error {
+	if u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" && u.Port() != "443" {
+		return fmt.Errorf("%s isn't an ordinary https address", u.Redacted())
+	}
+	return nil
+}
+
+// Get gives a page, from a copy if it's fresh. A page that isn't there is errNotFound. If
+// the site can't be reached, an older copy will do, with the error.
+func (w *Web) Get(ctx context.Context, address string) ([]byte, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkURL(u); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(address))
+	file := filepath.Join(w.Dir, hex.EncodeToString(sum[:]))
+	lock, _ := w.busy.LoadOrStore(address, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	fresh := w.Fresh
+	if fresh == 0 {
+		fresh = time.Hour
+	}
+	old, oldErr := os.ReadFile(file)
+	if info, err := os.Stat(file); err == nil && oldErr == nil && time.Since(info.ModTime()) < fresh {
+		return old, nil
+	}
+
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; smm)")
+	tag, _ := os.ReadFile(file + ".etag")
+	if oldErr == nil && len(tag) > 0 {
+		r.Header.Set("If-None-Match", string(tag))
+	}
+	resp, err := w.client.Do(r)
+	if err != nil {
+		if oldErr == nil {
+			return old, err
+		}
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch {
+	case resp.StatusCode == http.StatusNotModified:
+		now := time.Now()
+		return old, os.Chtimes(file, now, now)
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, errNotFound
+	case resp.StatusCode != http.StatusOK:
+		err := fmt.Errorf("%s answered %s", u.Hostname(), resp.Status)
+		if oldErr == nil {
+			return old, err
+		}
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxPage+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(b) > maxPage {
+		return nil, fmt.Errorf("%s is too big", u.Redacted())
+	}
+	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	// the old tag goes first: if this stops halfway, the page is only fetched again
+	_ = os.Remove(file + ".etag")
+	if err := replace(file, b); err != nil {
+		return nil, err
+	}
+	return b, replace(file+".etag", []byte(resp.Header.Get("ETag")))
+}
+
+// replace writes a file in one step, so that another smm never reads half of it.
+func replace(file string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(file), "new-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(b)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), file)
+}

@@ -10,11 +10,13 @@
 cmd/smm/             terminal, signals, version -> internal/cli
 internal/
   assess/            the assessor: its rules for Claude and the code that checks the answer
-  claude/            runs Claude Code with no tools
+  claude/            runs Claude Code with no tools or only web search
   cli/               the commands
   collect/           what a repo, image, Linux machine or cluster runs
     show/            prints it, for trying things out
   cve/               reads CVE records
+  investigate/       builds case files: distributions' fixes, exploit status, web pages
+    show/            prints one, for trying things out
   match/             which CVEs name something that runs, with the Linux kernel apart
     measure/         counts them on real data, for docs/measurements.md
     pairs/           checks known packages and records match
@@ -38,8 +40,9 @@ task install             # ~/go/bin/smm
 task diagrams            # after changing docs/images/src/diagrams.py
 task release:snapshot    # the release archives, in dist/
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
-task facts -- -names linux -modules tls local   # ... or a machine: local, or ssh:<host>
+task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster
+task casefile -- CVE-2025-49844             # what public sources say. Add -research to search, with Claude
 task names               # known packages against what CVE records call them. One Claude call
 task replay              # score the assessor. Uses your Claude login, about 26 calls
 ```
@@ -50,7 +53,9 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 - exit codes: `0` nothing needs action, `1` something does, `2` couldn't do it. A mistake is never `1`
 - `internal/collect/machine.sh` only reads, without root, in any `sh`. Try a change on Debian, Alpine and a Red Hat system
 - test data is made up. Never save a real cluster's or machine's answer in the repo
-- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`, or `task names` after `internal/match`
+- tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`. Run `task names` after `internal/match`
+- a source that fails or changes its form has to show as a gap. Never read it as empty
+- a new way to say "not affected" needs a test for each way it could be wrong
 - never change a replay case's expected verdict to match what Claude said
 - a new [replay case](testdata/replay/README.md) needs dated sources. Never guess when something became public
 - a new requirement needs an acceptance test. `task docs` checks

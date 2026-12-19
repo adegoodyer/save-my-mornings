@@ -58,6 +58,11 @@ tasks:
     cmds:
       - go run ./internal/collect/show {{.CLI_ARGS}}
 
+  casefile:
+    desc: Show the case file for a CVE, such as task casefile -- CVE-2025-49844
+    cmds:
+      - go run ./internal/investigate/show {{.CLI_ARGS}}
+
   vuln:
     desc: Look for known vulnerabilities the code can reach
     cmds:

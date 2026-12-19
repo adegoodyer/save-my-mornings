@@ -40,15 +40,17 @@ const (
 
 // Package is one piece of software.
 type Package struct {
-	Name     string
-	Version  string // empty when it isn't known
-	Type     string // deb, rpm, apk, npm, go-module, binary, ...
-	Source   string // the source package it's built from, if it has another name
-	Packager string // who built it
-	Paths    []string
-	Dev      bool   // only a development dependency
-	Private  bool   // from a private registry, so its name stays here
-	Note     string // anything else worth knowing
+	Name    string
+	Version string // empty when it isn't known
+	Type    string // deb, rpm, apk, npm, go-module, binary, ...
+	Source  string // the source package it's built from, if it has another name
+	// SourceVersion is the source package's, when it isn't the same: fixes are listed by it.
+	SourceVersion string
+	Packager      string // who built it
+	Paths         []string
+	Dev           bool   // only a development dependency
+	Private       bool   // from a private registry, so its name stays here
+	Note          string // anything else worth knowing
 }
 
 // Named reports whether the package, or its source package, has one of the names.

@@ -4,6 +4,7 @@
   - [How Many](#how-many)
   - [Matching](#matching)
   - [How Many Alerts](#how-many-alerts)
+  - [Case Files](#case-files)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
   - [Signs of an Exploit](#signs-of-an-exploit)
@@ -81,7 +82,7 @@ The Linux kernel's 3,109 become one question for each kernel:
 | Ubuntu's 6.8.0 | 2,771 | 0 | 338 | upstream can't say: Ubuntu adds fixes itself |
 
 ## How Many Alerts
-Every match from one real week, 2026-12-12 to 2026-12-18, assessed on the system that's easiest to reach. Only the CVE record was used, as the investigator doesn't exist yet.
+Every match from one real week, 2026-12-12 to 2026-12-18, assessed on the system that's easiest to reach. Only the CVE record was used, as this came before the [case files](#case-files).
 
 | | Matches |
 | --- | --- |
@@ -95,10 +96,41 @@ As messages: **7 urgent and 7 in the morning**, so 14 in a busy week.
 
 - that needs grouping: one upgrade fixes all 11 of a day's FFmpeg faults, so they're one message. Whatever is "soon" waits for one message each morning
 - without grouping it would have been 100
-- "not sure" was the verdict for 169. Many would be settled by the distribution's own tracker, which the investigator will read
+- "not sure" was the verdict for 169
 - 15 were in different software with a similar name, which needed a verdict of its own
 
 **So**: alerts are grouped by software, with one message a morning for what can wait.
+
+## Case Files
+The same 275 matches, this time with a case file on each:
+
+| | CVE record only | With a case file |
+| --- | --- | --- |
+| affected | 83 | 90 |
+| not affected | 8 | 21 |
+| unrelated | 15 | 17 |
+| not sure | 169 | 147 |
+
+- building one takes 2 to 3 seconds without Claude
+- 13 were settled by a distribution's own record, so Claude wasn't asked
+- **it helped less than expected**. About two thirds of those still "not sure" have only a helper installed, not the part with the fault: `qemu-img` but no virtual machines, the LXD installer but not LXD. No source can settle that. A fact can: the full list of what else is installed from the same source
+- others are days old and the distribution hasn't looked yet
+
+**Is anything cleared that shouldn't be?** Trivy had already scanned the same cluster with its own matching. Of 1,239 of its findings, on 200 CVEs, code settled none as safe.
+
+**Is it steady?** The week was run twice, with small changes between. 37 verdicts differed, nearly all between "affected" and "not sure". None went from "affected" to "not affected" or back.
+
+**Is searching the web worth it?** For two of the days, the 23 that would have alerted were searched for and assessed again:
+
+| | |
+| --- | --- |
+| "not sure" became "affected" | 6 of 11 |
+| an exploit was found that no list had | 7 of 23 |
+| became urgent | 1 |
+
+- each takes 30 to 50 seconds and two Claude calls, so it's only for what would alert
+
+**So**: code settles what it can, the web is searched only for what would alert and the collectors need to say what isn't installed.
 
 ## Ratings
 45 of them were known to be exploited within the 30 days. On the day they were published:
