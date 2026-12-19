@@ -223,7 +223,7 @@ func (c *Cluster) build(core, routes, reports []object, version string) error {
 					report, ok = packages[key]
 				}
 			}
-			inv.OS, inv.Packages = report.os, report.packages
+			inv.OS, inv.Packages = report.os, append(slices.Clone(report.packages), itself(k.Image))
 			if !ok && len(reports) > 0 {
 				inv.Gaps = []string{"there's no package list for image " + k.Image}
 			}
@@ -308,7 +308,7 @@ func (p pod) context(k container, inv Inventory, services []service, policies []
 		}
 	}
 	if !found && !p.Spec.HostNetwork {
-		add("exposure", "no Service leads to it")
+		add("exposure", "no Service leads to it. A tunnel still could")
 	}
 	if !p.Spec.HostNetwork {
 		n, unsure := 0, false

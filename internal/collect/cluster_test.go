@@ -107,6 +107,29 @@ func TestClusterFacts(t *testing.T) {
 	}
 }
 
+// The main program is often missing from an image's package list.
+func TestTheImageItselfIsAPackage(t *testing.T) {
+	for ref, want := range map[string]string{
+		"traefik:v3.8.2":                   "traefik v3.8.2 (container image, named and numbered by whoever built it)",
+		"localhost:5000/team/app":          "app (version not known) (container image, named and numbered by whoever built it)",
+		"quay.io/x/vault:1.21@sha256:abc":  "vault 1.21 (container image,",
+		"registry.k8s.io/pause@sha256:abc": "with no version in its name",
+	} {
+		if got := itself(ref).describe(""); !strings.Contains(got, want) {
+			t.Errorf("%s: got %q, want %q", ref, got, want)
+		}
+	}
+	k, _ := cluster(t, "")
+	c, err := k.Read(t.Context(), "example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// even with no package list at all
+	if got := facts(system(t, c, "data/db, container postgres"), "postgres"); !strings.Contains(got, "postgres 17 (container image,") {
+		t.Errorf("got:\n%s", got)
+	}
+}
+
 func TestClusterIsOnlyAskedForWhatItShould(t *testing.T) {
 	k, log := cluster(t, "")
 	if _, err := k.Read(t.Context(), "example"); err != nil {

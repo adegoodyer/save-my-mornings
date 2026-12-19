@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ func (s Syft) Image(ctx context.Context, ref string) (Inventory, error) {
 	if len(inv.Packages) == 0 {
 		inv.Gaps = append(inv.Gaps, "no packages were recognised in the image")
 	}
+	inv.Packages = append(inv.Packages, itself(ref))
 	inv.Context = append(inv.Context, assess.Fact{Kind: "os", Text: imageOS(inv, r.Source.Metadata.Architecture)})
 
 	var c struct {
@@ -62,6 +64,21 @@ func (s Syft) Image(ctx context.Context, ref string) (Inventory, error) {
 		}
 	}
 	return inv, nil
+}
+
+// itself is the image as a package. The main program is often missing from the list of
+// what's in it: Traefik's image doesn't list Traefik.
+func itself(ref string) Package {
+	name, digest, _ := strings.Cut(ref, "@")
+	tag := ""
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name, tag = name[:i], name[i+1:]
+	}
+	p := Package{Name: path.Base(name), Version: tag, Type: "container image", Note: "named and numbered by whoever built it"}
+	if tag == "" && digest != "" {
+		p.Note += ", with no version in its name"
+	}
+	return p
 }
 
 // imageOS names the system and its C library, which some faults depend on.
