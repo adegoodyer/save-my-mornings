@@ -1,0 +1,20 @@
+{"items":[
+{"kind":"Pod","metadata":{"name":"shop-5f486c9bdd-abcde","namespace":"shop","labels":{"app":"shop","pod-template-hash":"5f486c9bdd"},"ownerReferences":[{"kind":"ReplicaSet","name":"shop-5f486c9bdd"}]},
+ "spec":{"containers":[{"name":"web","image":"acme/shop:2.4","command":["nginx"],"args":["-g","daemon off;","--token=hunter2"],"env":[{"name":"STRIPE_KEY","value":"hunter3"}]}]},
+ "status":{"phase":"Running","containerStatuses":[{"name":"web","imageID":"sha256:aaa"}]}},
+{"kind":"Pod","metadata":{"name":"shop-5f486c9bdd-fghij","namespace":"shop","labels":{"app":"shop","pod-template-hash":"5f486c9bdd"},"ownerReferences":[{"kind":"ReplicaSet","name":"shop-5f486c9bdd"}]},
+ "spec":{"containers":[{"name":"web","image":"acme/shop:2.4"}]},
+ "status":{"phase":"Running","containerStatuses":[{"name":"web","imageID":"sha256:aaa"}]}},
+{"kind":"Pod","metadata":{"name":"old-job-xyz","namespace":"shop","ownerReferences":[{"kind":"Job","name":"old-job"}]},"spec":{"containers":[{"name":"job","image":"acme/job:1"}]},"status":{"phase":"Succeeded"}},
+{"kind":"Pod","metadata":{"name":"db-0","namespace":"data","labels":{"app":"db"},"ownerReferences":[{"kind":"StatefulSet","name":"db"}]},"spec":{"containers":[{"name":"postgres","image":"postgres:17"}]},"status":{"phase":"Running","containerStatuses":[{"name":"postgres","imageID":"sha256:bbb"}]}},
+{"kind":"Pod","metadata":{"name":"agent-n1","namespace":"kube-system","labels":{"app":"agent"},"ownerReferences":[{"kind":"DaemonSet","name":"agent"}]},"spec":{"hostNetwork":true,"containers":[{"name":"agent","image":"acme/agent:1","securityContext":{"privileged":true},"ports":[{"hostPort":9100}]}]},"status":{"phase":"Running","containerStatuses":[{"name":"agent","imageID":"sha256:ccc"}]}},
+{"kind":"Pod","metadata":{"name":"shop-copy","namespace":"test","labels":{"app":"copy"}},"spec":{"initContainers":[{"name":"setup","image":"acme/setup:1"},{"name":"proxy","image":"registry.internal.example/team/proxy:3","restartPolicy":"Always"}],"containers":[{"name":"main","image":"docker.io/acme/shop:2.4"}]},"status":{"phase":"Running","containerStatuses":[{"name":"main","imageID":"sha256:aaa"}],"initContainerStatuses":[{"name":"proxy","imageID":"sha256:ddd"}]}},
+{"kind":"Service","metadata":{"name":"shop","namespace":"shop"},"spec":{"type":"LoadBalancer","selector":{"app":"shop"}},"status":{"loadBalancer":{"ingress":[{"ip":"203.0.113.7"}]}}},
+{"kind":"Service","metadata":{"name":"external","namespace":"data"},"spec":{"type":"ClusterIP"}},
+{"kind":"Service","metadata":{"name":"shop","namespace":"data"},"spec":{"type":"NodePort","selector":{"app":"shop"}}},
+{"kind":"Ingress","metadata":{"name":"old","namespace":"shop"},"spec":{"rules":[{"host":"old.example.com","http":{"paths":[{"backend":{"service":{"name":"shop"}}}]}}]}},
+{"kind":"NetworkPolicy","metadata":{"name":"deny","namespace":"shop"},"spec":{"podSelector":{}}},
+{"kind":"Node","metadata":{"name":"n1"},"spec":{},"status":{"nodeInfo":{"kernelVersion":"6.18.65","osImage":"Example OS 1","kubeletVersion":"v1.36.7","containerRuntimeVersion":"containerd://2.3.7","architecture":"amd64"}}},
+{"kind":"Node","metadata":{"name":"n2"},"spec":{},"status":{"nodeInfo":{"kernelVersion":"6.18.65","osImage":"Example OS 1","kubeletVersion":"v1.36.7","containerRuntimeVersion":"containerd://2.3.7","architecture":"amd64"}}},
+{"kind":"Node","metadata":{"name":"n3"},"spec":{},"status":{"nodeInfo":{"kernelVersion":"6.12.1","osImage":"Example OS 1","kubeletVersion":"v1.36.7","containerRuntimeVersion":"containerd://2.3.7","architecture":"arm64"}}}
+]}

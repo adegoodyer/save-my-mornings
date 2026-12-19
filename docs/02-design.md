@@ -135,6 +135,7 @@ Check the wiki's nginx settings now? This only reads them. [Y/n]
 | skip old builds that git ignores | leaves out files that aren't part of the repo |
 | run from a safe place. A `.syft.yaml` in the repo could hide packages | runs it in an empty folder |
 
+- **the image itself counts as a package**, by its name and tag. Its main program is often missing from the list: Traefik's doesn't name Traefik
 - an image also gives its C library, start command, ports and a short list of settings that matter
 - passwords and tokens are removed before anything is kept
 - **gaps** are named, such as a `package.json` with no lockfile. Finding nothing never means there's nothing
@@ -151,6 +152,17 @@ One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs
 - **a block that didn't work is named**: a module can be loaded even though `modprobe.d` forbids it. This happened on a real machine, where the block was undone by a restart
 - an answer that's cut short is an error, never a machine with less on it
 - gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
+
+### Clusters
+Read with your own `kubectl`, always with a named context. It asks for pods, Services, nodes, routes, network policies and Trivy Operator's package lists. Never for Secrets.
+
+- one system for each different container, one for each kind of node and one for the control plane
+- **sidecars count**: Kubernetes lists them as init containers, so they're easy to miss
+- **packages** come from Trivy Operator. If a container has no list of its own, another one with the same image will do. Reading images without the operator comes in [step 3.2](04-roadmap.md#phase-3---cluster-collectors)
+- **who can reach it**: routes, LoadBalancer addresses (public or private), ports open on the node, network policies
+- **what stays behind**: web addresses, private registry names and the values of environment variables. They say nothing about a fault
+- **tunnels aren't seen**: something reached through a Cloudflare tunnel or a VPN looks internal. So the absence of a route is never given as proof
+- gaps: containers with no package list. Kernel modules and CPU features, which need the collector on each node
 
 ### What They Send
 - facts, once a day and when something changes

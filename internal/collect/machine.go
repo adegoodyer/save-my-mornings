@@ -73,6 +73,9 @@ func read(cmd *exec.Cmd, name string) (Machine, error) {
 
 var oldKernel = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?|kernel-core$|kernel$|linux-(?:lts|virt)$)`)
 
+// kernelParts come from the kernel's source, but aren't the kernel.
+var kernelParts = regexp.MustCompile(`^(linux-(headers|tools|modules|libc-dev|buildinfo|cloud-tools|doc|source)|kernel-(headers|devel|tools|modules|doc|srpm))`)
+
 func parseMachine(name, out string) (Machine, error) {
 	sections := map[string][]string{}
 	section := ""
@@ -132,12 +135,12 @@ func (m *Machine) readPackages(sections map[string][]string) {
 		m.Packages = append(m.Packages, Package{Name: f[0], Version: f[1], Type: kind, Source: source, Packager: packager})
 	}
 	for _, l := range sections["deb"] {
-		if f := strings.Split(l, "\t"); len(f) == 5 && strings.HasPrefix(f[0], "ii") { // installed, not just known about
+		if f := strings.Split(l, "\t"); len(f) == 5 && strings.HasPrefix(f[0], "ii") && !kernelParts.MatchString(f[1]) { // installed, not just known about
 			add("deb", f[1:], f[3], person(f[4]))
 		}
 	}
 	for _, l := range sections["rpm"] {
-		if f := strings.Split(l, "\t"); len(f) == 4 {
+		if f := strings.Split(l, "\t"); len(f) == 4 && !kernelParts.MatchString(f[0]) {
 			add("rpm", f, sourceRPM.ReplaceAllString(f[2], ""), f[3])
 		}
 	}

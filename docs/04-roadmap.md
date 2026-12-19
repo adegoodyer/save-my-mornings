@@ -30,7 +30,7 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.4 | **stop and decide**: are the verdicts good enough to build on? Score them on new cases, as the rules were tuned on the first three. Publish the [scores](measurements.md#are-the-verdicts-good-enough): passed |
 | ✅ 2026-12-19 | 1.5 | facts from repos and images, with Syft |
 | ✅ 2026-12-19 | 1.6 | facts from Linux machines, local and over SSH |
-| ⬜ | 1.7 | facts from clusters |
+| ✅ 2026-12-19 | 1.7 | facts from clusters |
 | ⬜ | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
 | ⬜ | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers Q2 |
 | ⬜ | 1.10 | `explain`, with the offer to look |
