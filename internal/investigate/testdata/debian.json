@@ -1,0 +1,75 @@
+{
+ "id": "DEBIAN-CVE-2025-49844",
+ "modified": "2026-12-05T16:48:03.336136858Z",
+ "affected": [
+  {
+   "package": {
+    "name": "redis",
+    "ecosystem": "Debian:12",
+    "purl": "pkg:deb/debian/redis?arch=source&distro=bookworm"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "5:7.0.15-1~deb12u6"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {
+    "urgency": "not yet assigned"
+   }
+  },
+  {
+   "package": {
+    "name": "redis",
+    "ecosystem": "Debian:13",
+    "purl": "pkg:deb/debian/redis?arch=source&distro=trixie"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "5:8.0.2-3+deb13u1"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {
+    "urgency": "not yet assigned"
+   }
+  },
+  {
+   "package": {
+    "name": "valkey",
+    "ecosystem": "Debian:13",
+    "purl": "pkg:deb/debian/valkey?arch=source&distro=trixie"
+   },
+   "ranges": [
+    {
+     "type": "ECOSYSTEM",
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "8.1.1+dfsg1-3+deb13u1"
+      }
+     ]
+    }
+   ],
+   "ecosystem_specific": {
+    "urgency": "not yet assigned"
+   }
+  }
+ ]
+}

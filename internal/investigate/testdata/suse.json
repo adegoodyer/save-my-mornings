@@ -1,0 +1,38 @@
+{
+ "document": {
+  "tracking": {
+   "current_release_date": "2026-12-11T19:27:24Z"
+  }
+ },
+ "vulnerabilities": [
+  {
+   "product_status": {
+    "known_affected": [
+     "SUSE Linux Enterprise High Performance Computing 15 SP2:redis",
+     "SUSE Linux Enterprise Server 15 SP2-LTSS:redis",
+     "SUSE Linux Enterprise Server 15 SP2:redis",
+     "SUSE Linux Enterprise Server for SAP Applications 15 SP2:redis"
+    ],
+    "known_not_affected": [],
+    "recommended": [
+     "SUSE Linux Enterprise Module for Server Applications 15 SP7:valkey-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Module for Server Applications 15 SP7:valkey-compat-redis-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Module for Server Applications 15 SP7:valkey-devel-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Server 15 SP2-LTSS-TERADATA:redis-6.0.14-150200.6.43.1",
+     "SUSE Linux Enterprise Server 15 SP7:valkey-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Server 15 SP7:valkey-compat-redis-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Server 15 SP7:valkey-devel-8.0.6-150700.3.11.1",
+     "SUSE Linux Enterprise Server 16.0:valkey-8.0.6-160000.1.1",
+     "SUSE Linux Enterprise Server 16.0:valkey-compat-redis-8.0.6-160000.1.1",
+     "SUSE Linux Enterprise Server 16.0:valkey-devel-8.0.6-160000.1.1",
+     "SUSE Linux Enterprise Server 16.1:valkey-8.0.10-160100.2.1",
+     "SUSE Linux Enterprise Server 16.1:valkey-compat-redis-8.0.10-160100.2.1",
+     "SUSE Linux Enterprise Server 16.1:valkey-devel-8.0.10-160100.2.1",
+     "SUSE Linux Enterprise Server for SAP Applications 15 SP7:valkey-8.0.6-150700.3.11.1"
+    ]
+   },
+   "notes": [],
+   "remediations": []
+  }
+ ]
+}

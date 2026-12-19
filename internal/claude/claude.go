@@ -13,12 +13,14 @@ import (
 	"time"
 )
 
-// Code runs the claude command with no tools and none of the user's own setup.
+// Code runs the claude command with none of the user's own setup. It has no tools, unless
+// it's told to search.
 type Code struct {
 	Command   string        // default "claude"
 	ConfigDir string        // which login to use; empty for the usual one
 	Model     string        // default "sonnet"
 	Timeout   time.Duration // for each question; default 2 minutes
+	Search    bool          // may search the web and nothing else
 }
 
 // Ask sends input and returns JSON that fits the schema.
@@ -31,8 +33,12 @@ func (c Code) Ask(ctx context.Context, system, schema, input string) (json.RawMe
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
+	tools := ""
+	if c.Search {
+		tools = "WebSearch"
+	}
 	cmd := exec.CommandContext(ctx, or(c.Command, "claude"), "-p",
-		"--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+		"--safe-mode", "--tools", tools, "--allowedTools", tools, "--strict-mcp-config", "--no-session-persistence",
 		"--model", or(c.Model, "sonnet"),
 		"--system-prompt", system, "--json-schema", schema, "--output-format", "json")
 	cmd.Dir = dir

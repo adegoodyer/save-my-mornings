@@ -1,0 +1,116 @@
+{
+ "updated_at": "2026-12-15T14:40:33.832051+00:00",
+ "mitigation": "",
+ "notes": [
+  {
+   "author": "vyomydv",
+   "note": "redis in Ubuntu 20.04 LTS and Ubuntu 22.04 LTS is dynamically linked against lua5.1. Only those releases have been patched for lua5.1."
+  }
+ ],
+ "packages": [
+  {
+   "name": "redict",
+   "statuses": [
+    {
+     "component": null,
+     "description": "",
+     "pocket": "security",
+     "release_codename": "jammy",
+     "status": "DNE"
+    },
+    {
+     "component": null,
+     "description": "",
+     "pocket": "security",
+     "release_codename": "noble",
+     "status": "DNE"
+    },
+    {
+     "component": null,
+     "description": "",
+     "pocket": "security",
+     "release_codename": "upstream",
+     "status": "needs-triage"
+    }
+   ]
+  },
+  {
+   "name": "redis",
+   "statuses": [
+    {
+     "component": null,
+     "description": "8.2.2",
+     "pocket": "security",
+     "release_codename": "upstream",
+     "status": "released"
+    },
+    {
+     "component": null,
+     "description": "5:6.0.16-1ubuntu1",
+     "pocket": "security",
+     "release_codename": "jammy",
+     "status": "not-affected"
+    },
+    {
+     "component": null,
+     "description": "5:7.0.15-1ubuntu0.24.04.2",
+     "pocket": "security",
+     "release_codename": "noble",
+     "status": "released"
+    }
+   ]
+  },
+  {
+   "name": "lua5.1",
+   "statuses": [
+    {
+     "component": null,
+     "description": "",
+     "pocket": "security",
+     "release_codename": "upstream",
+     "status": "needed"
+    },
+    {
+     "component": null,
+     "description": "5.1.5-9ubuntu0.24.04.1~esm1",
+     "pocket": "esm-apps",
+     "release_codename": "noble",
+     "status": "released"
+    },
+    {
+     "component": null,
+     "description": "5.1.5-8.1ubuntu0.22.04.1~esm1",
+     "pocket": "esm-apps",
+     "release_codename": "jammy",
+     "status": "released"
+    }
+   ]
+  },
+  {
+   "name": "lua5.4",
+   "statuses": [
+    {
+     "component": null,
+     "description": "",
+     "pocket": "security",
+     "release_codename": "upstream",
+     "status": "needs-triage"
+    },
+    {
+     "component": null,
+     "description": "code not present",
+     "pocket": "security",
+     "release_codename": "jammy",
+     "status": "not-affected"
+    },
+    {
+     "component": null,
+     "description": "code not present",
+     "pocket": "security",
+     "release_codename": "noble",
+     "status": "not-affected"
+    }
+   ]
+  }
+ ]
+}

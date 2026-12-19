@@ -78,13 +78,13 @@ func (r report) packages() []Package {
 		}
 		p := Package{Name: a.Name, Version: a.Version, Type: a.Type}
 		var m struct {
-			Source, Maintainer, OriginPackage, SourceRpm, Vendor string
-			Release                                              struct{ Implementor string }
+			Source, SourceVersion, Maintainer, OriginPackage, SourceRpm, Vendor string
+			Release                                                             struct{ Implementor string }
 		}
 		if json.Unmarshal(a.Metadata, &m) == nil { // some kinds have another shape, or none
 			switch a.Type {
 			case "deb":
-				p.Source, p.Packager = m.Source, person(m.Maintainer)
+				p.Source, p.SourceVersion, p.Packager = m.Source, m.SourceVersion, person(m.Maintainer)
 			case "apk":
 				p.Source, p.Packager = m.OriginPackage, person(m.Maintainer)
 			case "rpm":

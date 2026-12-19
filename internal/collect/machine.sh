@@ -30,7 +30,7 @@ grep -m 1 -iE '^(flags|features)[[:space:]]*:' /proc/cpuinfo 2>/dev/null
 
 echo "@@deb"
 if have dpkg-query; then
-	dpkg-query -W -f '${db:Status-Abbrev}\t${Package}\t${Version}\t${source:Package}\t${Maintainer}\n' 2>/dev/null
+	dpkg-query -W -f '${db:Status-Abbrev}\t${Package}\t${Version}\t${source:Package}\t${Maintainer}\t${source:Version}\n' 2>/dev/null
 fi
 
 echo "@@rpm"

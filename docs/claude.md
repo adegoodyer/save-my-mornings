@@ -14,7 +14,7 @@
 | --- | --- |
 | finding new vulnerabilities, matching, history, alerts | code |
 | **naming**: what might a CVE call this package? Once for each package you run | Claude, no tools |
-| **investigating**: what conditions, fixes and workarounds are there? Once for each match | code first, then Claude with web search only |
+| **investigating**: what conditions, fixes and workarounds are there? Once for each match | code first. For what would alert, Claude searches, then reads with no tools |
 | **assessing**: is this system affected? Once for each different set of facts | Claude, no tools |
 | checking the answer | code |
 | **suggesting sources**: what are we missing? When you ask | Claude, web search only |
@@ -33,7 +33,8 @@ CLAUDE_CONFIG_DIR=~/.claude-work claude -p \
 - `--safe-mode`, `--strict-mcp-config`: none of your hooks, plugins or MCP servers
 - `--json-schema`: the answer has to fit the verdict's fields
 - it runs in an empty folder
-- investigating is the same, with `--tools "WebSearch"`. It's given a CVE number and never told what you run
+- the search is the same, with `--tools WebSearch`. It only gives addresses. Code fetches the pages and a second call with no tools reads them, so whatever reads a stranger's page can't do anything
+- neither is told what you run
 
 ## Real Examples
 Three assessments from 2026-12-18 with Claude Sonnet 5.5, shortened. The systems are made up. Each took 6 to 8 seconds. One run each: they show the idea, not how accurate it is. For every step of one exploit, see the [walkthrough](walkthrough.md).
@@ -101,13 +102,14 @@ Small tests while designing this. They changed the design:
 | every package name for PHP | over 100 names without `php7.3` | names come from what you run, not from each advisory |
 | the ID of the evidence, described but not enforced | a sentence again. Code overruled 25 of 26 answers | the form itself only accepts the IDs there are |
 | a verdict where a workaround is in place | once, "not affected" on its own reasoning, two days before the distribution said so | a workaround needs a vendor's or distribution's word |
+| to settle a fix from each distribution's records | a fix for Redis 6 nearly cleared Redis 7: Red Hat ships both and writes one of them differently | a version must be past every fix in its release. All of Trivy's findings are used to [check](measurements.md#case-files) |
 | the names a CVE might use for 20 packages, three times | 15 of 16 real records matched every time, one never did | Claude names what you run. The rest is covered by [testing known pairs](02-design.md#matching) |
 
 ## What Is Sent
 | To | Sent | Only if you turn on `read_source` | Never |
 | --- | --- | --- | --- |
 | naming | package names | - | which system has them |
-| investigating | a CVE number | - | anything about your systems |
+| investigating | a CVE number, its record and public pages about it | - | anything about your systems |
 | assessing | the case file, the matched package and version, facts that bear on it | code around where the package is used | logins, passwords, your other systems, other profiles |
 
 - it goes to your Claude account, under that account's terms

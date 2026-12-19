@@ -108,6 +108,29 @@ func TestClusterFacts(t *testing.T) {
 	}
 }
 
+// Fixes are listed by the source package's version. A library can be numbered well above its
+// source, which would look as if it had the fix.
+func TestSourceVersionOnlyWhenItDiffers(t *testing.T) {
+	k, _ := cluster(t, "")
+	c, err := k.Read(t.Context(), "example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventories := []Inventory{system(t, c, "shop/shop, container web"), machine(t, "machine-ubuntu.txt").Inventory}
+	want := map[string]string{"libssl3t64": "", "libc6": "1:2.40-9", "libdevmapper1.02.1": "2.03.16-3ubuntu3.2"}
+	for i, inv := range inventories {
+		for _, p := range inv.Packages {
+			w, ok := want[p.Name]
+			if i == 1 && p.Name == "libc6" {
+				w = "" // the machine's is the same
+			}
+			if ok && p.SourceVersion != w {
+				t.Errorf("%s: source version %q, want %q", p.Name, p.SourceVersion, w)
+			}
+		}
+	}
+}
+
 // The main program is often missing from an image's package list.
 func TestTheImageItselfIsAPackage(t *testing.T) {
 	for ref, want := range map[string]string{

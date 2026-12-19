@@ -39,11 +39,27 @@ echo '{"is_error":false,"structured_output":{"ok":true}}'`)
 			t.Errorf("not run with %q: %s", want, lines[0])
 		}
 	}
+	if strings.Contains(string(b), "WebSearch") {
+		t.Error("it could search the web without being told to")
+	}
 	if strings.TrimSpace(lines[1]) != "0" {
 		t.Errorf("the folder it ran in has %s files", lines[1])
 	}
 	if lines[2] != "/work" || lines[3] != "evidence" {
 		t.Errorf("login %q, input %q", lines[2], lines[3])
+	}
+}
+
+func TestSearchIsTheOnlyTool(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	c := fake(t, `printf '%s|' "$@" > `+log+`; echo '{"structured_output":{}}'`)
+	c.Search = true
+	if _, err := c.Ask(t.Context(), "", "{}", ""); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil || !strings.Contains(string(b), "|--tools|WebSearch|--allowedTools|WebSearch|--strict-mcp-config|") {
+		t.Errorf("run with %s, %v", b, err)
 	}
 }
 

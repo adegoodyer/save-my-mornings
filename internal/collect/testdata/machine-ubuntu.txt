@@ -24,13 +24,14 @@ install snd /sbin/modprobe --ignore-install snd
 @@cpu
 flags		: fpu sse4_2 avx2 avx512f avx512_vbmi bmi2
 @@deb
-ii 	linux-image-6.8.0-155-generic	6.8.0-155.155	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
-ii 	linux-image-6.8.0-160-generic	6.8.0-160.160	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
-ii 	linux-image-generic	6.8.0-160.160	linux-meta	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
+ii 	linux-image-6.8.0-155-generic	6.8.0-155.155	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>	6.8.0-155.155
+ii 	linux-image-6.8.0-160-generic	6.8.0-160.160	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>	6.8.0-160.160
+ii 	linux-image-generic	6.8.0-160.160	linux-meta	Canonical Kernel Team <kernel-team@lists.ubuntu.com>	6.8.0-160.160
 rc 	linux-image-6.8.0-31-generic	6.8.0-31.31	linux-signed	Canonical Kernel Team <kernel-team@lists.ubuntu.com>
-ii 	libssl3t64	3.0.13-0ubuntu3.6	openssl	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
-ii 	libc6	2.39-0ubuntu8.6	glibc	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>
-ii 	nginx	1.30.2-1~noble	nginx	NGINX Packaging <nginx-packaging@f5.com>
+ii 	libssl3t64	3.0.13-0ubuntu3.6	openssl	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>	3.0.13-0ubuntu3.6
+ii 	libc6	2.39-0ubuntu8.6	glibc	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>	2.39-0ubuntu8.6
+ii 	libdevmapper1.02.1	2:1.02.185-3ubuntu3.2	lvm2	Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>	2.03.16-3ubuntu3.2
+ii 	nginx	1.30.2-1~noble	nginx	NGINX Packaging <nginx-packaging@f5.com>	1.30.2-1~noble
 @@rpm
 @@apk
 @@snap

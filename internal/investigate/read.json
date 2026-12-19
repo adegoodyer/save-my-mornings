@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["page", "kind", "quote", "first_hand", "origin"],
+        "properties": {
+          "page": { "enum": ["PAGE_IDS"] },
+          "kind": { "enum": ["condition", "workaround", "versions", "exploit", "attacks"] },
+          "quote": { "type": "string" },
+          "first_hand": { "type": "boolean" },
+          "origin": { "type": "string" }
+        }
+      }
+    }
+  }
+}
