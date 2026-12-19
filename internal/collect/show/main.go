@@ -1,4 +1,4 @@
-// Command show prints the facts collected about an image, a repo or a machine, for developers. With
+// Command show prints the facts collected about an image, a repo, a machine or a cluster, for developers. With
 // -case it also assesses them, using the documents of a replay case and your Claude login.
 package main
 
@@ -24,7 +24,7 @@ func main() {
 	cpu := flag.String("cpu", "", "CPU features to check on a machine, separated by commas")
 	flag.Parse()
 	if flag.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: show [-names php-fpm,php-cli] [-modules tls] [-cpu avx512_vbmi] [-case testdata/replay/php2shell] <image | folder | local | ssh:host>")
+		fmt.Fprintln(os.Stderr, "usage: show [-names php-fpm,php-cli] [-modules tls] [-cpu avx512_vbmi] [-case testdata/replay/php2shell] <image | folder | local | ssh:host | k8s:context>")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -36,6 +36,13 @@ func main() {
 }
 
 func run(ctx context.Context, target, names, modules, cpu, dir string) error {
+	if name, ok := strings.CutPrefix(target, "k8s:"); ok {
+		c, err := collect.Clusters{}.Read(ctx, name)
+		if err != nil {
+			return err
+		}
+		return showCluster(ctx, c, names, dir)
+	}
 	inv, checks, err := read(ctx, target, modules, cpu)
 	if err != nil {
 		return err
@@ -67,6 +74,44 @@ func run(ctx context.Context, target, names, modules, cpu, dir string) error {
 	if dir == "" {
 		return nil
 	}
+	return judge(ctx, target, dir, facts)
+}
+
+// showCluster prints the systems that have the packages.
+func showCluster(ctx context.Context, c collect.Cluster, names, dir string) error {
+	packages, listed := 0, 0
+	for _, s := range c.Systems {
+		packages += len(s.Packages)
+		if len(s.Packages) > 0 {
+			listed++
+		}
+	}
+	fmt.Printf("%s: %d systems, %d with packages, %d packages\n", c.Name, len(c.Systems), listed, packages)
+	for _, g := range c.Gaps {
+		fmt.Printf("gap: %s\n", g)
+	}
+	if names == "" {
+		return nil
+	}
+	for _, s := range c.Systems {
+		facts := s.Facts(func(p collect.Package) bool { return p.Named(list(names)...) })
+		if len(facts) == 0 {
+			continue
+		}
+		fmt.Println(s.Name)
+		for _, f := range facts {
+			fmt.Printf("  %-10s %s\n", f.Kind, f.Text)
+		}
+		if dir != "" {
+			if err := judge(ctx, s.Name, dir, facts); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func judge(ctx context.Context, target, dir string, facts []assess.Fact) error {
 	c, err := replay.Load(os.DirFS(dir))
 	if err != nil {
 		return err

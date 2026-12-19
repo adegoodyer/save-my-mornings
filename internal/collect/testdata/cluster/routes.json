@@ -1,0 +1,3 @@
+{"items":[
+{"kind":"IngressRoute","metadata":{"name":"shop","namespace":"edge"},"spec":{"routes":[{"match":"Host(`shop.example.com`) && PathPrefix(`/`)","services":[{"name":"shop","namespace":"shop","port":80}]},{"match":"Host(`x`)","services":[{"kind":"TraefikService","name":"api@internal"}]}]}}
+]}

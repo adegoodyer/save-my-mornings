@@ -74,7 +74,7 @@ func imageOS(inv Inventory, arch string) string {
 		os += ", " + arch
 	}
 	for _, p := range inv.Packages {
-		if p.Named("musl", "glibc", "libc6") {
+		if slices.Contains([]string{"musl", "glibc", "libc6"}, p.Name) {
 			return fmt.Sprintf("%s, C library %s %s", os, p.Name, p.Version)
 		}
 	}

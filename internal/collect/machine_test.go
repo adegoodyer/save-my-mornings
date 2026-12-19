@@ -198,3 +198,17 @@ func TestScriptOnlyReads(t *testing.T) {
 		}
 	}
 }
+
+func TestKernelHeadersArentTheKernel(t *testing.T) {
+	b, err := os.ReadFile("testdata/machine-ubuntu.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := parseMachine("example", strings.Replace(string(b), "@@deb\n", "@@deb\nii \tlinux-headers-6.8.0-155\t6.8.0-155.155\tlinux\tX <x>\nii \tlinux-libc-dev\t6.8.0-155.155\tlinux\tX <x>\n", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := facts(m.Inventory, "linux"); strings.Contains(got, "headers") || strings.Contains(got, "libc-dev") {
+		t.Errorf("got:\n%s", got)
+	}
+}

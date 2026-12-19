@@ -152,6 +152,16 @@ One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs
 - an answer that's cut short is an error, never a machine with less on it
 - gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
 
+### Clusters
+Read with your own `kubectl`, always with a named context. It asks for pods, Services, nodes, routes, network policies and Trivy Operator's package lists. Never for Secrets.
+
+- one system for each different container, one for each kind of node and one for the control plane
+- **sidecars count**: Kubernetes lists them as init containers, so they're easy to miss
+- **packages** come from Trivy Operator. If a container has no list of its own, another one with the same image will do. Reading images without the operator comes in [step 3.2](04-roadmap.md#phase-3---cluster-collectors)
+- **who can reach it**: routes, LoadBalancer addresses (public or private), ports open on the node, network policies
+- **what stays behind**: web addresses, private registry names and the values of environment variables. They say nothing about a fault
+- gaps: containers with no package list. Kernel modules and CPU features, which need the collector on each node
+
 ### What They Send
 - facts, once a day and when something changes
 - answers to the server's questions. A collector picks these up itself: the server can't connect to it

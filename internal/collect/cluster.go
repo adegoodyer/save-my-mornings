@@ -1,0 +1,571 @@
+package collect
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+)
+
+// Clusters reads Kubernetes clusters with the kubectl command, so kubeconfig logins work as
+// they do now. It never asks for Secrets, or for the values of environment variables.
+type Clusters struct {
+	Command string // default "kubectl"
+}
+
+// Cluster is what runs in a cluster: one inventory for each different container, one for each
+// kind of node and one for the control plane.
+type Cluster struct {
+	Name    string
+	Systems []Inventory
+	Gaps    []string
+}
+
+// what is read. Nothing else is asked for.
+const (
+	coreKinds   = "pods,services,nodes,ingresses.networking.k8s.io,networkpolicies.networking.k8s.io"
+	reportsKind = "sbomreports.aquasecurity.github.io"
+)
+
+var routeKinds = []string{"ingressroutes.traefik.io", "httproutes.gateway.networking.k8s.io", "ciliumnetworkpolicies.cilium.io"}
+
+type meta struct {
+	Name, Namespace string
+	Labels          map[string]string
+	OwnerReferences []struct{ Kind, Name string }
+}
+
+type object struct {
+	Kind     string
+	Metadata meta
+	Spec     json.RawMessage
+	Status   json.RawMessage
+	Report   json.RawMessage
+}
+
+type container struct {
+	Name, Image     string
+	Command, Args   []string
+	RestartPolicy   string
+	SecurityContext struct{ Privileged *bool }
+	Ports           []struct{ HostPort int }
+}
+
+type pod struct {
+	meta
+	Spec struct {
+		HostNetwork bool
+		Containers  []container
+		// Kubernetes lists sidecars here too: those that always restart keep running
+		InitContainers []container
+	}
+	Status struct {
+		Phase                                    string
+		ContainerStatuses, InitContainerStatuses []struct{ Name, ImageID string }
+	}
+}
+
+type service struct {
+	meta
+	Spec struct {
+		Type        string
+		Selector    map[string]string
+		ExternalIPs []string
+	}
+	Status struct {
+		LoadBalancer struct {
+			Ingress []struct{ IP, Hostname string }
+		}
+	}
+}
+
+type policy struct {
+	namespace string
+	selector  map[string]string
+	simple    bool // false when it uses expressions, which aren't worked out here
+}
+
+// Read reads the cluster that a kubeconfig context names. The context has to be given: the
+// current one may have been changed by another terminal.
+func (c Clusters) Read(ctx context.Context, kubeContext string) (Cluster, error) {
+	if kubeContext == "" || strings.HasPrefix(kubeContext, "-") {
+		return Cluster{}, fmt.Errorf("%q isn't a kubeconfig context", kubeContext)
+	}
+	out := Cluster{Name: kubeContext}
+	core, err := c.list(ctx, kubeContext, coreKinds)
+	if err != nil {
+		return Cluster{}, err
+	}
+	var routes []object
+	for _, kind := range routeKinds {
+		found, err := c.list(ctx, kubeContext, kind)
+		if err != nil {
+			out.missing(kind, err)
+			continue
+		}
+		routes = append(routes, found...)
+	}
+	reports, err := c.list(ctx, kubeContext, reportsKind)
+	if err != nil {
+		out.Gaps = append(out.Gaps, "Trivy Operator's package lists couldn't be read, so packages in images aren't known: "+err.Error())
+	}
+	var version struct{ ServerVersion struct{ GitVersion string } }
+	if b, err := c.run(ctx, kubeContext, "version", "--output=json"); err != nil {
+		out.Gaps = append(out.Gaps, "the control plane's version couldn't be read")
+	} else if err := json.Unmarshal(b, &version); err != nil {
+		return Cluster{}, fmt.Errorf("%s: kubectl version: %w", kubeContext, err)
+	}
+	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion); err != nil {
+		return Cluster{}, fmt.Errorf("%s: %w", kubeContext, err)
+	}
+	return out, nil
+}
+
+// missing notes a kind that couldn't be read, unless the cluster just doesn't have it.
+func (c *Cluster) missing(kind string, err error) {
+	if !strings.Contains(err.Error(), "the server doesn't have a resource type") {
+		c.Gaps = append(c.Gaps, kind+" couldn't be read, so who can reach a system may be wrong: "+err.Error())
+	}
+}
+
+func (c Clusters) list(ctx context.Context, kubeContext, kinds string) ([]object, error) {
+	b, err := c.run(ctx, kubeContext, "get", kinds, "--all-namespaces", "--output=json")
+	if err != nil {
+		return nil, err
+	}
+	var l struct{ Items []object }
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, fmt.Errorf("kubectl's answer: %w", err)
+	}
+	return l.Items, nil
+}
+
+func (c Clusters) run(ctx context.Context, kubeContext string, args ...string) ([]byte, error) {
+	command := c.Command
+	if command == "" {
+		command = "kubectl"
+	}
+	cmd := exec.CommandContext(ctx, command, append([]string{"--context", kubeContext}, args...)...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("kubectl: %w: %s", err, lastLine(stderr.String()))
+	}
+	return stdout.Bytes(), nil
+}
+
+func (c *Cluster) build(core, routes, reports []object, version string) error {
+	var pods []pod
+	var services []service
+	var policies []policy
+	var nodes []object
+	to := map[string][]string{} // namespace/service to the routes that lead to it
+	for _, o := range slices.Concat(core, routes) {
+		var err error
+		switch o.Kind {
+		case "Pod":
+			p := pod{meta: o.Metadata}
+			err = both(o, &p.Spec, &p.Status)
+			pods = append(pods, p)
+		case "Service":
+			s := service{meta: o.Metadata}
+			err = both(o, &s.Spec, &s.Status)
+			services = append(services, s)
+		case "Node":
+			nodes = append(nodes, o)
+		case "NetworkPolicy", "CiliumNetworkPolicy":
+			var p policy
+			p, err = readPolicy(o)
+			policies = append(policies, p)
+		case "Ingress", "IngressRoute", "HTTPRoute":
+			err = readRoute(o, to)
+		}
+		if err != nil {
+			return fmt.Errorf("%s %s/%s: %w", o.Kind, o.Metadata.Namespace, o.Metadata.Name, err)
+		}
+	}
+	packages, err := readReports(reports)
+	if err != nil {
+		return err
+	}
+
+	seen := map[string]bool{}
+	for _, p := range pods {
+		if p.Status.Phase != "Running" {
+			continue
+		}
+		kind, owner := p.owner()
+		images := map[string]string{}
+		for _, s := range slices.Concat(p.Status.ContainerStatuses, p.Status.InitContainerStatuses) {
+			images[s.Name] = s.ImageID
+		}
+		sidecars := slices.DeleteFunc(slices.Clone(p.Spec.InitContainers), func(k container) bool { return k.RestartPolicy != "Always" })
+		for _, k := range slices.Concat(p.Spec.Containers, sidecars) {
+			name := fmt.Sprintf("%s/%s, container %s", p.Namespace, owner, k.Name)
+			if key := name + images[k.Name]; seen[key] {
+				continue
+			} else {
+				seen[key] = true
+			}
+			inv := Inventory{Name: name, Collected: time.Now()}
+			// filed under what owns the pod, or the pod itself. Failing that, another
+			// system may run the same image
+			report, ok := packages[strings.Join([]string{p.Namespace, kind, p.reported(), k.Name}, "/")]
+			for _, key := range []string{strings.Join([]string{p.Namespace, "Pod", p.Name, k.Name}, "/"), imageKey(k.Image)} {
+				if !ok {
+					report, ok = packages[key]
+				}
+			}
+			inv.OS, inv.Packages = report.os, report.packages
+			if !ok && len(reports) > 0 {
+				inv.Gaps = []string{"there's no package list for image " + k.Image}
+			}
+			inv.Context = p.context(k, inv, services, policies, to)
+			c.Systems = append(c.Systems, inv)
+		}
+	}
+	c.Systems = append(c.Systems, nodeSystems(nodes)...)
+	if version != "" {
+		c.Systems = append(c.Systems, Inventory{Name: "control plane", Collected: time.Now(), Packages: []Package{
+			{Name: "kube-apiserver", Version: version, Type: "Kubernetes", Source: "kubernetes"}}})
+	}
+	return nil
+}
+
+func both(o object, spec, status any) error {
+	if err := json.Unmarshal(o.Spec, spec); err != nil {
+		return err
+	}
+	if len(o.Status) == 0 {
+		return nil
+	}
+	return json.Unmarshal(o.Status, status)
+}
+
+// owner is the thing a person would recognise: the Deployment, not its ReplicaSet.
+func (p pod) owner() (kind, name string) {
+	if len(p.OwnerReferences) == 0 {
+		return "Pod", p.Name
+	}
+	o := p.OwnerReferences[0]
+	if hash := p.Labels["pod-template-hash"]; o.Kind == "ReplicaSet" && hash != "" {
+		return o.Kind, strings.TrimSuffix(o.Name, "-"+hash)
+	}
+	return o.Kind, o.Name
+}
+
+// reported is the name Trivy Operator files the package list under.
+func (p pod) reported() string {
+	if len(p.OwnerReferences) == 0 {
+		return p.Name
+	}
+	return p.OwnerReferences[0].Name
+}
+
+func (p pod) context(k container, inv Inventory, services []service, policies []policy, to map[string][]string) []assess.Fact {
+	var facts []assess.Fact
+	add := func(kind, format string, a ...any) {
+		facts = append(facts, assess.Fact{Kind: kind, Text: redact(fmt.Sprintf(format, a...))})
+	}
+	add("os", "%s, in container image %s", imageOS(inv, ""), publicName(k.Image))
+	if start := slices.Concat(k.Command, k.Args); len(start) > 0 {
+		add("command", "the container is started with: %s", strings.Join(start, " "))
+	}
+	if k.SecurityContext.Privileged != nil && *k.SecurityContext.Privileged {
+		add("setting", "the container is privileged, so it can take over its node")
+	}
+
+	if p.Spec.HostNetwork {
+		add("exposure", "it uses the node's own network, so anything it listens on is open on the node's address")
+	}
+	for _, port := range k.Ports {
+		if port.HostPort != 0 {
+			add("exposure", "port %d is open on the node's address", port.HostPort)
+		}
+	}
+	found := false
+	for _, s := range services {
+		if s.Namespace != p.Namespace || !selects(s.Spec.Selector, p.Labels) {
+			continue
+		}
+		found = true
+		// how many, not which: addresses say nothing about a fault and may be private
+		if n := len(to[s.Namespace+"/"+s.Name]); n > 0 {
+			add("exposure", "routes into the cluster lead to it (%d), so it's reachable from outside", n)
+		}
+		switch s.Spec.Type {
+		case "LoadBalancer":
+			add("exposure", "a LoadBalancer Service leads to it, at %s", addresses(s))
+		case "NodePort":
+			add("exposure", "a NodePort Service opens it on every node's address")
+		}
+	}
+	if !found && !p.Spec.HostNetwork {
+		add("exposure", "no Service leads to it")
+	}
+	if !p.Spec.HostNetwork {
+		n, unsure := 0, false
+		for _, pol := range policies {
+			if pol.namespace != p.Namespace {
+				continue
+			}
+			unsure = unsure || !pol.simple
+			if pol.simple && covers(pol.selector, p.Labels) {
+				n++
+			}
+		}
+		switch {
+		case n > 0:
+			add("exposure", "network policies (%d) limit which pods can connect to it or what it can reach", n)
+		case unsure:
+			add("exposure", "network policies in its namespace may apply to it")
+		default:
+			add("exposure", "no network policy applies, so any pod in the cluster can connect to it")
+		}
+	}
+	return facts
+}
+
+// selects is how a Service picks pods: with no selector it picks none.
+func selects(selector, labels map[string]string) bool {
+	return len(selector) > 0 && covers(selector, labels)
+}
+
+// covers is how a network policy does: with no selector it picks every pod.
+func covers(selector, labels map[string]string) bool {
+	for k, v := range selector {
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func addresses(s service) string {
+	var out []string
+	for _, i := range s.Status.LoadBalancer.Ingress {
+		a := "a named address"
+		if ip, err := netip.ParseAddr(i.IP); err == nil {
+			a = "a public address"
+			if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+				a = "a private address"
+			}
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	if len(out) == 0 {
+		return "no address yet"
+	}
+	return strings.Join(out, " and ")
+}
+
+func readPolicy(o object) (policy, error) {
+	type selector struct {
+		MatchLabels      map[string]string
+		MatchExpressions []json.RawMessage
+	}
+	var s struct{ PodSelector, EndpointSelector *selector }
+	if len(o.Spec) > 0 {
+		if err := json.Unmarshal(o.Spec, &s); err != nil {
+			return policy{}, err
+		}
+	}
+	sel := s.PodSelector
+	if sel == nil {
+		sel = s.EndpointSelector
+	}
+	if sel == nil {
+		return policy{namespace: o.Metadata.Namespace}, nil
+	}
+	labels := map[string]string{}
+	for k, v := range sel.MatchLabels { // Cilium says where a label comes from
+		labels[strings.TrimPrefix(strings.TrimPrefix(k, "k8s:"), "any:")] = v
+	}
+	return policy{o.Metadata.Namespace, labels, len(sel.MatchExpressions) == 0}, nil
+}
+
+// readRoute notes which routes into the cluster lead to each Service.
+func readRoute(o object, to map[string][]string) error {
+	type ref struct{ Kind, Name, Namespace string }
+	link := func(r ref) {
+		if r.Name == "" || r.Kind != "" && r.Kind != "Service" {
+			return
+		}
+		ns := r.Namespace
+		if ns == "" {
+			ns = o.Metadata.Namespace
+		}
+		route := o.Kind + "/" + o.Metadata.Namespace + "/" + o.Metadata.Name
+		if key := ns + "/" + r.Name; !slices.Contains(to[key], route) {
+			to[key] = append(to[key], route)
+		}
+	}
+	switch o.Kind {
+	case "Ingress":
+		type backend struct{ Service ref }
+		var s struct {
+			DefaultBackend backend
+			Rules          []struct {
+				HTTP struct{ Paths []struct{ Backend backend } }
+			}
+		}
+		if err := json.Unmarshal(o.Spec, &s); err != nil {
+			return err
+		}
+		link(s.DefaultBackend.Service)
+		for _, r := range s.Rules {
+			for _, p := range r.HTTP.Paths {
+				link(p.Backend.Service)
+			}
+		}
+	case "IngressRoute", "HTTPRoute":
+		var s struct {
+			Routes []struct{ Services []ref }    // Traefik
+			Rules  []struct{ BackendRefs []ref } // Gateway API
+		}
+		if err := json.Unmarshal(o.Spec, &s); err != nil {
+			return err
+		}
+		for _, r := range s.Routes {
+			for _, b := range r.Services {
+				link(b)
+			}
+		}
+		for _, r := range s.Rules {
+			for _, b := range r.BackendRefs {
+				link(b)
+			}
+		}
+	}
+	return nil
+}
+
+// imageKey names an image the way Trivy Operator does, so lists can be found by it.
+func imageKey(image string) string {
+	name, _, _ := strings.Cut(image, "@")
+	first, rest, ok := strings.Cut(name, "/")
+	if !ok || !strings.ContainsAny(first, ".:") && first != "localhost" {
+		first, rest = "index.docker.io", name
+	}
+	if first == "docker.io" {
+		first = "index.docker.io"
+	}
+	if first == "index.docker.io" && !strings.Contains(rest, "/") {
+		rest = "library/" + rest
+	}
+	return "image " + first + "/" + rest
+}
+
+var publicRegistries = []string{"docker.io", "gcr.io", "ghcr.io", "lscr.io", "mcr.microsoft.com", "public.ecr.aws", "quay.io", "registry.k8s.io"}
+
+// publicName keeps a private registry's address out of what's sent.
+func publicName(image string) string {
+	first, rest, ok := strings.Cut(image, "/")
+	if !ok || !strings.ContainsAny(first, ".:") || slices.Contains(publicRegistries, first) {
+		return image
+	}
+	return rest + ", from a private registry"
+}
+
+type packageList struct {
+	os       string
+	packages []Package
+}
+
+// readReports reads Trivy Operator's package lists, by namespace/kind/name/container.
+func readReports(reports []object) (map[string]packageList, error) {
+	out := map[string]packageList{}
+	for _, o := range reports {
+		var r struct {
+			Registry   struct{ Server string }
+			Artifact   struct{ Repository, Tag string }
+			Components struct {
+				Components []struct {
+					Type, Name, Version, Purl string
+					Properties                []struct{ Name, Value string }
+				}
+			}
+		}
+		if err := json.Unmarshal(o.Report, &r); err != nil {
+			return nil, fmt.Errorf("package list %s/%s: %w", o.Metadata.Namespace, o.Metadata.Name, err)
+		}
+		var l packageList
+		have := map[string]bool{}
+		for _, c := range r.Components.Components {
+			if c.Type == "operating-system" {
+				l.os = strings.TrimSpace(c.Name + " " + c.Version)
+				continue
+			}
+			kind, _, _ := strings.Cut(strings.TrimPrefix(c.Purl, "pkg:"), "/")
+			if c.Type != "library" || kind == "" {
+				continue // a file that holds packages, not a package
+			}
+			p := Package{Name: c.Name, Version: c.Version, Type: kind}
+			for _, q := range c.Properties {
+				switch strings.TrimPrefix(q.Name, "aquasecurity:trivy:") {
+				case "SrcName":
+					p.Source = q.Value
+				case "FilePath":
+					p.Paths = []string{q.Value}
+				}
+			}
+			if p.Source == p.Name {
+				p.Source = ""
+			}
+			if key := kind + "/" + p.Name + "@" + p.Version; !have[key] {
+				have[key] = true
+				l.packages = append(l.packages, p)
+			}
+		}
+		label := func(s string) string { return o.Metadata.Labels["trivy-operator."+s] }
+		out[strings.Join([]string{label("resource.namespace"), label("resource.kind"), label("resource.name"), label("container.name")}, "/")] = l
+		if r.Artifact.Tag != "" {
+			out["image "+r.Registry.Server+"/"+r.Artifact.Repository+":"+r.Artifact.Tag] = l
+		}
+	}
+	return out, nil
+}
+
+// nodeSystems gives one system for each kind of node: those that run the same software.
+func nodeSystems(nodes []object) []Inventory {
+	type info struct{ KernelVersion, OsImage, KubeletVersion, ContainerRuntimeVersion, Architecture string }
+	names := map[info][]string{}
+	var kinds []info
+	for _, n := range nodes {
+		var s struct{ NodeInfo info }
+		if json.Unmarshal(n.Status, &s) != nil {
+			continue
+		}
+		if names[s.NodeInfo] == nil {
+			kinds = append(kinds, s.NodeInfo)
+		}
+		names[s.NodeInfo] = append(names[s.NodeInfo], n.Metadata.Name)
+	}
+	var out []Inventory
+	for _, k := range kinds {
+		engine, version, _ := strings.Cut(k.ContainerRuntimeVersion, "://")
+		out = append(out, Inventory{
+			Name: "nodes " + strings.Join(names[k], ", "), Collected: time.Now(), OS: k.OsImage,
+			Packages: []Package{
+				{Name: "linux", Version: k.KernelVersion, Type: "kernel", Note: "the kernel that's running"},
+				{Name: "kubelet", Version: k.KubeletVersion, Type: "Kubernetes", Source: "kubernetes"},
+				{Name: engine, Version: version, Type: "container runtime"},
+			},
+			Context: []assess.Fact{
+				{Kind: "os", Text: fmt.Sprintf("%s, %s, on %d nodes", k.OsImage, k.Architecture, len(names[k]))},
+				{Kind: "exposure", Text: "every container on these nodes shares this kernel"},
+			},
+			Gaps: []string{"the nodes' kernel modules, CPU features and other packages aren't visible through Kubernetes"},
+		})
+	}
+	return out
+}
