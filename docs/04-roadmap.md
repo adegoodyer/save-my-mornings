@@ -39,7 +39,7 @@ Release: **1.0**
 | ✅ 2026-12-19 | 1.13 | `check`, `status` and `history` |
 | ⬜ | 1.14 | **run it live**: `check` every day on real systems from here on, keeping each verdict with its evidence. [Started](measurements.md#the-live-run) on 2026-12-19, to be scored from 2027-01-02, once the answers are known |
 | ✅ 2026-12-20 | 1.15 | `config`, profiles and `doctor` |
-| ⬜ | 1.16 | **what daily use showed**: see a kernel module that's blocked on purpose, say "outside the cluster" and not "outside", mark something as dealt with until a fix comes out |
+| ✅ 2026-12-20 | 1.16 | **what daily use showed**: see a kernel module that's blocked on purpose, say whether a route leads from the internet or only a private network, `mute` what's dealt with until a fix comes out |
 | ⬜ | 1.17 | `sources suggest` |
 | ⬜ | 1.18 | two weeks of daily use, then the acceptance tests |
 | ⬜ | 1.19 | the Claude Code skill: ask about a verdict in chat |
@@ -54,7 +54,7 @@ Release: **1.1**
 | ⬜ | 2.3 | joining: invite codes, collector keys, removing a collector |
 | ⬜ | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets |
 | ⬜ | 2.5 | `.deb`, `.rpm` and container, signed |
-| ⬜ | 2.6 | Slack, quiet hours, `mute` |
+| ⬜ | 2.6 | Slack, quiet hours |
 | ⬜ | 2.7 | `login`: the CLI shows what the server knows |
 | ⬜ | 2.8 | `upload` for package lists |
 | ⬜ | 2.9 | Helm chart |

@@ -443,3 +443,63 @@ func TestANewSystemStartsAfresh(t *testing.T) {
 	c := l.check(noon, "web", "db")
 	l.expect("added today, so it's looked at for a week back", c.Changed, "CVE-2031-1001 db affected", "CVE-2031-1001 web affected", "CVE-2031-1002 web affected")
 }
+
+// A block that's put in or taken out matters as much as another version.
+func TestABlockedModule(t *testing.T) {
+	l := newLab(t)
+	r := about("CVE-2031-2001", "Linux", day24, "")
+	r.CVEMetadata.AssignerShortName = "Linux"
+	r.Containers.CNA.Affected[0].ProgramFiles = []string{"net/tls/tls_sw.c"}
+	l.feed.records, l.feed.known = []cve.Record{r}, map[string]assess.Exploit{"CVE-2031-2001": assess.Likely}
+	use := func(u collect.Use, refused ...string) {
+		i := inventory("node", "", "1")
+		i.Kernel = &collect.Kernel{Version: "6.18.33", Modules: map[string]collect.Use{"net/tls": u}, Refused: refused}
+		i.Packages = []collect.Package{{Type: "kernel", Name: "linux", Version: "6.18.33"}}
+		l.sys["web"] = []Found{{Inventory: i}}
+	}
+	use(collect.Loadable)
+	l.expect("at first", l.check(noon).Changed, "CVE-2031-2001 node affected")
+	use(collect.Refused, "tls")
+	c := l.check(noon.Add(30 * day24)) // long after it was news
+	l.expect("blocked", c.Changed, "CVE-2031-2001 node not_affected")
+	if len(c.Changed) == 1 && !strings.Contains(string(c.Changed[0].Detail), "would be affected if it were started without that setting") {
+		t.Errorf("it doesn't say what it rests on: %s", c.Changed[0].Detail)
+	}
+	l.expect("the same again", l.check(noon.Add(31*day24)).Changed)
+	use(collect.Loadable)
+	l.expect("the block was taken out", l.check(noon.Add(32*day24)).Changed, "CVE-2031-2001 node affected")
+}
+
+func TestOnlyAPrivateNetworkIsntUrgent(t *testing.T) {
+	exposure := func(texts ...string) []assess.Fact {
+		var out []assess.Fact
+		for _, s := range texts {
+			out = append(out, assess.Fact{Kind: "exposure", Text: s})
+		}
+		return out
+	}
+	home, www := "routes into the cluster lead to it (1), at a private address, so "+collect.FromItsNetwork+". A tunnel could", "routes into the cluster lead to it (1), at a public address, so "+collect.FromTheInternet
+	unsure := "routes into the cluster lead to it (1), so it can be reached from outside the cluster. Whether"
+	for _, tt := range []struct {
+		name string
+		all  [][]assess.Fact
+		want bool
+	}{
+		{"a route at home", [][]assess.Fact{exposure(home, "no network policy applies")}, true},
+		{"a private LoadBalancer", [][]assess.Fact{exposure("a LoadBalancer Service leads to it, at a private address")}, true},
+		{"one with a public address too", [][]assess.Fact{exposure("a LoadBalancer Service leads to it, at a private address and a public address")}, false},
+		{"from the internet", [][]assess.Fact{exposure(www)}, false},
+		{"nobody knows", [][]assess.Fact{exposure(unsure)}, false},
+		{"home and who knows", [][]assess.Fact{exposure(home, unsure)}, false},
+		{"another system is on the internet", [][]assess.Fact{exposure(home), exposure(www)}, false},
+		{"a machine with a port open", [][]assess.Fact{exposure("listens on 0.0.0.0:22/TCP. A firewall may still be in the way")}, false},
+		{"nothing said", [][]assess.Fact{exposure()}, false},
+	} {
+		if got := onlyPrivate(tt.all); got != tt.want {
+			t.Errorf("%s: got %t", tt.name, got)
+		}
+	}
+	if reach(exposure(www)) <= reach(exposure(home, "a LoadBalancer Service leads to it, at a private address")) {
+		t.Error("the one on the internet should be assessed first")
+	}
+}

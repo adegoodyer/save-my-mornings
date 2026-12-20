@@ -279,12 +279,32 @@ func (e Engine) judge(ctx context.Context, r *Report, record cve.Record, c inves
 	r.sort()
 }
 
-// reach counts the ways into a system.
+// onlyPrivate reports whether every way into every system is from a private network.
+func onlyPrivate(all [][]assess.Fact) bool {
+	private := false
+	for _, facts := range all {
+		for _, f := range facts {
+			switch {
+			case f.Kind != "exposure":
+			case strings.Contains(f.Text, collect.FromItsNetwork), strings.Contains(f.Text, "LoadBalancer") && strings.HasSuffix(f.Text, "at a private address"):
+				private = true
+			case reach([]assess.Fact{f}) > 0:
+				return false
+			}
+		}
+	}
+	return private
+}
+
+// reach counts the ways into a system. One from the internet counts for more.
 func reach(facts []assess.Fact) int {
 	n := 0
 	for _, f := range facts {
 		if f.Kind == "exposure" && (strings.Contains(f.Text, "routes into") || strings.Contains(f.Text, "LoadBalancer") || strings.Contains(f.Text, "listens on") || strings.Contains(f.Text, "is open on")) {
 			n++
+			if strings.Contains(f.Text, collect.FromTheInternet) || strings.Contains(f.Text, "at a public address") {
+				n += 10
+			}
 		}
 	}
 	return n
@@ -379,6 +399,12 @@ func (e Engine) look(record cve.Record, c investigate.CaseFile, f Found, hits []
 			return &Verdict{Systems: []string{f.Name}, Verdict: assess.NotAffected, Packages: []string{name}, Settled: true,
 				Reason:   fmt.Sprintf("%s has the fix or never had the fault, by the kernel's own record.", name),
 				Evidence: []Evidence{{From: "CVE record", Text: record.CVEMetadata.CVEID}}}, nil
+		}
+		if says.Refused != "" {
+			return &Verdict{Systems: []string{f.Name}, Verdict: assess.NotAffected, Packages: []string{name}, Settled: true,
+				Reason: fmt.Sprintf("%s has the fault, in %s, but the kernel refuses to load it (%s). It would be affected if it were started without that setting.",
+					name, says.Refused, strings.Join(f.Kernel.Refused, ", ")),
+				Evidence: []Evidence{{From: "kernel", Text: "refuses to load " + strings.Join(f.Kernel.Refused, ", ")}}}, nil
 		}
 		facts := f.Facts(func(p collect.Package) bool { return p.Type == "kernel" })
 		if says.Fix != "" {
@@ -672,7 +698,11 @@ func (e Engine) Look(ctx context.Context, v Verdict, exploit assess.Exploit) (Ve
 }
 
 func (g *group) verdict(a assess.Assessment, exploit assess.Exploit) Verdict {
-	v := Verdict{Verdict: a.Verdict, Urgency: a.Urgency(exploit), Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, PartMissing: a.PartMissing, group: g}
+	urgency := a.Urgency(exploit)
+	if exploited := exploit == assess.Likely || exploit == assess.Confirmed; urgency == assess.Urgent && !exploited && onlyPrivate(g.facts) {
+		urgency = assess.Soon // nobody gets woken for what only the network at home can reach
+	}
+	v := Verdict{Verdict: a.Verdict, Urgency: urgency, Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, PartMissing: a.PartMissing, group: g}
 	v.Systems = names(g.systems)
 	for _, f := range g.request.Facts {
 		if f.Kind == "package" {

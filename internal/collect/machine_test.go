@@ -232,3 +232,44 @@ func TestKernelHeadersArentTheKernel(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// A block is only as good as what it blocks, so each way that one could fail has a case.
+func TestWhatTheKernelRefuses(t *testing.T) {
+	const modules = "@@loadable\nkernel/net/tls/tls.ko.zst\nkernel/net/netfilter/nf_tables.ko\nkernel/net/netfilter/nft_ct.ko\nkernel/drivers/net/tun.ko\n"
+	read := func(loaded, refused, modprobe string) Machine {
+		t.Helper()
+		m, err := parseMachine("x", "@@kernel\nLinux\n6.18.33\nx86_64\n@@loaded\n"+loaded+"\n@@builtin\nkernel/fs/ext4/ext4.ko\n"+modules+"@@modprobe\n"+modprobe+"\n@@refused\n"+refused+"\n@@end")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	for _, tt := range []struct {
+		name, loaded, refused, folder string
+		want                          Use
+	}{
+		{"refused", "", "module_blacklist=tls", "net/tls", Refused},
+		{"one of several", "", "module_blacklist=foo,tls,bar", "net/tls", Refused},
+		{"loaded before it was refused", "tls", "module_blacklist=tls", "net/tls", InUse},
+		{"part of another name", "", "module_blacklist=tls_old", "net/tls", Loadable},
+		{"one of two in the folder", "", "module_blacklist=nf_tables", "net/netfilter", Loadable},
+		{"both in the folder", "", "module_blacklist=nf_tables,nft_ct", "net/netfilter", Refused},
+		{"with a dash, which the kernel doesn't take for the same", "", "module_blacklist=nf-tables,nft-ct", "net/netfilter", Loadable},
+		{"built in", "", "module_blacklist=ext4", "fs/ext4", InUse},
+		{"no module may be loaded", "", "modules_disabled=1", "net/tls", Refused},
+		{"any module may be loaded", "", "modules_disabled=0", "net/tls", Loadable},
+		{"nothing said", "", "", "net/tls", Loadable},
+	} {
+		if got := read(tt.loaded, tt.refused, "").Kernel.Modules[tt.folder]; got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
+		}
+	}
+	if got := read("", "module_blacklist=tls", "").Module("tls").Text; !strings.Contains(got, "the kernel refuses to load it") {
+		t.Errorf("got %q", got)
+	}
+	// modprobe is only one way to load a module, and this has failed on a real machine
+	k := read("", "", "install tls /bin/false").Kernel
+	if k.Modules["net/tls"] != Loadable || k.Told["net/tls"] != "install tls /bin/false" || len(k.Refused) != 0 {
+		t.Errorf("got %+v", k)
+	}
+}

@@ -27,6 +27,12 @@ type Kernel struct {
 	// Modules says how the code in each folder of the kernel's source is used. It's empty
 	// when that couldn't be read.
 	Modules map[string]Use
+	// Refused are modules that the kernel itself won't load until it's started in another way.
+	// "every module" means all that aren't loaded yet.
+	Refused []string `json:",omitempty"`
+	// Told is what modprobe was told not to load, by folder. That has failed before, as another
+	// way of loading it may not ask modprobe.
+	Told map[string]string `json:",omitempty"`
 }
 
 // Use is how a part of the kernel is used.
@@ -36,6 +42,7 @@ const (
 	InUse      Use = "in use"          // loaded, or built in
 	Loadable   Use = "could be loaded" // even if modprobe is told not to: that has failed before
 	NoHardware Use = "no hardware"     // a driver that isn't loaded
+	Refused    Use = "refused"         // not loaded and the kernel won't load it, whoever asks
 )
 
 // Package is one piece of software.

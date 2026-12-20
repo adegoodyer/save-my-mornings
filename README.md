@@ -86,13 +86,13 @@ The [walkthrough](docs/walkthrough.md) follows one vulnerability from publicatio
 | `smm check` | look for new vulnerabilities that affect your systems |
 | `smm explain <CVE>` | assess one CVE and show the evidence |
 | `smm history [CVE]` | show past vulnerabilities and how they were resolved |
+| `smm mute <CVE>` | hide something you've dealt with until there's a fix, it gets worse or a date you set |
 | **Setup** | |
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
 | `smm sources` | manage the sources of vulnerability data |
 | **Server and collectors** | |
 | `smm login <server>` | connect the CLI to a server |
-| `smm mute <CVE>` | pause alerts for a CVE until a set date |
 | `smm upload <file>` | send a package list (SBOM) to the server |
 | `smm server` | run the server and manage collectors |
 | `smm collector` | join a server and report to it |

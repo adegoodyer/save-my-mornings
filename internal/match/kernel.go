@@ -56,7 +56,7 @@ func kernelUses(on collect.Kernel, affected []cve.Affected) bool {
 			if arch, _, ok := strings.Cut(strings.TrimPrefix(f, "arch/"), "/"); ok && strings.HasPrefix(f, "arch/") && arch != "x86" && strings.Contains(on.Version, "x86") {
 				continue
 			}
-			if use(on, f) != collect.NoHardware {
+			if u := use(on, f); u != collect.NoHardware && u != collect.Refused {
 				return true
 			}
 		}
@@ -125,22 +125,39 @@ type KernelSays struct {
 	Fixed bool     // it has the fix or never had the fault
 	Fix   string   // the version in its own series with the fix, if there is one
 	Uses  []string // how each folder with the fault is used
+	// Refused is set when all of the fault is in modules that the kernel won't load.
+	Refused string
 }
 
 // OneKernel reads a kernel record for one kernel.
 func OneKernel(r cve.Record, on collect.Kernel) KernelSays {
 	var s KernelSays
 	s.Fixed, s.Fix = kernelFixed(on.Version, r.Containers.CNA.Affected)
+	refused, files := []string{}, 0
 	for _, a := range r.Containers.CNA.Affected {
 		for _, f := range a.ProgramFiles {
 			how := "whether it's used isn't known"
+			files++
 			if len(on.Modules) > 0 {
-				how = string(use(on, f))
+				u := use(on, f)
+				how = string(u)
+				if line := on.Told[path.Dir(f)]; line != "" && u != collect.InUse {
+					how += ", though modprobe is told not to load it: " + line
+				}
+				if u == collect.Refused {
+					files--
+					if d := path.Dir(f); !slices.Contains(refused, d) {
+						refused = append(refused, d)
+					}
+				}
 			}
 			if line := path.Dir(f) + ": " + how; !slices.Contains(s.Uses, line) {
 				s.Uses = append(s.Uses, line)
 			}
 		}
+	}
+	if files == 0 && len(refused) > 0 {
+		s.Refused = strings.Join(refused, ", ")
 	}
 	return s
 }

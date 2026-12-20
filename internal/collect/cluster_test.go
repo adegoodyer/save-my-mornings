@@ -1,8 +1,12 @@
 package collect
 
 import (
+	"context"
+	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,7 +36,9 @@ esac
 	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return Clusters{Command: path}, log
+	return Clusters{Command: path, Lookup: func(_ context.Context, host string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("192.168.1.10")}, nil
+	}}, log
 }
 
 func system(t *testing.T, c Cluster, name string) Inventory {
@@ -65,7 +71,7 @@ func TestClusterFacts(t *testing.T) {
 			"package: libssl3t64 3.5.4-1 (deb package, on debian 13.2, from source package openssl)",
 			"os: debian 13.2, C library libc6 2.41-12, in container image acme/shop:2.4",
 			"the container is started with: nginx -g daemon off; --token=[removed]",
-			"exposure: routes into the cluster lead to it (2), so it's reachable from outside",
+			"exposure: routes into the cluster lead to it (2), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet",
 			"exposure: a LoadBalancer Service leads to it, at a public address",
 			"exposure: network policies (1) limit",
 		}},
@@ -105,6 +111,55 @@ func TestClusterFacts(t *testing.T) {
 	}
 	if text := db.Context[len(db.Context)-1].Text; !strings.Contains(text, "any pod in the cluster can connect") {
 		t.Errorf("db: %q", text)
+	}
+}
+
+func TestWhereRoutesComeFrom(t *testing.T) {
+	addresses := map[string][]string{
+		"home.example.com": {"192.168.1.10"}, "vpn.example.com": {"100.100.1.1"}, "local.example.com": {"fd00::1", "::ffff:10.0.0.1"},
+		"www.example.com": {"203.0.113.7"}, "both.example.com": {"10.0.0.1", "2001:db8::1"}, "empty.example.com": {},
+	}
+	c := Clusters{Lookup: func(_ context.Context, host string) ([]netip.Addr, error) {
+		found, ok := addresses[host]
+		if !ok {
+			return nil, errors.New("no such host")
+		}
+		var out []netip.Addr
+		for _, a := range found {
+			out = append(out, netip.MustParseAddr(a))
+		}
+		return out, nil
+	}}
+	for name, tt := range map[string]struct {
+		hosts []string
+		want  origin
+	}{
+		"at home": {[]string{"home.example.com"}, privateOrigin}, "on a VPN": {[]string{"vpn.example.com"}, privateOrigin}, "private, both kinds": {[]string{"local.example.com"}, privateOrigin},
+		"public": {[]string{"www.example.com"}, publicOrigin}, "public by one address": {[]string{"both.example.com"}, publicOrigin}, "public by one name": {[]string{"home.example.com", "www.example.com", "gone.example.com"}, publicOrigin},
+		"no such name": {[]string{"gone.example.com"}, unknownOrigin}, "one of them unknown": {[]string{"gone.example.com", "home.example.com"}, unknownOrigin}, "no address": {[]string{"empty.example.com"}, unknownOrigin}, "any name at all": {nil, unknownOrigin},
+	} {
+		if got := c.origins(t.Context(), map[string][]string{"r": tt.hosts})["r"]; got != tt.want {
+			t.Errorf("%s: got %d, want %d", name, got, tt.want)
+		}
+	}
+	at := map[string]origin{"home": privateOrigin, "www": publicOrigin, "what": unknownOrigin}
+	for want, routes := range map[origin][]string{privateOrigin: {"home"}, unknownOrigin: {"home", "what"}, publicOrigin: {"home", "what", "www"}} {
+		if got := whereFrom(routes, at); got != want {
+			t.Errorf("%v: got %d, want %d", routes, got, want)
+		}
+	}
+}
+
+func TestRouteHosts(t *testing.T) {
+	for spec, want := range map[string][]string{
+		`{"rules":[{"host":"a.example.com"},{"http":{}}]}`:                                                   {"a.example.com"},
+		"{\"routes\":[{\"match\":\"(Host(`a.example.com`) || Host(`b.example.com`)) && PathPrefix(`/`)\"}]}": {"a.example.com", "b.example.com"},
+		`{"hostnames":["c.example.com"],"rules":[{"backendRefs":[]}]}`:                                       {"c.example.com"},
+		"{\"routes\":[{\"match\":\"PathPrefix(`/`)\"}]}":                                                     nil,
+	} {
+		if got := routeHosts(object{Spec: []byte(spec)}); !slices.Equal(got, want) {
+			t.Errorf("%s: got %q", spec, got)
+		}
 	}
 }
 

@@ -339,7 +339,7 @@ func (k *checking) refresh(ctx context.Context, ids []string, lists map[string][
 		c := candidate{record: r, hits: perSystem(len(k.found), append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...))}
 		for i, f := range k.found {
 			v, ok := k.current[id][f.Name]
-			if !ok || !open(v) || len(c.hits[i]) == 0 {
+			if !ok || !v.Open() || len(c.hits[i]) == 0 {
 				continue
 			}
 			if _, settled := says.Settle(f.OS, c.hits[i]); settled || says.FixFor(f.OS, c.hits[i][0]) != v.Fix {
@@ -413,18 +413,11 @@ func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, a
 
 // due reports whether an open verdict deserves another look: an exploit turned up.
 func (k *checking) due(ctx context.Context, id string, r cve.Record, v store.Verdict) bool {
-	if !open(v) {
+	if !v.Open() {
 		return false
 	}
-	return worse(k.Sources.Known(ctx, r), k.known[id].Exploit)
+	return assess.Worse(k.Sources.Known(ctx, r), k.known[id].Exploit)
 }
-
-func worse(a, b assess.Exploit) bool {
-	rank := []assess.Exploit{assess.NoneKnown, assess.Claimed, assess.Likely, assess.Confirmed}
-	return slices.Index(rank, a) > max(0, slices.Index(rank, b))
-}
-
-func open(v store.Verdict) bool { return v.Verdict == assess.Affected || v.Verdict == assess.NotSure }
 
 // packages says which versions a verdict is about.
 func (k *checking) packages(r cve.Record, f Found, hits []collect.Package) string {
@@ -432,31 +425,51 @@ func (k *checking) packages(r cve.Record, f Found, hits []collect.Package) strin
 		if f.Kernel == nil {
 			return ""
 		}
-		return "Linux " + f.Kernel.Version
+		return kernelNow(f)
 	}
 	p := named(hits)
 	slices.Sort(p)
 	return strings.Join(p, ", ")
 }
 
+// kernelNow is a kernel with what it refuses to load, as taking that out matters as much as
+// another version.
+func kernelNow(f Found) string {
+	s := "Linux " + f.Kernel.Version
+	if len(f.Kernel.Refused) > 0 {
+		s += ", refuses " + strings.Join(f.Kernel.Refused, " ")
+	}
+	return s
+}
+
 // changed gives CVEs with an open verdict on a system whose packages aren't what they were.
 func (k *checking) changed() []string {
-	installed := map[string]map[string]bool{}
+	installed, kernels := map[string]map[string]bool{}, map[string]string{}
 	for _, f := range k.found {
 		has := map[string]bool{}
 		for _, p := range f.Packages {
 			has[strings.TrimSpace(p.Name+" "+p.Version)] = true
 		}
-		if f.Kernel != nil {
-			has["Linux "+f.Kernel.Version] = true
-		}
 		installed[f.Name] = has
+		if f.Kernel != nil {
+			kernels[f.Name] = kernelNow(f)
+		}
 	}
 	var out []string
 	for id, systems := range k.current {
 		for name, v := range systems {
 			has, there := installed[name]
-			if !open(v) || k.down[v.Source] || k.reaches[v.Source] == (store.Reach{}) {
+			onKernel := strings.HasPrefix(v.Packages, "Linux ")
+			// a kernel that isn't affected for what it refuses to load is, once that's gone
+			refused := onKernel && strings.Contains(v.Packages, "refuses")
+			if !v.Open() && !refused || k.down[v.Source] || k.reaches[v.Source] == (store.Reach{}) {
+				continue
+			}
+			if onKernel && there {
+				if kernels[name] != v.Packages {
+					out = append(out, id)
+					break
+				}
 				continue
 			}
 			if !there || slices.ContainsFunc(strings.Split(v.Packages, ", "), func(p string) bool { return p != "" && !has[p] }) {
@@ -478,7 +491,7 @@ func (k *checking) oldest(already map[string]bool) []string {
 			continue
 		}
 		for _, v := range systems {
-			if open(v) {
+			if v.Open() {
 				out = append(out, id)
 				break
 			}

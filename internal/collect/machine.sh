@@ -25,6 +25,11 @@ echo "@@modprobe"
 cat /etc/modprobe.d/*.conf /run/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf /lib/modprobe.d/*.conf 2>/dev/null |
 	grep -E '^[[:space:]]*(install|blacklist)[[:space:]]'
 
+# only what stops modules from loading: the rest of the command line can hold secrets
+echo "@@refused"
+tr ' ' '\n' </proc/cmdline 2>/dev/null | grep '^module_blacklist='
+echo "modules_disabled=$(cat /proc/sys/kernel/modules_disabled 2>/dev/null)"
+
 echo "@@cpu"
 grep -m 1 -iE '^(flags|features)[[:space:]]*:' /proc/cpuinfo 2>/dev/null
 

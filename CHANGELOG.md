@@ -7,5 +7,6 @@
 - `smm explain <CVE>`: checks whether one CVE or GitHub advisory affects this machine, a server over SSH, a cluster, a repository or an image. It gives a verdict for each with the reason, the fix and, with `--evidence`, what it rests on
 - `smm config`: a settings file with your systems and Claude login in profiles. `init` sets it up by asking, `list` shows where each setting comes from
 - `smm doctor`: finds what would stop `smm` from working and says how to fix it
+- `smm mute`: hides something you've dealt with. It comes back when there's a fix, when it gets worse or when the time is up
 - requirements, design, acceptance tests and roadmap, for a local CLI first, then a server with collectors
 - how Claude is used, the measurements behind the design, a walkthrough and the configuration

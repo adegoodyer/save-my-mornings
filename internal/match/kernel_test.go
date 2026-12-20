@@ -2,6 +2,7 @@ package match
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -76,5 +77,31 @@ func TestKernelSorts(t *testing.T) {
 	}
 	if safe.Fixed != 1 || len(safe.Open) != 0 || blocked.Unused != 1 || len(blocked.Open) != 0 {
 		t.Errorf("safe: %+v, blocked: %+v", safe, blocked)
+	}
+}
+
+func TestOneKernelThatRefuses(t *testing.T) {
+	on := collect.Kernel{Version: "6.18.33", Modules: map[string]collect.Use{"net/tls": collect.Refused, "net/bonding": collect.Loadable, "drivers/net": collect.NoHardware}, Told: map[string]string{"net/bonding": "install bonding /bin/false"}}
+	for _, tt := range []struct {
+		name    string
+		files   []string
+		refused string
+		uses    string
+	}{
+		{"all of it", []string{"net/tls/tls_sw.c", "net/tls/tls_main.c"}, "net/tls", "net/tls: refused"},
+		{"some of it is elsewhere", []string{"net/tls/tls_sw.c", "net/core/skbuff.c"}, "", "net/core: in use"},
+		{"some could be loaded", []string{"net/tls/tls_sw.c", "net/bonding/bond.c"}, "", "net/bonding: could be loaded, though modprobe is told not to load it: install bonding /bin/false"},
+		{"a driver beside it", []string{"net/tls/tls_sw.c", "drivers/net/tun.c"}, "", "drivers/net: no hardware"},
+		{"no files named", nil, "", ""},
+	} {
+		r := cve.Record{}
+		r.Containers.CNA.Affected = []cve.Affected{{ProgramFiles: tt.files}}
+		got := OneKernel(r, on)
+		if got.Refused != tt.refused || !strings.Contains(strings.Join(got.Uses, "; "), tt.uses) {
+			t.Errorf("%s: got %+v", tt.name, got)
+		}
+	}
+	if got := OneKernel(cve.Record{}, collect.Kernel{Version: "6.18.33"}); got.Refused != "" {
+		t.Errorf("with nothing known: %+v", got)
 	}
 }
