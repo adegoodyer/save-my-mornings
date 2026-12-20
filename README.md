@@ -158,6 +158,21 @@ smm explain CVE-2021-44228 ssh:web1 nginx:1.29
 
 The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
 
+### Asking Questions in Claude Code
+If you use Claude Code, you can ask about your vulnerabilities in plain English instead of reading through the output. Install the plugin by typing this into Claude Code:
+
+```
+/plugin install smm --marketplace adegoodyer/save-my-mornings
+```
+
+You can then ask things like these in any session:
+
+- What should I fix first?
+- Why is nginx on the shop marked urgent?
+- I read about CVE-2021-44228. Do we need to worry about it?
+
+Claude Code asks for your permission the first time. The answers come from what `smm` has already found, so they're quick and don't start a new check. [How Claude is used](docs/claude.md#asking-questions-in-chat) explains what it's allowed to do.
+
 ## Limits
 - **It only reports**: `smm` never changes a system, so applying the fix is up to you
 - **It only knows about published vulnerabilities**: it can't detect an attack that uses one nobody has reported yet

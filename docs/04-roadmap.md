@@ -42,7 +42,7 @@ Release: **1.0**
 | ✅ 2026-12-20 | 1.16 | **what daily use showed**: see a kernel module that's blocked on purpose, say whether a route leads from the internet or only a private network, `mute` what's dealt with until a fix comes out |
 | ✅ 2026-12-20 | 1.17 | `sources`: follow the security advisories of GitHub projects, because [about half of them](measurements.md#security-advisories-without-a-cve-number) never get a CVE number. `sources suggest` finds projects worth following based on what you run |
 | ⬜ | 1.18 | two weeks of daily use, then the acceptance tests |
-| ⬜ | 1.19 | the Claude Code skill: ask about a verdict in chat |
+| ✅ 2026-12-20 | 1.19 | the Claude Code skill: [ask about a verdict in chat](claude.md#asking-questions-in-chat) |
 | ✅ 2026-12-20 | 1.20 | read a few [named settings](02-design.md#settings-of-programs-in-a-cluster) of Argo CD, Cilium, CoreDNS and Traefik, because many vulnerabilities only matter when an optional feature is turned on |
 | ✅ 2026-12-20 | 1.21 | **less noise**: vulnerabilities that [probably don't affect you](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) no longer sit beside the ones that need an upgrade |
 | ✅ 2026-12-20 | 1.22 | judge open vulnerabilities again when the rules change, so that improvements reach what's already on the list |

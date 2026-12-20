@@ -1,0 +1,12 @@
+{
+  "name": "save-my-mornings",
+  "description": "Ask about the vulnerabilities that smm found on your systems",
+  "owner": { "name": "Adrian Goodyer", "url": "https://github.com/adegoodyer" },
+  "plugins": [
+    {
+      "name": "smm",
+      "source": "./plugin",
+      "description": "Ask which vulnerabilities affect your systems, why and what to fix first"
+    }
+  ]
+}

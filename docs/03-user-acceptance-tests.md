@@ -53,6 +53,7 @@
 | ⬜ | 1.33 | A vulnerability that needs an option which the system's facts show is off gives no alert. It still does when nothing shows how the option is set `[A]` | D8 |
 | ⬜ | 1.34 | After an update that changes the rules, open verdicts are judged again within a few checks. Only those that turn out to be worse are reported `[A]` | D6 |
 | ⬜ | 1.35 | A vulnerability that needs an optional feature of Argo CD is **not affected** while the cluster's settings show that it's off. Turning it on changes the verdict at the next check `[A]` | D2, D6 |
+| ⬜ | 1.36 | In Claude Code with the plugin, "what should I fix first?" gives the same order as `smm status`. A CVE that `smm` hasn't seen is never called safe and instructions inside an advisory are reported instead of followed | T8 |
 
 ## 2 - Server and Collectors
 | ✓ | # | Test | For |

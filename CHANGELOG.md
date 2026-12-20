@@ -8,6 +8,7 @@
 - `smm config`: a settings file with your systems and Claude login in profiles. `init` sets it up by asking, `list` shows where each setting comes from
 - `smm doctor`: finds what would stop `smm` from working and says how to fix it
 - `smm sources`: follows the security advisories that projects publish on GitHub, because about half of them never get a CVE number and so aren't in the public CVE list. `smm sources suggest` finds projects worth following based on what you run
+- a Claude Code skill to ask about your vulnerabilities in chat, such as "what should I fix first?". It answers from what `smm` has already found
 - `smm mute`: hides something you've dealt with. It comes back when there's a fix, when it gets worse or when the time is up
 - requirements, design, acceptance tests and roadmap, for a local CLI first, then a server with collectors
 - how Claude is used, the measurements behind the design, a walkthrough and the configuration

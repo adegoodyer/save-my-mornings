@@ -53,6 +53,11 @@ tasks:
     cmds:
       - go run ./internal/replay/score {{.CLI_ARGS}}
 
+  ask:
+    desc: Try out the Claude Code skill on made-up systems, with your Claude login (pass flags after --, such as -runs 3 -show)
+    cmds:
+      - go run ./internal/ask {{.CLI_ARGS}}
+
   facts:
     desc: Show what's collected from an image, folder or machine, such as task facts -- -names nginx nginx:1.29.3
     cmds:

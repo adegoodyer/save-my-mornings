@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -187,18 +188,20 @@ func unmuted(ctx context.Context, st *store.Store, changed []store.Verdict, at t
 
 func newHistory(app *App) *cobra.Command {
 	var profile string
-	var asJSON bool
+	var asJSON, evidence bool
 	cmd := &cobra.Command{
 		Use:   "history [CVE]",
 		Short: "Show what was found and how it ended",
-		Args:  cobra.MaximumNArgs(1),
+		Example: `  smm history
+  smm history CVE-2021-44228 --evidence`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, st, err := open(profile)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			w := &page{out: app.Out, colour: app.Colour && !asJSON}
+			w := &page{out: app.Out, colour: app.Colour && !asJSON, evidence: evidence}
 			if len(args) == 1 {
 				return w.story(cmd.Context(), st, cve.Tidy(args[0]), asJSON)
 			}
@@ -206,6 +209,7 @@ func newHistory(app *App) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVarP(&profile, "profile", "p", "", "which profile in your settings file")
+	cmd.Flags().BoolVarP(&evidence, "evidence", "e", false, "with a CVE, also show what the present verdicts rest on")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print it as JSON")
 	return cmd
 }
@@ -675,17 +679,65 @@ func (p *page) story(ctx context.Context, st *store.Store, id string, asJSON boo
 	}
 	var order []moment
 	systems := map[moment][]string{}
+	now := map[string]store.Verdict{} // the last for each system
 	for _, v := range all {
 		m := moment{v.At.Local().Format("2006-01-02 15:04"), words[v.Verdict], detail(v).Reason}
 		if systems[m] == nil {
 			order = append(order, m)
 		}
 		systems[m] = append(systems[m], v.System)
+		now[v.System] = v
 	}
 	for _, m := range order {
 		p.line("%s  %s  %s", m.at, m.verdict, short(systems[m]))
 		margin := strings.Repeat(" ", len(m.at)+2)
 		p.wrappedTo(margin, margin, m.reason)
 	}
+	if p.evidence {
+		p.restsOn(now)
+	}
 	return nil
+}
+
+// restsOn shows the evidence for the verdicts that hold now. Systems that got theirs from
+// another have none of their own.
+func (p *page) restsOn(now map[string]store.Verdict) {
+	same := map[string][]string{}
+	what := map[string]triage.Verdict{}
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		if d := detail(now[name]); len(d.Evidence) > 0 {
+			k := now[name].At.String() + d.Reason
+			same[k], what[k] = append(same[k], name), d
+		}
+	}
+	for _, v := range now {
+		if v.Exploit != "" {
+			p.line("\nExploit: %s", v.Exploit)
+			break
+		}
+	}
+	p.line("\n%s", p.paint(bold, "What the present verdicts rest on"))
+	if len(same) == 0 {
+		p.line("Nothing is kept for these. For a new verdict with its evidence: smm explain")
+	}
+	for _, k := range slices.Sorted(maps.Keys(same)) {
+		d := what[k]
+		says := words[d.Verdict]
+		if d.Unlikely && d.Verdict == assess.NotSure {
+			says += ", but unlikely"
+		}
+		if when := map[assess.Urgency]string{assess.Urgent: "urgent", assess.Soon: "soon", assess.Later: "can wait"}[d.Urgency]; when != "" {
+			says += ", " + when
+		}
+		p.line("%s  %s", short(same[k]), says)
+		if d.Fix != "" {
+			p.wrapped("   "+p.paint(bold, "Fix: "), d.Fix)
+		}
+		if d.Verdict == assess.NotSure && d.Check != "" {
+			p.wrapped("   To settle it: ", toSettle(d.Check))
+		}
+		for _, e := range d.Evidence {
+			p.wrapped("   "+p.paint(faint, "· "+clean(e.From)+": "), "“"+e.Text+"”")
+		}
+	}
 }

@@ -27,8 +27,11 @@ internal/
     score/           runs the assessor on them
   store/             the database: verdicts, runs and what code dropped
   triage/            joins them all up: one CVE or everything new to a verdict for each system
+  ask/               tries out the Claude Code skill on made-up systems
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
+plugin/              the Claude Code plugin, with the skill that answers questions in chat
+.claude-plugin/      makes this repository a place to install the plugin from
 scripts/             checks for the docs, comparison with other scanners
 testdata/replay/     past vulnerabilities, hour by hour, to tune the assessor
 testdata/parts/      faults in one part of a package that's split up, with traps
@@ -52,6 +55,7 @@ task casefile -- CVE-2025-49844             # what public sources say. Add -rese
 task lookback -- ~/.local/state/smm/<profile>   # score what daily checks said
 task names               # known packages against what CVE records call them. One Claude call
 task replay              # score the assessor. Uses your Claude login, about 26 calls
+task ask                 # try out the Claude Code skill. Uses your Claude login, 8 questions
 ```
 
 ## Rules
@@ -61,6 +65,7 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 - `internal/collect/machine.sh` only reads, without root, in any `sh`. Try a change on Debian, Alpine and a Red Hat system
 - test data is made up. Never save a real cluster's or machine's answer in the repo
 - tests never call Claude or the internet. `task replay` does: run it after changing anything in `internal/assess`, then again with `-- -cases testdata/parts/unseen -runs 3`. Run `task names` after `internal/match`
+- after changing the [skill](plugin/skills/ask/SKILL.md) or what `smm status` and `smm history` print, run `task ask -- -runs 2`. To try it in a session of your own: `claude --plugin-dir plugin`
 - a source that fails or changes its form has to show as a gap. Never read it as empty
 - a new way to say "not affected" needs a test for each way it could be wrong
 - dropping a CVE for its version happens without anyone seeing it. When in doubt, don't drop it
@@ -70,8 +75,9 @@ task replay              # score the assessor. Uses your Claude login, about 26 
 
 ## Releasing
 1. rename `[Unreleased]` in the changelog to the version, such as `## [0.1.0] - 2027-01-31`, then start a new one above it
-2. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
-3. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`
+2. if anything in `plugin/` changed, raise `version` in `plugin/.claude-plugin/plugin.json`, as nobody gets the change without that
+3. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
+4. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`
 
 ## Dependencies
 - [renovate.json](renovate.json) covers Go modules, `mise.toml`, `tools/go.mod` and the GitHub Actions
