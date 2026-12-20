@@ -20,6 +20,9 @@
 - [Workflows](#workflows)
 - [Commands](#commands)
 - [Installation](#installation)
+  - [Installing smm](#installing-smm)
+  - [Installing the Claude Code Plugin](#installing-the-claude-code-plugin)
+  - [Which Claude Account It Uses](#which-claude-account-it-uses)
 - [Limits](#limits)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
@@ -125,6 +128,9 @@ Run `smm <command> --help` for the options each one takes.
 | `smm collector` | report on the system it runs on to a server |
 
 ## Installation
+There are two parts to install. `smm` itself is the command-line tool that does all the work. The plugin for Claude Code is optional and lets you ask questions about what `smm` has found.
+
+### Installing smm
 There's no release yet but you can install the current version with Go. You'll need:
 
 - [Go](https://go.dev/doc/install)
@@ -158,18 +164,21 @@ smm explain CVE-2021-44228 ssh:web1 nginx:1.29
 
 The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
 
-### Which Claude Account It Uses
-`smm` asks Claude its questions through Claude Code, using the account you're already logged in to there. It works with a Pro, Max, Ultra, Team or Enterprise plan. What it uses counts towards the normal limits of your plan, in the same way as using Claude Code yourself, so there's no API key to create and no credits to buy. If you reach your plan's limits, `smm` lists what it couldn't assess and continues with it in a later check. The exception is if you've turned on extra paid usage for your Claude account, which it would then use.
+### Installing the Claude Code Plugin
+A plugin is an add-on for [Claude Code](https://code.claude.com/docs), Anthropic's coding assistant. It teaches Claude Code how to do something it couldn't do by itself. Without this one, Claude knows about vulnerabilities in general but has no idea which of them affect you. With it, Claude can look up what `smm` has found on your systems and answer from that.
 
-How much it uses depends on how many systems you have and what's been published. With one Kubernetes cluster, a server and a laptop, the first check asked 364 questions and a normal morning takes between 0 and 60. Each check tells you how many it asked and you can [set a limit](docs/configuration.md#settings) if you need one.
+This means you can ask about your own infrastructure in plain English, in the same place as you do your other work, instead of running commands and reading through the output. For example:
 
-If you'd rather pay for what you use, Claude Code also accepts an API key from the [Claude Console](https://platform.claude.com) in the `ANTHROPIC_API_KEY` environment variable. It can use Claude through Amazon Bedrock, Google Cloud and Microsoft Foundry too. `smm` uses whatever Claude Code is set up with, but so far it has only been tested with a plan.
+- Which CVEs affect my infrastructure?
+- Are any of my systems vulnerable to a known exploit?
+- Which vulnerabilities need fixing first and which have no fix yet?
+- Is anything that's open to the internet vulnerable?
+- Why is nginx on the shop marked urgent?
+- I read about CVE-2021-44228. Does it affect us?
 
-> [!WARNING]
-> If `ANTHROPIC_API_KEY` is set when you run `smm`, Claude Code uses that key and you're charged for it, even if you're logged in to a plan. To use your plan, run `unset ANTHROPIC_API_KEY` first. The [Claude Code documentation](https://code.claude.com/docs/en/authentication) explains the order in which it chooses an account.
+You can also carry on from the answer, such as by asking Claude to help you with the upgrade it recommends.
 
-### Asking Questions in Claude Code
-If you use Claude Code, you can ask about your vulnerabilities in plain English instead of reading through the output. Install the plugin by typing this into Claude Code:
+The plugin needs `smm` to be installed and to have run at least one check, because it only reads the results. To install it, type this into Claude Code:
 
 ```
 /plugin install smm --marketplace adegoodyer/save-my-mornings
@@ -182,16 +191,17 @@ claude plugin marketplace add adegoodyer/save-my-mornings
 claude plugin install smm@save-my-mornings
 ```
 
-You can then ask things like these in any session:
+Then start a new Claude Code session and ask one of the questions above. It asks for your permission the first time. The plugin contains a single set of instructions and nothing that runs by itself. It can read what `smm` has found without asking you each time, but starting a new check or changing anything still needs your permission. [How Claude is used](docs/claude.md#asking-questions-in-chat) explains this in more detail.
 
-- Which CVEs affect my infrastructure?
-- Are any of my systems vulnerable to a known exploit?
-- Which vulnerabilities need fixing first and which have no fix yet?
-- Is anything that's open to the internet vulnerable?
-- Why is nginx on the shop marked urgent?
-- I read about CVE-2021-44228. Does it affect us?
+### Which Claude Account It Uses
+`smm` asks Claude its questions through Claude Code, using the account you're already logged in to there. It works with a Pro, Max, Ultra, Team or Enterprise plan. What it uses counts towards the normal limits of your plan, in the same way as using Claude Code yourself, so there's no API key to create and no credits to buy. If you reach your plan's limits, `smm` lists what it couldn't assess and continues with it in a later check. The exception is if you've turned on extra paid usage for your Claude account, which it would then use.
 
-Claude Code asks for your permission the first time. The answers come from what `smm` has already found, so they're quick and don't start a new check. [How Claude is used](docs/claude.md#asking-questions-in-chat) explains what it's allowed to do.
+How much it uses depends on how many systems you have and what's been published. With one Kubernetes cluster, a server and a laptop, the first check asked 364 questions and a normal morning takes between 0 and 60. Each check tells you how many it asked and you can [set a limit](docs/configuration.md#settings) if you need one.
+
+If you'd rather pay for what you use, Claude Code also accepts an API key from the [Claude Console](https://platform.claude.com) in the `ANTHROPIC_API_KEY` environment variable. It can use Claude through Amazon Bedrock, Google Cloud and Microsoft Foundry too. `smm` uses whatever Claude Code is set up with, but so far it has only been tested with a plan.
+
+> [!WARNING]
+> If `ANTHROPIC_API_KEY` is set when you run `smm`, Claude Code uses that key and you're charged for it, even if you're logged in to a plan. To use your plan, run `unset ANTHROPIC_API_KEY` first. The [Claude Code documentation](https://code.claude.com/docs/en/authentication) explains the order in which it chooses an account.
 
 ## Limits
 - **It only reports**: `smm` never changes a system, so applying the fix is up to you
