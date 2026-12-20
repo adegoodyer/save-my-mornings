@@ -443,7 +443,7 @@ func (p *page) summary(s Summary, all bool, now time.Time) {
 }
 
 func (p *page) item(i Item) {
-	mark, colour, what := "?", yellow, "not sure"
+	mark, colour, what := "?", yellow, "inconclusive"
 	if i.Verdict == assess.Affected {
 		mark, colour, what = "✗", red, "affected"
 	}
@@ -600,7 +600,7 @@ func (p *page) sarif(s Summary, version string) error {
 		"results": results}}})
 }
 
-var words = map[assess.Verdict]string{assess.Affected: "affected", assess.NotAffected: "not affected", assess.NotSure: "not sure", assess.Unrelated: "other software", triage.Gone: "gone"}
+var words = map[assess.Verdict]string{assess.Affected: "affected", assess.NotAffected: "not affected", assess.NotSure: "inconclusive", assess.Unrelated: "other software", triage.Gone: "gone"}
 
 func (p *page) history(ctx context.Context, st *store.Store, asJSON bool) error {
 	all, err := st.CVEs(ctx)

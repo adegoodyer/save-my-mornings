@@ -34,7 +34,7 @@ names or:
   ./folder          a repository
   registry/app:1.2  a container image
 
-It only reads. If it isn't sure, it may offer to read one more setting.
+It only reads. If the answer is inconclusive, it may offer to read one more setting.
 
 Exit codes: 0 nothing needs you, 1 something does, 2 it couldn't be checked everywhere.`,
 		Example: `  smm explain CVE-2021-44228
@@ -267,7 +267,7 @@ func (p *page) systems(r triage.Report) {
 var anImage = regexp.MustCompile(`\bimage \S+`)
 
 func (p *page) verdict(v triage.Verdict) {
-	mark, colour, what := "?", yellow, "not sure"
+	mark, colour, what := "?", yellow, "inconclusive"
 	switch v.Verdict {
 	case assess.Affected:
 		mark, colour, what = "✗", red, "affected"

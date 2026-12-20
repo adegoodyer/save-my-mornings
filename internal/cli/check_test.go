@@ -82,7 +82,7 @@ func TestStatus(t *testing.T) {
 	}
 	for _, want := range []string{
 		"1 urgent, 1 soon\n", "✗  nginx  affected, urgent\n   web\n   2 CVEs: CVE-2031-1001, CVE-2031-1002\n", "Fix: upgrade to 2",
-		"?  curl  not sure\n   lab: shop/web\n   CVE-2031-1003: Leak in curl\n", "1 more can wait", "Linux 6.1 on web", "!  lab: a/b  not checked", "Checked 2 hours ago: 3 of 4 systems",
+		"?  curl  inconclusive\n   lab: shop/web\n   CVE-2031-1003: Leak in curl\n", "1 more can wait", "Linux 6.1 on web", "!  lab: a/b  not checked", "Checked 2 hours ago: 3 of 4 systems",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
@@ -237,7 +237,7 @@ func TestHistoryWithItsEvidence(t *testing.T) {
 		t.Errorf("without it:\n%s\nwith it:\n%s", plain, out)
 	}
 	_, rest, _ := strings.Cut(out, "rest on\n")
-	if want := "web  not sure, soon\n   Fix: Upgrade to 2.\n   To settle it: see if this is running: nginx\n   · setting: “http3 off”\n   · cve-record (vendor): “only with HTTP/3”\n"; rest != want {
+	if want := "web  inconclusive, soon\n   Fix: Upgrade to 2.\n   To settle it: see if this is running: nginx\n   · setting: “http3 off”\n   · cve-record (vendor): “only with HTTP/3”\n"; rest != want {
 		t.Errorf("got:\n%s\nwant:\n%s", rest, want)
 	}
 }

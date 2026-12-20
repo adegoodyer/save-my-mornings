@@ -62,7 +62,7 @@ A **system** is anything you've asked `smm` to check: a server, a container, a K
 | --- | --- |
 | **affected** | the vulnerable software is there without the fix |
 | **not affected** | there's evidence from a trusted source that the system is safe |
-| **not sure** | something is missing, so it could go either way |
+| **inconclusive** | something is missing, so it could go either way |
 
 There's a fourth verdict, **unrelated**, for when the vulnerability turns out to be in different software with a similar name. Nginx Proxy Manager, for example, isn't nginx. It's treated like "not affected" but the reason is different.
 
@@ -121,7 +121,7 @@ Sometimes you've done what you can and are waiting for a fix. You might have tur
 It only covers what's open at that moment. A new vulnerability in the same software is still shown, as is the same vulnerability on another system. It also comes back by itself and tells you why, when any of these happens:
 
 - the distribution releases a fix
-- it gets worse, such as by becoming more urgent or by **not sure** turning into **affected**
+- it gets worse, such as by becoming more urgent or by **inconclusive** turning into **affected**
 - its CVE record changes and no distribution has a fix, because that's where a fix would be announced
 - the time is up. You can choose how long with `--for 14d` or `--until 2031-03-01` and the longest is 90 days
 
@@ -132,10 +132,10 @@ It only covers what's open at that moment. A new vulnerability in the same softw
 
 It's more thorough than the daily check in two ways. It doesn't drop anything for having a fixed version, because you asked about this one and deserve to see why. It also searches the web for every vulnerability that the distribution's records can't settle.
 
-When it isn't sure, it first looks for the answer in what it has already read. If it isn't there, it offers to look:
+When the answer is inconclusive, it first looks for the answer in what it has already read. If it isn't there, it offers to look:
 
 ```
-?  wiki  not sure
+?  wiki  inconclusive
    Can't see if HTTP/3 is on.
 
 Check nginx's listen setting on wiki now? This only reads it. [Y/n]
@@ -181,7 +181,7 @@ The software inside each container comes from [Trivy Operator](https://aquasecur
 How a container can be reached decides how urgent a problem is. `smm` looks at the routes into the cluster and works out whether they lead from the internet or only from a private network by looking up their names in DNS. If it can't tell, it says so. It can't see tunnels, such as those from Cloudflare, so it never treats the absence of a route as proof that something is unreachable.
 
 ### Settings of Programs in a Cluster
-Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **not sure**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
+Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **inconclusive**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
 
 | Program | What it is | Where `smm` looks | What it reads |
 | --- | --- | --- | --- |
@@ -279,7 +279,7 @@ An advisory goes through the same steps as a CVE. It's matched with what you run
 
 - **Old advisories count too.** For CVEs, `smm` concentrates on what's new. For a project you follow, it looks at the newest 100 advisories whatever their age, because nothing else would have told you about an old one that still affects you. Most of them are already fixed in the version you run, so ordinary code rules those out by comparing versions. It's more careful when the only version it has comes from an image's name, because some images have a numbering of their own.
 - **A project's images are treated as one piece of software.** Harbor, for example, is a container registry made up of several images that are upgraded together. They get one entry between them instead of one each.
-- **Code that's reused in another program doesn't cause an alert by itself.** Prometheus, a monitoring system, contains some code from its companion program Alertmanager but doesn't run Alertmanager's server. If the vulnerability seems to be in a part that isn't there, the verdict is **not sure** and it's listed as something that can wait. The same rule applies to [packages that are split into parts](#when-only-part-of-the-software-is-installed).
+- **Code that's reused in another program doesn't cause an alert by itself.** Prometheus, a monitoring system, contains some code from its companion program Alertmanager but doesn't run Alertmanager's server. If the vulnerability seems to be in a part that isn't there, the verdict is **inconclusive** and it's listed as something that can wait. The same rule applies to [packages that are split into parts](#when-only-part-of-the-software-is-installed).
 - **There's less evidence to work with.** The public lists of exploits and the records kept by Linux distributions are organised by CVE number, so they can't say anything about these advisories. `smm` relies on what the project says and searches the web for anything that would lead to an alert.
 - **A CVE number takes over.** If an advisory is given one later, `smm` closes the entry for the advisory and continues with the CVE.
 
@@ -352,7 +352,7 @@ To deal with this, `smm` lists all the related packages on the system. If the ve
 It stops short of calling the system safe, because a package's name doesn't always tell you what's inside. SUSE has a package called `qemu-block-dmg` for reading a type of disk image, but another package can read them without it. An answer that's based on this list can never be "not affected", whatever Claude says.
 
 ### When a Vulnerability Is Unlikely to Affect You
-**Not sure** covers two very different situations. Sometimes information is missing, so you may well be affected and should look into it. At other times the evidence points away from your system but falls short of proof. A morning list that mixes the two soon gets ignored, so `smm` treats the second kind as **unlikely**. The verdict is still **not sure** and you can see it with `smm status --all` but it isn't shown as something that needs you.
+**Inconclusive** covers two very different situations. Sometimes information is missing, so you may well be affected and should look into it. At other times the evidence points away from your system but falls short of proof. A morning list that mixes the two soon gets ignored, so `smm` treats the second kind as **unlikely**. The verdict is still **inconclusive** and you can see it with `smm status --all` but it isn't shown as something that needs you.
 
 There are three reasons for calling something unlikely:
 
@@ -380,7 +380,7 @@ It does decide how soon you need to know. This depends on the verdict, what an a
 | **urgent** | you're affected and an exploit is likely or confirmed |
 | **urgent** | you're affected, an attacker could take control or read your data and the system can be reached over the network, unless that's known to be only a private one |
 | **soon** | you're affected and the same could happen, but the system is only on a private network or there's no sign that an attacker could reach it |
-| **soon** | it's not sure whether you're affected, but an attacker could take control or read your data or an exploit is likely or confirmed |
+| **soon** | the verdict is inconclusive, but an attacker could take control or read your data or an exploit is likely or confirmed |
 | **can wait** | everything else, such as a vulnerability that can only crash a program or one that's [unlikely to affect you](#when-a-vulnerability-is-unlikely-to-affect-you) |
 
 `smm check` and `smm status` show the urgent ones first, then those marked soon. The ones that can wait are only counted, unless you add `--all`. Everything is grouped by software, because one upgrade often fixes several vulnerabilities at once.
@@ -485,7 +485,7 @@ These are the main decisions and the reasons for them:
 | --- | --- |
 | start with what you run, not with what's rated severe | it leaves about 33 vulnerabilities a day to look at instead of 452 and nothing is lost to a wrong rating |
 | alert when you're affected, without waiting for an exploit | half of those that were attacked showed no sign of it on the first day |
-| have "not sure" as a verdict | being told that you're safe when you aren't is the worst possible result |
+| have "inconclusive" as a verdict | being told that you're safe when you aren't is the worst possible result |
 | keep research apart from your systems | whatever reads pages written by strangers never learns what you run |
 | group vulnerabilities by software | one upgrade fixes many, so a busy week needed 14 messages instead of 100 |
 | use Claude Code instead of Claude's API | it works with the plan people already have |

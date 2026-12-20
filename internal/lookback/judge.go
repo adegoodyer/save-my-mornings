@@ -109,7 +109,7 @@ func score(r investigate.Ruling, v assess.Verdict) string {
 	cleared := v == assess.NotAffected || v == assess.Unrelated
 	switch {
 	case v == assess.NotSure:
-		return "not sure"
+		return "inconclusive"
 	case r == investigate.RuledAffected && cleared:
 		return "FALSE ALL-CLEAR"
 	case r == investigate.RuledAffected, cleared:

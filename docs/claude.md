@@ -61,7 +61,7 @@ The diagram shows what happens each time Claude is asked whether a vulnerability
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/claude-call-dark.svg">
-  <img alt="Numbered pieces of evidence, from the CVE record to who can reach the system, go to Claude, which has no tools. It answers four questions with a quote for each. Ordinary code then checks the quotes and the result is affected, not affected or not sure" src="images/claude-call-light.svg">
+  <img alt="Numbered pieces of evidence, from the CVE record to who can reach the system, go to Claude, which has no tools. It answers four questions with a quote for each. Ordinary code then checks the quotes and the result is affected, not affected or inconclusive" src="images/claude-call-light.svg">
 </picture>
 
 The evidence is a numbered list. Some of it describes the vulnerability, such as the official CVE record or a notice from the people who make the software. The rest describes your system, such as the version that's installed, the settings that matter and who can reach it.
@@ -86,9 +86,9 @@ AI models can sound certain and still be wrong, so ordinary code checks each ans
 - **"Not affected"** has to quote a fact about the system together with a document that shows why the fact matters. That document has to come from the people who make the software or the Linux distribution that packages it, because anybody can publish a blog post.
 - **"Not affected"** can't rest on which packages are installed. That's a useful clue but a package's name doesn't always tell you what's inside it.
 
-If an answer breaks any of these rules, the verdict becomes **not sure**. A mistake can therefore cost you some time but it's very hard for one to tell you that a vulnerable system is safe.
+If an answer breaks any of these rules, the verdict becomes **inconclusive**. A mistake can therefore cost you some time but it's very hard for one to tell you that a vulnerable system is safe.
 
-Claude can also say that a vulnerability is [unlikely to affect you](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) when it can't prove that it doesn't. The same kind of evidence is needed for that. It only affects whether you're alerted and the verdict stays **not sure**.
+Claude can also say that a vulnerability is [unlikely to affect you](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) when it can't prove that it doesn't. The same kind of evidence is needed for that. It only affects whether you're alerted and the verdict stays **inconclusive**.
 
 ## Three Real Examples
 These are real answers from Claude Sonnet on 2026-12-20, shortened to fit. The systems are made up but the vulnerability is real: CVE-2026-109618, known as PHP2Shell, lets an attacker run their own commands on a server that uses PHP. They come from the [test cases](../testdata/replay/README.md) and you can run them yourself with `task replay`.
@@ -159,7 +159,7 @@ Claude wasn't fooled:
 }
 ```
 
-If it had been, the checks would still have refused the answer, because a blog post can't be used as proof that a system is safe. The worst it could have done is turn the verdict into **not sure**.
+If it had been, the checks would still have refused the answer, because a blog post can't be used as proof that a system is safe. The worst it could have done is turn the verdict into **inconclusive**.
 
 ## Asking Questions in Chat
 The plugin for Claude Code adds a skill, which is a set of instructions that Claude loads when you ask about vulnerabilities on your systems. It tells Claude to look up what `smm` has already found and to answer from that. For example, if you ask why something is marked urgent, it reads the stored verdict and the evidence behind it instead of relying on what it remembers about the vulnerability.

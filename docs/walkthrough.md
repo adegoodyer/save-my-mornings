@@ -143,14 +143,14 @@ The answer isn't accepted straight away. Code first checks that every quote appe
 ## 6. Assessing the Wiki
 The wiki goes through the same process but without knowing whether HTTP/3 is enabled. Claude suggests that it's **not affected** and quotes the blog post that says few websites use HTTP/3.
 
-This time the check fails. The quote is real but it comes from an unofficial source, which can't be used to say that a system is safe. Whether other websites use HTTP/3 doesn't tell you anything about this one either. The verdict is changed to **not sure**, with a note that the `listen` setting would settle it.
+This time the check fails. The quote is real but it comes from an unofficial source, which can't be used to say that a system is safe. Whether other websites use HTTP/3 doesn't tell you anything about this one either. The verdict is changed to **inconclusive**, with a note that the `listen` setting would settle it.
 
 `smm` is strict about this because telling you that a vulnerable system is safe is the worst mistake it could make. When there isn't enough evidence it says so. That leaves these verdicts for the four systems:
 
 | System | Verdict | Reason |
 | --- | --- | --- |
 | shop | **affected** | it runs an affected version with HTTP/3 enabled and anyone can reach it |
-| wiki | **not sure** | it runs an affected version but nobody knows yet whether HTTP/3 is enabled |
+| wiki | **inconclusive** | it runs an affected version but nobody knows yet whether HTTP/3 is enabled |
 | monitor | **not affected** | Debian's fix is installed |
 | mailer | not assessed | it doesn't have nginx |
 
@@ -159,9 +159,9 @@ The server decides how urgent each result is from what an attacker would gain an
 
 ```
 🔴 Urgent: QuicSand (CVE-2099-10432), nginx
-   affected   shop: HTTP/3 is on and open to the internet
-   not sure   wiki: can't see if HTTP/3 is on
-   exploit    claimed, not confirmed
+   affected       shop: HTTP/3 is on and open to the internet
+   inconclusive   wiki: can't see if HTTP/3 is on
+   exploit        claimed, not confirmed
 
    Look closer:  smm explain CVE-2099-10432
 ```
@@ -181,7 +181,7 @@ Published 2099-03-04. Exploit claimed
 ✗  shop  affected, urgent
    nginx 1.29.4 is in the affected range. HTTP/3 is on and open to the internet.
    Fix: Upgrade to 1.30.2. Until then, remove the quic listen line and close UDP 443.
-?  wiki  not sure
+?  wiki  inconclusive
    nginx 1.28.0 is in the affected range but there's no evidence of whether HTTP/3 is on.
    To settle it: look at the setting nginx listen
 ✓  monitor  not affected

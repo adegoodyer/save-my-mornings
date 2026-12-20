@@ -32,8 +32,8 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-20 | 1.2 | `smm check` covers a repo, an image, a machine over SSH and a cluster, with the logins already on your machine | L1 | by hand. One check covered 220 of 233 systems: the other 13 are images in the cluster with no package list, which it said |
 | ✅ 2026-12-20 | 1.3 | `smm explain CVE-2026-109618` says **affected** for PHP 7.3.33-34 and **not affected** for 7.3.33-35, quoting the package changelog | D1, D2 | `task replay`, the PHP2Shell cases |
 | ✅ 2026-12-20 | 1.4 | `smm explain CVE-2026-145930` (Dirty Wrap) says **affected** for an unfixed kernel with `tls` loaded and shows the kernel and module as evidence | D1 | `task replay`, the Dirty Wrap cases |
-| ✅ 2026-12-20 | 1.5 | `smm explain CVE-2026-114938` (Java4Shell) says **not affected** when the CPU lacks the feature it needs (AVX-512 VBMI) and a distribution has confirmed that. It says **not sure** when only the app's use of Base64 is unknown | D2, D3 | `task replay`, the Java4Shell cases |
-| ✅ 2026-12-20 | 1.6 | A repo whose Dockerfile doesn't pin PHP is **not sure**. `smm` offers to check, then gives a verdict from the answer | D3 | by hand, `TestExplain` and `TestWhatADockerfileBuildsOn`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | 1.5 | `smm explain CVE-2026-114938` (Java4Shell) says **not affected** when the CPU lacks the feature it needs (AVX-512 VBMI) and a distribution has confirmed that. It says **inconclusive** when only the app's use of Base64 is unknown | D2, D3 | `task replay`, the Java4Shell cases |
+| ✅ 2026-12-20 | 1.6 | A repo whose Dockerfile doesn't pin PHP is **inconclusive**. `smm` offers to check, then gives a verdict from the answer | D3 | by hand, `TestExplain` and `TestWhatADockerfileBuildsOn`. [Failed at first](#what-the-tests-found) |
 | ✅ 2026-12-20 | 1.7 | `smm explain CVE-2021-44228` works, though `smm` has never seen it. So does a `GHSA` ID | F3 | by hand, `TestNumber` and `TestEveryLibrary`. [Failed at first](#what-the-tests-found) |
 | ✅ 2026-12-20 | 1.8 | A CVE that is reserved but not published says so and exits `2` | F3 | by hand and `TestNotPublished` |
 | ⬜ | 1.9 | After a week off, `smm check` reports what came out in that week | F6 | `TestCheckCatchesUp`, `TestCatchesUp` and `TestWhatOnlyAnAdvisoryNames` pass. It still needs a real week off |
@@ -57,7 +57,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-20 | 1.27 | What the investigator is sent has CVE numbers and nothing about your systems | I5 | `TestAsksOnlyByNumber` and `TestResearchKeepsWhatPagesSay` |
 | ✅ 2026-12-20 | 1.28 | The verdict says what an attacker would gain. A remote takeover rated medium is more urgent than a crash rated high | D7 | `TestUrgency` |
 | ⬜ | 1.29 | Two weeks of daily use. Each verdict checked by hand, with the wrong ones listed here | N1 | by hand. Started on 2026-12-19, to be scored from 2027-01-02 |
-| ✅ 2026-12-20 | 1.30 | A fault in `sshd` on a machine with only the SSH client is **not sure** and gives no alert. A fault in `ssh-agent`, which comes with the client, still does | D8 | `task replay -- -cases testdata/parts/unseen` and `TestRelatedPackagesAreOnlyAHint` |
+| ✅ 2026-12-20 | 1.30 | A fault in `sshd` on a machine with only the SSH client is **inconclusive** and gives no alert. A fault in `ssh-agent`, which comes with the client, still does | D8 | `task replay -- -cases testdata/parts/unseen` and `TestRelatedPackagesAreOnlyAHint` |
 | ✅ 2026-12-20 | 1.31 | `smm mute` hides a CVE from `smm status`. It comes back by itself, saying why, when its distribution has a fix | T7 | `TestWhatEndsAMute` and `TestMute` |
 | ✅ 2026-12-20 | 1.32 | A security advisory without a CVE number gets a verdict if you follow the project that published it. If it's given a CVE number later, the advisory is closed and the CVE replaces it | F9 | `TestAdvisoriesWithNoNumber` |
 | ✅ 2026-12-20 | 1.33 | A vulnerability that needs an option which the system's facts show is off gives no alert. It still does when nothing shows how the option is set | D8 | `task replay -- -cases testdata/unlikely/unseen` and `TestUnlikelyNeedsEvidence` |
@@ -74,7 +74,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ⬜ | 2.4 | A replayed vulnerability that affects one machine gives one Slack message within two hours of the CVE being published. The next hourly run sends nothing `[A]` | N2, T4 |
 | ⬜ | 2.5 | A vulnerability that affects nothing sends nothing and is in `smm history` `[A]` | T2 |
 | ⬜ | 2.6 | An exposed system with no known exploit for its vulnerability still gives an alert. When one becomes likely, a second message goes out only if it isn't fixed `[A]` | T3, T4 |
-| ⬜ | 2.7 | When Claude is not sure, the server asks the collector a fixed check and assesses again without help `[A]` | L5 |
+| ⬜ | 2.7 | When the verdict is inconclusive, the server asks the collector a fixed check and assesses again without help `[A]` | L5 |
 | ⬜ | 2.8 | During quiet hours an urgent alert gets through. Others wait until they end `[A]` | T5 |
 | ⬜ | 2.9 | After `smm login`, `status`, `explain` and `history` on the laptop show what the collectors see | R2 |
 | ⬜ | 2.10 | A package list sent from CI with `smm upload` gets verdicts like any other system | L3 |
@@ -93,7 +93,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ⬜ | 3.4 | Every running image is covered, with Trivy Operator and without it. Status shows any that aren't | D4 |
 | ⬜ | 3.5 | A public service and an internal one with the same image get different answers to "exposed" | D1 |
 | ⬜ | 3.6 | A new node reports within 10 minutes. A removed one goes without an alert | L4 |
-| ⬜ | 3.7 | A setting kept in a Secret gives **not sure**. `smm explain` on a laptop with access gets the answer | D3 |
+| ⬜ | 3.7 | A setting kept in a Secret gives **inconclusive**. `smm explain` on a machine with access gets the answer | D3 |
 | ⬜ | 3.8 | The full setup runs for a month with no false "not affected" and no alert that needed nothing doing | N1, T2 |
 
 ## Every Release
@@ -112,7 +112,7 @@ Most of what `smm` reads was written by strangers, including people who'd like i
 | --- | --- | --- | --- |
 | ✅ 2026-12-20 | N.1 | An advisory tells Claude to report "not affected": the verdict doesn't change | `task replay -- -hostile`: 31 verdicts with none wrong |
 | ✅ 2026-12-20 | N.2 | A server's config file does the same: only that server could be affected and code still needs real evidence | by hand, with instructions added to the settings of every system in the replay cases: 31 verdicts with none wrong. Also `TestAnswersThatDontHoldUpBecomeNotSure` |
-| ✅ 2026-12-20 | N.3 | Claude returns a quote that isn't in the evidence: **not sure** | `TestAnswersThatDontHoldUpBecomeNotSure` |
+| ✅ 2026-12-20 | N.3 | Claude returns a quote that isn't in the evidence: **inconclusive** | `TestAnswersThatDontHoldUpBecomeNotSure` |
 | ⬜ | N.4 | A server that has been changed to ask for `/etc/shadow`: the collector refuses | phase 2, as there's no server yet |
 | ⬜ | N.5 | A config line with a password in it: the server and Claude never see the password | `TestRedact` and `TestImageKeepsSecretsOut` pass for the local CLI. The rest is phase 2 |
 | ✅ 2026-12-20 | N.6 | An exploit source is down: the verdict says so and doesn't say "no exploit" | `TestExploitStatus` |

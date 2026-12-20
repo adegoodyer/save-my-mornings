@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="394" viewBox="0 0 880 394" role="img" aria-label="smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image"><title>smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="394" viewBox="0 0 880 394" role="img" aria-label="smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is inconclusive, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image"><title>smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is inconclusive, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image</title><style>
   .bg{fill:#eef2f6;stroke:#c4cdd6} .card{fill:#ffffff;stroke:#afb8c1} .box{fill:#f3f6f9;stroke:#d0d7de} .hi{fill:#d3ecff;stroke:#2f81d6}
   .t{fill:#1f2328} .m{fill:#4a535d} .ln{stroke:#6e7781;fill:none} .ah{fill:#6e7781}
   .ok{fill:#116329} .warn{fill:#7d4e00} .bad{fill:#b3141f} .acc{fill:#0757ba} .neu{fill:#4a535d}
@@ -21,7 +21,7 @@
 <text class="m mono" x="60" y="178" text-anchor="start">Fix: upgrade php7.3-fpm to 7.3.33-35, then rebuild the image.</text>
 <text class="warn mono h" x="36" y="204" text-anchor="start">?</text>
 <text class="t mono" x="60" y="204" text-anchor="start">blog</text>
-<text class="warn mono h" x="112.8" y="204" text-anchor="start">not sure</text>
+<text class="warn mono h" x="112.8" y="204" text-anchor="start">inconclusive</text>
 <text class="m mono" x="60" y="224" text-anchor="start">Its Dockerfile doesn&#x27;t say which PHP version gets installed.</text>
 <text class="ok mono h" x="36" y="250" text-anchor="start">✓</text>
 <text class="t mono" x="60" y="250" text-anchor="start">monitor</text>

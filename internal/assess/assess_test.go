@@ -61,7 +61,7 @@ func TestAnswersThatHoldUp(t *testing.T) {
 		{"a condition isn't met", answer("not_affected", "used", "no", "E5", "turbo off", "E1", "Only with turbo on."), "not_affected"},
 		{"other software", answer("unrelated", "present", "no", "E1", "Fixed in 2.0.", "E4", "thing 1.9"), "unrelated"},
 		{"a quote wrapped differently", answer("not_affected", "used", "no", "E5", "turbo off", "E1", "Fixed in 2.0. Only with turbo on."), "not_affected"},
-		{"not sure needs no proof", answer("not_sure", "present", "not_sure"), "not_sure"},
+		{"inconclusive needs no proof", answer("not_sure", "present", "not_sure"), "not_sure"},
 	} {
 		got, err := Assess(t.Context(), &says{answer: tt.answer}, request)
 		if err != nil || string(got.Verdict) != tt.want || got.Overruled != "" {
@@ -117,7 +117,7 @@ func TestRelatedPackagesAreOnlyAHint(t *testing.T) {
 		verdict      Verdict
 		missing      bool
 	}{
-		{"not sure, with the part missing", answer("not_sure", "present", "no", missing...), NotSure, true},
+		{"inconclusive, with the part missing", answer("not_sure", "present", "no", missing...), NotSure, true},
 		{"safe because it's missing", answer("not_affected", "present", "no", missing...), NotSure, true},
 		{"and quoting the package as well", answer("not_affected", "present", "no", append([]string{"E3", "thing-libs 1.9"}, missing...)...), NotSure, true},
 		{"other software because it's missing", answer("unrelated", "present", "no", missing...), NotSure, true},
@@ -125,7 +125,7 @@ func TestRelatedPackagesAreOnlyAHint(t *testing.T) {
 		{"on a blog's word", answer("not_sure", "present", "no", "E4", "only these: thing-libs 1.9", "E2", "Nobody uses turbo."), NotSure, false},
 		{"with an invented quote", answer("not_sure", "present", "no", append([]string{"E4", "thing-server isn't here"}, missing...)...), NotSure, false},
 		{"from a fact that only says it's the list", answer("not_sure", "present", "no", "E5", "related packages", "E1", "Fixed in 2.0."), NotSure, false},
-		{"not sure whether it's there", answer("not_sure", "present", "not_sure", missing...), NotSure, false},
+		{"inconclusive whether it's there", answer("not_sure", "present", "not_sure", missing...), NotSure, false},
 		{"affected, whatever the list says", answer("affected", "present", "yes", "E3", "thing-libs 1.9", "E4", "only these"), Affected, false},
 	} {
 		got, err := Assess(t.Context(), &says{answer: tt.answer}, r)
