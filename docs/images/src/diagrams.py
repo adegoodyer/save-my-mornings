@@ -177,7 +177,7 @@ def claude_call():
             "How Claude's answers are checked", (("card", "ordinary code and data"), ("hi", "uses Claude")))
     s.rect(24, 24, 214, 222)
     s.text(40, 52, "Evidence", "t xl")
-    for i, e in enumerate(("advisory", "exploit status", "installed version", "settings", "who can reach it")):
+    for i, e in enumerate(("CVE record", "vendor's advisory", "installed version", "settings", "who can reach it")):
         s.text(40, 85 + i * 32, f"E{i + 1}", "acc mono")
         s.text(72, 85 + i * 32, e)
     s.arrow((238, 135), (274, 135))
