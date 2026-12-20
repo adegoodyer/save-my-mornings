@@ -298,7 +298,7 @@ You can follow a project yourself with `smm sources add` but you'd first have to
 3. It reads the advisories of every project found. This is ordinary code and it also catches mistakes, because a project that doesn't exist is dropped.
 4. It asks whether you want to follow each project that has published at least one advisory without a CVE number in the last year. If you answer "never", it remembers and won't suggest that project again.
 
-You have to agree to each project because following one tells GitHub something about what you run. `smm` normally avoids this by asking its sources about a CVE number or by downloading a whole list but a project's advisories can only be requested by the project's name. GitHub learns no more than it would if you visited the same pages in a browser.
+You have to agree to each project because following one tells GitHub something about what you run. `smm` normally avoids this by asking its sources about a CVE number or by downloading a whole list but a project's advisories can only be requested by the project's name. GitHub learns no more than it would if you visited the same pages in a browser. Running `smm sources suggest` makes the same kind of request for every project it finds, before it asks you about any of them. If you don't want that, add the projects you need with `smm sources add` instead.
 
 #### How These Advisories Are Handled
 An advisory goes through the same steps as a CVE. It's matched with what you run and assessed, after which you can look it up with `smm explain` and `smm history` or hide it with `smm mute`. A few things work differently:
