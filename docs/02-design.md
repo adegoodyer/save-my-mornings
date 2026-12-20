@@ -64,7 +64,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
 | `smm history [CVE]` | shows past ones or the story of one |
 | `smm mute <CVE>` | hides something you've [dealt with](#mute) until it changes. `smm unmute` shows it again |
-| `smm sources` | shows where the news comes from. `suggest` finds [projects](#projects-you-follow) to follow |
+| `smm sources` | shows where information about vulnerabilities comes from. `suggest` finds [GitHub projects](#following-github-projects) worth following |
 | `smm config` | shows and changes [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup and says how to fix it. `--redact` hides names, for bug reports |
 | `smm login <server>` | connects the CLI to a server |
@@ -274,33 +274,42 @@ Builds a **case file** for each match. It's given the CVE number and nothing els
 | which versions each distribution fixed | Debian, Ubuntu, Alpine, Wolfi, Red Hat (also for Rocky and Alma) and SUSE |
 | the vendor's own words | the advisory that the CVE record links to |
 | affected versions of libraries | GitHub's reviewed advisories, through OSV |
-| what has no CVE number | GitHub's reviewed advisories and those of the [projects you follow](#projects-you-follow) |
+| vulnerabilities without a CVE number | GitHub's list of reviewed advisories and the advisories of [projects you follow](#following-github-projects) |
 | conditions and workarounds | the same, then web pages |
 | exploit status | CISA, Nuclei, Metasploit, Exploit-DB, GitHub repos, then web pages |
 
 - every item has its source, a date and how far that source is trusted
-- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run. The [projects you follow](#projects-you-follow) are the one exception
+- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run. The one exception is the [GitHub projects you follow](#following-github-projects), which have to be asked for by name
 - **a source that can't be read is a gap**, shown with the verdict. So is a list that has changed its form. Neither is taken for "nothing found"
 - other distributions, such as Photon and Amazon Linux, have no source yet, so code never settles those
 - no page yet from a distribution means it hasn't looked, never "not affected"
 - the case file is updated when a source changes. That can change a verdict
 
-### Projects You Follow
-About half of the advisories that projects publish on GitHub [never get a CVE number](measurements.md#advisories-with-no-cve-number), so no public list has them. `smm sources suggest` finds which projects are worth following:
+### Following GitHub Projects
+When the people behind a piece of software find a vulnerability in it, they usually publish a security advisory, which is a notice saying what's wrong, which versions are affected and how to fix it. Many projects publish theirs on their own GitHub page. The vulnerability may also be given a CVE number and added to the public CVE list but that's a separate step and it often doesn't happen. In one real setup, about half of the advisories published in a year [never got a CVE number](measurements.md#security-advisories-without-a-cve-number).
 
-1. read your systems. A Go program names its own project, so nobody has to be asked
-2. for the rest, Claude searches the web for the project behind each public image or program
-3. code reads each project's page, so one that doesn't exist is dropped
-4. you're asked about each one that published something with no CVE number. "Never" is remembered
+A tool that only reads the CVE list never sees those advisories, so `smm` can read them straight from the projects you choose to follow. Each one has an identifier starting with `GHSA`, short for GitHub Security Advisory. `smm` uses it in the places where you'd normally see a CVE number.
 
-- **an advisory is treated like a CVE**: it's matched, assessed, muted and kept in the history under its `GHSA` number
-- **its age doesn't matter**: nobody else tells you about an old one that isn't fixed here. Most are fixed in the version that runs, which code can see
-- all the images of one project count as one piece of software, as one upgrade fixes them
-- a project's library inside somebody else's program is a [part](#parts): no alert about a server that isn't there
-- when one gets a CVE number, that takes over
-- there are no exploit lists for these and no distribution rules on them, so the project's word is all there is
-- **GitHub can tell which ones you follow**, as it would if you read their pages. It's the only source that's asked by name, which is why each one needs a yes
-- **only GitHub**: a vendor with a page of its own isn't covered yet
+#### Choosing Which Projects to Follow
+You can follow a project yourself with `smm sources add` but you'd first have to know which GitHub project each piece of your software comes from. `smm sources suggest` works that out for you:
+
+1. It reads your systems to see what they run. Programs written in Go usually contain the address of their own GitHub project, so `smm` can read it from there.
+2. For the other public container images and programs, it sends their names to Claude, which searches the web for the project behind each one. Names of images from a private registry are never sent.
+3. It reads the advisories of every project found. This is ordinary code and it also catches mistakes, because a project that doesn't exist is dropped.
+4. It asks whether you want to follow each project that has published at least one advisory without a CVE number in the last year. If you answer "never", it remembers and won't suggest that project again.
+
+You have to agree to each project because following one tells GitHub something about what you run. `smm` normally avoids this by asking its sources about a CVE number or by downloading a whole list but a project's advisories can only be requested by the project's name. GitHub learns no more than it would if you visited the same pages in a browser.
+
+#### How These Advisories Are Handled
+An advisory goes through the same steps as a CVE. It's matched with what you run and assessed, after which you can look it up with `smm explain` and `smm history` or hide it with `smm mute`. A few things work differently:
+
+- **Old advisories count too.** For CVEs, `smm` concentrates on what's new. For a project you follow, it looks at the newest 100 advisories whatever their age, because nothing else would have told you about an old one that still affects you. Most of them are already fixed in the version you run and ordinary code can rule those out by comparing versions.
+- **A project's images are treated as one piece of software.** Harbor, for example, is a container registry made up of several images that are upgraded together. They get one entry between them instead of one each.
+- **Code that's reused in another program doesn't cause an alert by itself.** Prometheus, a monitoring system, contains some code from its companion program Alertmanager but doesn't run Alertmanager's server. If the vulnerability seems to be in a part that isn't there, the verdict is **not sure** and it's listed as something that can wait. The same rule applies to [packages that are split into parts](#parts).
+- **There's less evidence to work with.** The public lists of exploits and the records kept by Linux distributions are organised by CVE number, so they can't say anything about these advisories. `smm` relies on what the project says and searches the web for anything that would lead to an alert.
+- **A CVE number takes over.** If an advisory is given one later, `smm` closes the entry for the advisory and continues with the CVE.
+
+`smm` can only follow projects on GitHub at the moment. A company that publishes advisories on its own website isn't covered unless they also get a CVE number.
 
 ### Settled Without Claude
 If the system's own distribution says it's fixed or not affected, code gives the verdict. It has to be sure, so all of this must hold:

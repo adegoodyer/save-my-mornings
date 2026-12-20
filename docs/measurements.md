@@ -14,7 +14,7 @@
   - [The Live Run](#the-live-run)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
-  - [Advisories With No CVE Number](#advisories-with-no-cve-number)
+  - [Security Advisories Without a CVE Number](#security-advisories-without-a-cve-number)
   - [Signs of an Exploit](#signs-of-an-exploit)
   - [Names](#names)
   - [How Far to Trust This](#how-far-to-trust-this)
@@ -273,7 +273,7 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 - each verdict is judged by what was installed when it was given, as that's what somebody acted on
 - one verdict counts for each CVE, OS and version, however many containers have it
 - a verdict that code took from the distribution is right by definition unless the distribution changes its mind, so those are counted apart
-- changed on 2026-12-20, so verdicts from before and after are counted apart: advisories with no CVE number are included, kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
+- changed on 2026-12-20, so verdicts from before and after are counted apart: [security advisories without a CVE number](#security-advisories-without-a-cve-number) are included, kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
 - what's wrong is listed for a person to read: last time, 4 of 8 were mistakes in the check
 
 ## Ratings
@@ -302,20 +302,24 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 
 **So**: a driver or filesystem that isn't loaded, or can't be, is dropped in code. The rest are assessed together as "is this kernel behind?", not one by one.
 
-## Advisories With No CVE Number
-Taken on 2026-12-20 from the GitHub pages of about 50 projects that one real cluster runs. Everything they published in a year:
+## Security Advisories Without a CVE Number
+A security advisory is a notice in which a project says what's wrong with its software, which versions are affected and how to fix it. Many open source projects publish theirs on GitHub. A CVE number is different: it's a unique ID in a shared public list that covers all software. Publishing an advisory doesn't add it to that list, so a project can announce a vulnerability that never gets a CVE number.
 
-| | Advisories |
+This was measured to find out how much `smm` would miss by only reading the CVE list. On 2026-12-20, the GitHub pages of about 50 projects that one real Kubernetes cluster runs were read and every advisory they had published in the past year was counted:
+
+| Advisories | Number |
 | --- | --- |
-| published | 487 |
-| with no CVE number | 255 |
-| of those, in GitHub's own list of reviewed advisories | 6 |
+| published in the year | 487 |
+| published without a CVE number | 255 |
+| published without a CVE number but included in GitHub's list of reviewed advisories | 6 |
 
-- they aren't minor ones. Argo CD published two critical ones on the same day, five days earlier
-- a scanner that works from CVEs or from GitHub's list sees none of the other 249
-- GitHub's list has its own with no number, about libraries: 111 of the 660 in a month
+The last row matters because GitHub keeps a central list of advisories that its staff have reviewed, which many security tools read as well as the CVE list. Only 6 of the 255 were in it, so a tool that reads both lists would still miss the other 249.
 
-**So**: the projects' own pages have to be read, which means knowing which projects matter. `smm sources suggest` took 27 seconds and found 17 for that cluster and two machines.
+Some of these are serious. Five days before the count, Argo CD, a tool that installs software on Kubernetes clusters, published two advisories that it rated critical and neither had a CVE number.
+
+GitHub's central list also has some advisories of its own without a CVE number, mostly about the libraries that programs are built from. They made up 111 of the 660 it published in a month.
+
+**So**: `smm` has to read the projects' own pages, which means it needs to know which projects matter to you. `smm sources suggest` [finds them](02-design.md#following-github-projects) from what you run. For this cluster and two other machines it took 27 seconds and suggested 17 projects. `smm` also reads GitHub's central list, which covers the libraries without you having to choose anything.
 
 ## Signs of an Exploit
 123 CVEs from 2026 that CISA added to its exploited list between 2026-09-15 and 2026-12-18. How soon after publication each source had them:
