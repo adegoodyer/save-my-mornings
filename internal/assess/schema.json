@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["answers", "verdict", "reason", "attacker_gains", "next_check", "check_name", "fix"],
+  "required": ["answers", "verdict", "unlikely", "reason", "attacker_gains", "next_check", "check_name", "fix"],
   "properties": {
     "answers": {
       "type": "array",
@@ -28,6 +28,7 @@
       }
     },
     "verdict": { "enum": ["affected", "not_affected", "unrelated", "not_sure"] },
+    "unlikely": { "enum": ["no", "part", "platform", "option"] },
     "reason": { "type": "string" },
     "attacker_gains": { "enum": ["control", "data", "disruption", "little"] },
     "next_check": {

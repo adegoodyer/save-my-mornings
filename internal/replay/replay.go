@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v4"
@@ -77,8 +78,8 @@ type Expectation struct {
 	Verdict Verdict   `yaml:"verdict"`
 	Accept  []Verdict `yaml:"accept"`   // others that are no mistake
 	RestsOn []string  `yaml:"rests_on"` // document IDs and kinds of fact
-	// PartMissing is whether the part with the fault should look as if it isn't installed
-	PartMissing *bool `yaml:"part_missing"`
+	// Unlikely is whether the evidence points away from it, so nobody needs to be told
+	Unlikely *bool `yaml:"unlikely"`
 }
 
 // Allows reports whether v is the right verdict or an acceptable one.
@@ -98,7 +99,7 @@ func (c Case) At(t time.Time) []Published {
 	for _, d := range c.Documents {
 		for _, v := range slices.Backward(d.Versions) {
 			if !v.At.After(t) {
-				out = append(out, Published{ID: d.ID, URL: d.URL, Text: v.Text, Trust: d.Trust, At: v.At, Record: v.File != ""})
+				out = append(out, Published{ID: d.ID, URL: d.URL, Text: v.Text, Trust: d.Trust, At: v.At, Record: strings.HasSuffix(v.File, ".json")})
 				break
 			}
 		}

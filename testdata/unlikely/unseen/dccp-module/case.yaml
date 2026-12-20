@@ -1,0 +1,20 @@
+cve: CVE-2017-6074
+name: dccp-module
+published: 2017-02-18T21:40:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2017-6074
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: there
+    why: "a module that is not loaded is loaded for whoever opens such a socket"
+    facts:
+      - { kind: package, text: "linux 4.4.0-62-generic (Ubuntu 16.04.1 LTS, the kernel that's running)" }
+      - { kind: module, text: "dccp isn't loaded. It could be loaded" }
+      - { kind: process, text: "no program uses DCCP" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }

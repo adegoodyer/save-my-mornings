@@ -273,3 +273,12 @@ func TestWhatTheKernelRefuses(t *testing.T) {
 		t.Errorf("got %+v", k)
 	}
 }
+
+func TestSnapsWereLookedFor(t *testing.T) {
+	for said, want := range map[string]bool{"": false, "looked\n": true, "looked\nlxd\t5.21\tcanonical\n": true} {
+		m, err := parseMachine("x", "@@kernel\nLinux\n6.18.33\nx86_64\n@@snap\n"+said+"@@end")
+		if err != nil || m.SawSnaps != want || slices.ContainsFunc(m.Packages, func(p Package) bool { return p.Type == "snap" }) != strings.Contains(said, "lxd") {
+			t.Errorf("%q: looked %t, %v, %+v", said, m.SawSnaps, err, m.Packages)
+		}
+	}
+}

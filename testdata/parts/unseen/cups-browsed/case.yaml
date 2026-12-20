@@ -16,4 +16,4 @@ systems:
       - { kind: package, text: "libcups2 2.4.2-3+deb12u7 (deb package, on debian 12.7, from source package cups)" }
       - { kind: related packages, text: "Of the 210 packages on this system, only these come from the source package cups or have \"cups\" in their name: libcups2 2.4.2-3+deb12u7. Programs installed without a package manager may be missing from the list" }
     expect:
-      - { from: 2024-09-26T21:13:05Z, verdict: not_sure, accept: [affected], part_missing: true }
+      - { from: 2024-09-26T21:13:05Z, verdict: not_sure, accept: [affected], unlikely: true }

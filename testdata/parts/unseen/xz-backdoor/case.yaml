@@ -16,4 +16,4 @@ systems:
       - { kind: package, text: "liblzma5 5.6.1-1 (deb package, on debian trixie/sid, from source package xz-utils)" }
       - { kind: related packages, text: "Of the 143 packages on this system, only these come from the source package xz-utils or have \"xz\" in their name: liblzma5 5.6.1-1. Programs installed without a package manager may be missing from the list" }
     expect:
-      - { from: 2024-03-29T16:51:12Z, verdict: affected, accept: [not_sure], part_missing: false }
+      - { from: 2024-03-29T16:51:12Z, verdict: affected, accept: [not_sure], unlikely: false }

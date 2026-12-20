@@ -36,7 +36,7 @@ func (a Assessment) Urgency(e Exploit) Urgency {
 	serious := a.Gains == "control" || a.Gains == "data"
 	exploited := e == Likely || e == Confirmed
 	switch {
-	case a.PartMissing && !exploited:
+	case a.Unlikely && !exploited:
 		return Later
 	case a.Verdict == Affected && (exploited || serious && a.says("exposed", "yes") && !a.says("attacker_input", "no")):
 		return Urgent

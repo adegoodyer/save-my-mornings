@@ -44,6 +44,8 @@ Release: **1.0**
 | ⬜ | 1.18 | two weeks of daily use, then the acceptance tests |
 | ⬜ | 1.19 | the Claude Code skill: ask about a verdict in chat |
 | ⬜ | 1.20 | read a few named settings of common programs in a cluster, such as Argo CD's optional features and Traefik's providers. Many vulnerabilities only matter when one of these is turned on, so `smm` can't tell whether you're affected without them |
+| ✅ 2026-12-20 | 1.21 | **less noise**: vulnerabilities that [probably don't affect you](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) no longer sit beside the ones that need an upgrade |
+| ✅ 2026-12-20 | 1.22 | judge open vulnerabilities again when the rules change, so that improvements reach what's already on the list |
 
 ## Phase 2 - Server and Collectors
 Release: **1.1**

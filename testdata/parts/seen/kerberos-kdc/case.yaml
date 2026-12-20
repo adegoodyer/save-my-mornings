@@ -17,4 +17,4 @@ systems:
       - { kind: package, text: "krb5-libs 1.22.3-r0 (apk package, on alpine 3.24.3, from source package krb5)" }
       - { kind: related packages, text: "Of the 88 packages on this system, only these come from the source package krb5 or have \"krb\" in their name: krb5-conf 1.0-r2, krb5-libs 1.22.3-r0. Programs installed without a package manager may be missing from the list" }
     expect:
-      - { from: 2026-12-15T03:14:33Z, verdict: not_sure, accept: [affected], part_missing: true }
+      - { from: 2026-12-15T03:14:33Z, verdict: not_sure, accept: [affected], unlikely: true }

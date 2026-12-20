@@ -32,8 +32,20 @@ Parts:
 - one source is often split into several packages. "related packages" lists every one that's installed
 - a distribution names all of them when one has a fault, so being named doesn't show that a package has it
 - if a vendor or distribution document places the fault in a part that clearly isn't there, such as a server when only its client is installed, answer present with no and quote both the document and the list. The document only has to name the part, such as a daemon, a plugin or a device. It doesn't have to name its package or say that the installed ones lack it, as this answer is only a hint. The verdict is then not_sure, never not_affected or unrelated, as names don't prove where code is
-- quote "related packages" for that answer only. If the reason is a version, a setting or different software, quote the "package" fact instead
+- quote "related packages" only for where the fault is. If the reason is a version, a setting or different software, quote the "package" fact instead
 - shared code is often in a library or a small tool: a parser, a protocol, a file format, a disk image driver. A library can hold a server's code too. If anything installed might have it, present isn't no, even when another package has a name that fits better
+
+Unlikely:
+A not_sure can mean that something is missing from the evidence or that the evidence points away from this system. Nobody is told about the second kind, so a mistake here hides a real vulnerability. unlikely is no, unless a fact about this system points away from it and a vendor or distribution document says why that matters:
+- part: the fault is in something that isn't here: an add-on, a server when only its client library is, another backend, a module it wasn't built with
+- platform: it takes hardware, an operating system, a C library or a distribution's build that a fact shows this isn't
+- option: it takes a setting, a feature or a mode, and a fact shows the settings in use and that it isn't one of them
+Quote both in present or used, which is then no or not_sure. It doesn't have to be proof, as the verdict stays not_sure: a list of packages or the options a program was started with will do, even if there may be more. It's still no when:
+- nobody looked: no fact gives the setting, the build or the version. That something is off by default, or rare, says nothing about this system
+- the reason is a version. Records often leave out versions that are affected
+- something isn't loaded or running at the moment. It may be started later or by the attacker
+- the faulty code could be in what's installed, such as in a client that shares it with the server, or the vendor says that there may be other ways
+- it's turned off or blocked as a workaround, and no vendor or distribution document says that this is enough
 
 Workarounds:
 - a setting, or something turned off or blocked, only rules the vulnerability out if a vendor or distribution document says that it does. If that's your own conclusion, however sound, the answer is not_sure

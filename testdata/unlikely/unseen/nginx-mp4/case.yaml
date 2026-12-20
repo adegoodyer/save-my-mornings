@@ -1,0 +1,21 @@
+cve: CVE-2022-41741
+name: nginx-mp4
+published: 2022-10-19T21:20:24Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-41741
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "it was built without the module"
+    facts:
+      - { kind: package, text: "nginx 1.22.0 (a program in the image that no package manager installed, in usr/local/nginx/sbin/nginx)" }
+      - { kind: setting, text: "nginx -V says it was built with: --prefix=/usr/local/nginx --with-http_ssl_module --with-http_v2_module --with-http_realip_module" }
+      - { kind: process, text: "nginx is running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:443/TCP. A firewall may still be in the way" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, setting] }

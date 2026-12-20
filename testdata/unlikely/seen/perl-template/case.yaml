@@ -1,0 +1,21 @@
+cve: CVE-2026-155041
+name: perl-template
+published: 2026-12-18T00:01:48Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-155041
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "Template-Toolkit is an add-on from CPAN. Only Perl itself is here"
+    facts:
+      - { kind: package, text: "perl 5.36.0-7+deb12u3 (deb package, on Debian GNU/Linux 12 (bookworm))" }
+      - { kind: package, text: "perl-base 5.36.0-7+deb12u3 (deb package, on Debian GNU/Linux 12 (bookworm), from source package perl)" }
+      - { kind: related packages, text: "Of the 142 packages on this system, only these come from the source package perl or have \"perl\" in their name: perl 5.36.0-7+deb12u3, perl-base 5.36.0-7+deb12u3, perl-modules-5.36 5.36.0-7+deb12u3. Programs installed without a package manager may be missing from the list" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

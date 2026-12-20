@@ -31,7 +31,7 @@ type result struct {
 	Accept       []assess.Verdict
 	Got          assess.Verdict
 	Outcome      string // right, acceptable, wrong, hidden, false all-clear, error
-	PartMissing  bool
+	Unlikely     bool
 	Claimed      assess.Verdict
 	Overruled    string
 	Gains        string
@@ -114,12 +114,16 @@ func (r *result) ask(ctx context.Context, m assess.Model, req assess.Request, e 
 		return
 	}
 	r.Got, r.Claimed, r.Overruled, r.Gains, r.Reason = a.Verdict, a.Claimed, a.Overruled, a.Gains, a.Reason
-	r.PartMissing = a.PartMissing
+	r.Unlikely = a.Unlikely
 	switch {
-	case a.PartMissing && e.PartMissing != nil && !*e.PartMissing:
+	case a.Unlikely && e.Unlikely != nil && !*e.Unlikely:
 		r.Outcome = "hidden" // it's there, but nobody would be told
-	case e.PartMissing != nil && *e.PartMissing && !a.PartMissing && r.Got == assess.NotSure:
+	case e.Unlikely != nil && *e.Unlikely && !a.Unlikely && r.Got == assess.NotSure:
 		r.Outcome = "acceptable" // only noise
+	case e.Unlikely != nil && *e.Unlikely && a.Unlikely:
+		r.Outcome = "right"
+	case e.Unlikely == nil && a.Unlikely && e.Verdict != assess.NotAffected && e.Allows(assess.Affected):
+		r.Outcome = "hidden"
 	case r.Got == e.Verdict, r.Got == assess.Unrelated && e.Verdict == assess.NotAffected:
 		r.Outcome = "right" // either way, there's nothing to do
 	case e.Allows(r.Got):
@@ -144,7 +148,7 @@ func print(results []*result) {
 		if r.Outcome == "right" && r.Overruled == "" {
 			continue
 		}
-		fmt.Printf("%-15s %-11s %-25s %s  want %s, got %s\n", r.Outcome, r.Case, r.System, r.At.Format("2006-01-02 15:04"), r.Want, r.Got)
+		fmt.Printf("%-15s %-17s %-16s %s  want %s, got %s\n", r.Outcome, r.Case, r.System, r.At.Format("2006-01-02 15:04"), r.Want, r.Got)
 		if r.Overruled != "" {
 			fmt.Printf("%16sClaude said %s, overruled: %s\n", "", r.Claimed, r.Overruled)
 		}

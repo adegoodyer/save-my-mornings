@@ -34,6 +34,8 @@ var upgrades = []string{
 		verdict TEXT NOT NULL, urgency TEXT NOT NULL, exploit TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
 		ended TEXT NOT NULL DEFAULT '', PRIMARY KEY (cve, system)
 	);`,
+	// which rules its open verdicts were judged by, so that better ones reach them too
+	"ALTER TABLE cves ADD COLUMN rules TEXT NOT NULL DEFAULT '';",
 }
 
 // Store is one profile's database.
@@ -136,6 +138,8 @@ type CVE struct {
 	ID, Title, Published, Record string
 	Exploit                      assess.Exploit
 	Found, Looked                time.Time
+	Rules                        string // what its open verdicts were judged by. Empty leaves it as it was
+	Again                        bool   // it's only looked at again because the rules changed
 }
 
 // Save keeps new verdicts about a CVE. One that says the same as before changes nothing.
@@ -145,18 +149,21 @@ func (s *Store) Save(ctx context.Context, c CVE, verdicts []Verdict, at time.Tim
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO cves (cve, title, published, found, exploit, record, looked) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (cve) DO UPDATE SET title = excluded.title, exploit = excluded.exploit, record = excluded.record, looked = excluded.looked`,
-		c.ID, c.Title, c.Published, stamp(at), string(c.Exploit), c.Record, stamp(at)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO cves (cve, title, published, found, exploit, record, looked, rules) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (cve) DO UPDATE SET title = excluded.title, exploit = excluded.exploit, record = excluded.record, looked = excluded.looked,
+		rules = CASE excluded.rules WHEN '' THEN rules ELSE excluded.rules END`,
+		c.ID, c.Title, c.Published, stamp(at), string(c.Exploit), c.Record, stamp(at), c.Rules); err != nil {
 		return nil, err
 	}
 	for _, v := range verdicts {
-		var verdict, urgency, packages, fix string
-		err := tx.QueryRowContext(ctx, "SELECT verdict, urgency, packages, fix FROM verdicts WHERE cve = ? AND system = ? AND current", c.ID, v.System).Scan(&verdict, &urgency, &packages, &fix)
+		var verdict, urgency, packages, fix, detail string
+		err := tx.QueryRowContext(ctx, "SELECT verdict, urgency, packages, fix, detail FROM verdicts WHERE cve = ? AND system = ? AND current", c.ID, v.System).Scan(&verdict, &urgency, &packages, &fix, &detail)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if err == nil && verdict == string(v.Verdict) && urgency == string(v.Urgency) && packages == v.Packages && fix == v.Fix {
+		same := err == nil && verdict == string(v.Verdict) && urgency == string(v.Urgency) && packages == v.Packages && fix == v.Fix
+		// by other rules the reason may be better, which is worth keeping but isn't news
+		if same && (!c.Again || detail == string(v.Detail)) {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE verdicts SET current = 0 WHERE cve = ? AND system = ? AND current", c.ID, v.System); err != nil {
@@ -167,7 +174,9 @@ func (s *Store) Save(ctx context.Context, c CVE, verdicts []Verdict, at time.Tim
 			return nil, err
 		}
 		v.CVE, v.Title, v.Published, v.Exploit, v.At = c.ID, c.Title, c.Published, c.Exploit, at
-		changed = append(changed, v)
+		if !same {
+			changed = append(changed, v)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM pending WHERE cve = ?", c.ID); err != nil {
 		return nil, err
@@ -205,7 +214,7 @@ func (s *Store) verdicts(ctx context.Context, where string, args ...any) ([]Verd
 
 // CVEs gives everything that was ever found.
 func (s *Store) CVEs(ctx context.Context) (map[string]CVE, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT cve, title, published, found, exploit, record, looked FROM cves")
+	rows, err := s.db.QueryContext(ctx, "SELECT cve, title, published, found, exploit, record, looked, rules FROM cves")
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +223,7 @@ func (s *Store) CVEs(ctx context.Context) (map[string]CVE, error) {
 	for rows.Next() {
 		var c CVE
 		var found, looked string
-		if err := rows.Scan(&c.ID, &c.Title, &c.Published, &found, &c.Exploit, &c.Record, &looked); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.Published, &found, &c.Exploit, &c.Record, &looked, &c.Rules); err != nil {
 			return nil, err
 		}
 		c.Found, c.Looked = parse(found), parse(looked)

@@ -73,9 +73,9 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | D3 | "Not sure" says what's missing and offers to look | 1 |
 | D4 | Shows how much it could see, such as "148 of 150 containers" | 1 |
 | D5 | Systems with the same facts are assessed once | 1 |
-| D6 | Assesses again when the facts, the case file or a fix change | 1 |
+| D6 | Assesses again when the facts, the case file, a fix or `smm`'s own rules change | 1 |
 | D7 | Says what an attacker would gain and who can reach it. This sets the urgency, not the published rating | 1 |
-| D8 | Doesn't alert about a part that isn't installed, such as a server when only its client library is. Never calls that safe | 1 |
+| D8 | Doesn't alert when a fact about the system points away from the vulnerability, such as only a server's client library being installed. Never calls that safe | 1 |
 
 ### Tell
 | # | Requirement | Phase |

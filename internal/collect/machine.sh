@@ -49,8 +49,12 @@ awk '/^P:/ { p = substr($0, 3) } /^V:/ { v = substr($0, 3) } /^o:/ { o = substr(
 	END { if (p != "") print p "\t" v "\t" o "\t" m }' /lib/apk/db/installed 2>/dev/null
 
 echo "@@snap"
-if have snap; then
-	snap list 2>/dev/null | awk 'NR > 1 { print $1 "\t" $2 "\t" $5 }'
+# "looked" tells having none from not knowing
+if ! have snap; then
+	echo looked
+elif snaps=$(snap list 2>/dev/null); then
+	echo looked
+	printf '%s\n' "$snaps" | awk 'NR > 1 { print $1 "\t" $2 "\t" $5 }'
 fi
 
 # names only: arguments can hold passwords

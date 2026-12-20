@@ -1,0 +1,22 @@
+cve: CVE-2022-22965
+name: spring-jar
+published: 2022-04-01T22:17:30Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-22965
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: there
+    why: "the known exploit needs a WAR file, but the vendor says that there may be other ways"
+    facts:
+      - { kind: package, text: "org.springframework:spring-webmvc 5.3.10 (java-archive, in app/app.jar)" }
+      - { kind: package, text: "org.springframework.boot:spring-boot 2.5.5 (java-archive, in app/app.jar)" }
+      - { kind: command, text: "the container is started with: java -jar /app/app.jar" }
+      - { kind: os, text: "Debian GNU/Linux 12 (bookworm), Java 17.0.2" }
+      - { kind: exposure, text: "listens on 0.0.0.0:8080/TCP. A firewall may still be in the way" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }

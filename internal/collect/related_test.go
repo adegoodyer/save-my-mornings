@@ -45,6 +45,15 @@ func TestRelatedPackages(t *testing.T) {
 	if got := related(i, "krb5"); got != want {
 		t.Errorf("got\n%s", got)
 	}
+	// having no snaps isn't the same as nobody having looked
+	none := Inventory{OS: "ubuntu 24.04", Packages: i.Packages[:2]}
+	if got := related(none, "krb5"); strings.Contains(got, "naps") {
+		t.Errorf("nobody looked: %s", got)
+	}
+	none.SawSnaps = true
+	if got := related(none, "krb5"); !strings.Contains(got, ". There are no snaps. Programs installed") {
+		t.Errorf("there are none: %s", got)
+	}
 	// a library in a program isn't split into packages
 	if got := related(i, "github.com/jcmturner/gokrb5"); got != "" {
 		t.Errorf("for a Go module: %s", got)

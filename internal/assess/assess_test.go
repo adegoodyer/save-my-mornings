@@ -129,8 +129,8 @@ func TestRelatedPackagesAreOnlyAHint(t *testing.T) {
 		{"affected, whatever the list says", answer("affected", "present", "yes", "E3", "thing-libs 1.9", "E4", "only these"), Affected, false},
 	} {
 		got, err := Assess(t.Context(), &says{answer: tt.answer}, r)
-		if err != nil || got.Verdict != tt.verdict || got.PartMissing != tt.missing {
-			t.Errorf("%s: got %s, part missing %t, %v", tt.name, got.Verdict, got.PartMissing, err)
+		if err != nil || got.Verdict != tt.verdict || got.Unlikely != tt.missing {
+			t.Errorf("%s: got %s, part missing %t, %v", tt.name, got.Verdict, got.Unlikely, err)
 		}
 	}
 }
@@ -167,5 +167,38 @@ func TestQuotesCanOnlyNameRealEvidence(t *testing.T) {
 	}
 	if !json.Valid([]byte(m.schema)) || !strings.Contains(m.schema, `["E1", "E2", "E3", "E4", "E5", "E6"]`) {
 		t.Errorf("the schema doesn't list the evidence: %s", m.schema)
+	}
+}
+
+// Saying that it's unlikely isn't enough: that hides it, so it needs a fact and somebody trusted.
+func TestUnlikelyNeedsEvidence(t *testing.T) {
+	with := func(away, answer string) string {
+		return strings.Replace(answer, `"unlikely":""`, `"unlikely":"`+away+`"`, 1)
+	}
+	off := []string{"E5", "turbo off", "E1", "Only with turbo on."}
+	for _, tt := range []struct {
+		name, answer string
+		want         bool
+	}{
+		{"an option that's off", with("option", answer("not_sure", "used", "no", off...)), true},
+		{"and not quite sure", with("option", answer("not_sure", "used", "not_sure", off...)), true},
+		{"it doesn't say so", with("no", answer("not_sure", "used", "no", off...)), false},
+		{"it says nothing", answer("not_sure", "used", "no", off...), false},
+		{"with no fact", with("option", answer("not_sure", "used", "no", "E1", "Only with turbo on.")), false},
+		{"with no document", with("option", answer("not_sure", "used", "no", "E5", "turbo off")), false},
+		{"on a blog's word", with("option", answer("not_sure", "used", "no", "E5", "turbo off", "E2", "Nobody uses turbo.")), false},
+		{"on research", with("platform", answer("not_sure", "used", "no", "E6", "no fan", "E3", "Machines without a fan are safe.")), false},
+		{"with an invented quote", with("option", answer("not_sure", "used", "no", append([]string{"E5", "turbo can't be turned on"}, off...)...)), false},
+		{"though it's used", with("option", answer("not_sure", "used", "yes", off...)), false},
+		{"because of who can reach it", with("option", answer("not_sure", "exposed", "no", off...)), false},
+		{"affected all the same", with("option", answer("affected", "present", "yes", "E4", "thing 1.9")), false},
+	} {
+		got, err := Assess(t.Context(), &says{answer: tt.answer}, request)
+		if err != nil || got.Unlikely != tt.want {
+			t.Errorf("%s: unlikely %t, %v (%s)", tt.name, got.Unlikely, err, got.Overruled)
+		}
+		if tt.want && (got.Verdict != NotSure || got.Urgency(NoneKnown) != Later || got.Urgency(Likely) == Later) {
+			t.Errorf("%s: got %s, %s and with an exploit %s", tt.name, got.Verdict, got.Urgency(NoneKnown), got.Urgency(Likely))
+		}
 	}
 }

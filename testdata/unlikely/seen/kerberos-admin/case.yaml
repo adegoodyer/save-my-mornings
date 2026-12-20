@@ -1,0 +1,20 @@
+cve: CVE-2026-155441
+name: kerberos-admin
+published: 2026-12-19T16:48:22Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-155441
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "kadmind is the admin server, which is a package of its own. Only the libraries are here"
+    facts:
+      - { kind: package, text: "libkrb5-3 1.20.1-2+deb12u4 (deb package, on Debian GNU/Linux 12 (bookworm), from source package krb5)" }
+      - { kind: related packages, text: "Of the 96 packages on this system, only these come from the source package krb5 or have \"krb5\" in their name: libgssapi-krb5-2 1.20.1-2+deb12u4, libk5crypto3 1.20.1-2+deb12u4, libkrb5-3 1.20.1-2+deb12u4, libkrb5support0 1.20.1-2+deb12u4. Programs installed without a package manager may be missing from the list" }
+      - { kind: command, text: "the container is started with: nginx -g daemon off;" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

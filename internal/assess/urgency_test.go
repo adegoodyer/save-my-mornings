@@ -25,7 +25,7 @@ func TestUrgency(t *testing.T) {
 		{Unrelated, "control", "yes", "yes", Confirmed, Fine},
 	} {
 		if tt.verdict == NotSure {
-			a := Assessment{Verdict: NotSure, Gains: tt.gains, PartMissing: true}
+			a := Assessment{Verdict: NotSure, Gains: tt.gains, Unlikely: true}
 			want := Later
 			if tt.exploit == Confirmed {
 				want = Soon // worth a look, even if it's probably not there

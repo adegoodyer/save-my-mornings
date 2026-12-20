@@ -1,0 +1,20 @@
+cve: CVE-2023-28432
+name: minio-client
+published: 2023-03-22T20:16:38Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2023-28432
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "a library that talks to MinIO. The fault is in the server"
+    facts:
+      - { kind: package, text: "github.com/minio/minio-go/v7 v7.0.45 (golang, in usr/local/bin/backup)" }
+      - { kind: os, text: "alpine 3.17.2, in container image acme/backup:2.1" }
+      - { kind: command, text: "the container is started with: backup run --every 24h" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

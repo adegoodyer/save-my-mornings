@@ -17,6 +17,7 @@ type Inventory struct {
 	OS        string // such as "Debian GNU/Linux 13 (trixie)"; empty for a repo
 	Packages  []Package
 	Context   []assess.Fact // facts that bear on every vulnerability
+	SawSnaps  bool          // the list has every snap, so if it has none there are none
 	Kernel    *Kernel       // nil when it has none of its own, such as a container
 	Gaps      []string      // what couldn't be read, so that finding nothing isn't taken for safe
 }

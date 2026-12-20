@@ -28,9 +28,15 @@ type Spot struct{ CVE, System string }
 // Open reports whether a verdict is one that somebody may have to act on.
 func (v Verdict) Open() bool { return v.Verdict == assess.Affected || v.Verdict == assess.NotSure }
 
+// WorseThan reports whether a verdict is more urgent than another or surer that it's affected.
+func (v Verdict) WorseThan(o Verdict) bool {
+	urgency := []assess.Urgency{assess.Fine, assess.Later, assess.Soon, assess.Urgent}
+	a, b := slices.Index(urgency, v.Urgency), slices.Index(urgency, o.Urgency)
+	return a > b || a == b && v.Verdict == assess.Affected && o.Verdict != assess.Affected
+}
+
 // over says why a mute has ended, or nothing. Anything that got worse ends it, and so does a fix.
 func (m Mute) over(v Verdict, record string, now time.Time) string {
-	urgency := []assess.Urgency{assess.Fine, assess.Later, assess.Soon, assess.Urgent}
 	switch {
 	case m.Ended != "":
 		return m.Ended
@@ -40,7 +46,7 @@ func (m Mute) over(v Verdict, record string, now time.Time) string {
 		return "an exploit is now " + string(v.Exploit)
 	case v.Verdict == assess.Affected && m.Verdict == assess.NotSure:
 		return "it's now known to affect this"
-	case slices.Index(urgency, v.Urgency) > slices.Index(urgency, m.Urgency):
+	case v.WorseThan(Verdict{Verdict: v.Verdict, Urgency: m.Urgency}):
 		return fmt.Sprintf("it went from %s to %s", m.Urgency, v.Urgency)
 	case v.Fix == "" && record != m.Record:
 		// no distribution has a fix, so the record is where one would show

@@ -1,0 +1,21 @@
+cve: CVE-2026-13085
+name: packagekit-dnf
+published: 2026-12-18T20:58:18Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-13085
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "the fault is in the DNF backend. Ubuntu uses APT"
+    facts:
+      - { kind: package, text: "packagekit 1.2.8-2ubuntu1.2 (deb package, on Ubuntu 24.04.5 LTS)" }
+      - { kind: related packages, text: "Of the 702 packages on this system, only these come from the source package packagekit or have \"packagekit\" in their name: libpackagekit-glib2-18 1.2.8-2ubuntu1.2, packagekit 1.2.8-2ubuntu1.2, packagekit-tools 1.2.8-2ubuntu1.2. Programs installed without a package manager may be missing from the list" }
+      - { kind: os, text: "Ubuntu 24.04.5 LTS, x86_64, glibc 2.39" }
+      - { kind: process, text: "packagekitd is not running" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, os] }

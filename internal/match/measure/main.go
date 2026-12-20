@@ -329,7 +329,7 @@ func assessAll(picks []picked, files, research bool) {
 			}
 			u := a.Urgency(c.Exploit)
 			verdicts[a.Verdict]++
-			if a.PartMissing {
+			if a.Unlikely {
 				missing++
 			}
 			count[u]++

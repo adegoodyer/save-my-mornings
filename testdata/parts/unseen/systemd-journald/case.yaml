@@ -18,4 +18,4 @@ systems:
       - { kind: related packages, text: "Of the 96 packages on this system, only these come from the source package systemd or have \"systemd\" in their name: libsystemd0 232-25+deb9u6, libudev1 232-25+deb9u6. Programs installed without a package manager may be missing from the list" }
       - { kind: process, text: "nginx is running, with no init system" }
     expect:
-      - { from: 2019-01-11T21:00:00Z, verdict: not_sure, accept: [affected], part_missing: true }
+      - { from: 2019-01-11T21:00:00Z, verdict: not_sure, accept: [affected], unlikely: true }

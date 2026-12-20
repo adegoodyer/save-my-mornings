@@ -1,0 +1,20 @@
+cve: CVE-2026-135364
+name: lxd-client
+published: 2026-12-18T15:15:30Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-135364
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "only a loader and a script that offers to install LXD"
+    facts:
+      - { kind: package, text: "lxd-agent-loader 0.7ubuntu0.1 (deb package, on Ubuntu 24.04.5 LTS)" }
+      - { kind: related packages, text: "Of the 702 packages on this system, only these come from the source package lxd-agent-loader or have \"lxd\" in their name: lxd-agent-loader 0.7ubuntu0.1, lxd-installer 4ubuntu0.1. Snaps are included. Programs installed without a package manager may be missing from the list" }
+      - { kind: process, text: "lxd is not running" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

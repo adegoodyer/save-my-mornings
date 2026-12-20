@@ -1,0 +1,21 @@
+cve: CVE-2026-128977
+name: android-gpu
+published: 2026-12-18T21:21:13Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-128977
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "a driver for phones and boards with an NXP chip, which the kernel on an amd64 server does not have"
+    facts:
+      - { kind: package, text: "linux 6.12.48-amd64 (Debian GNU/Linux 13 (trixie), the kernel that's running)" }
+      - { kind: os, text: "Debian GNU/Linux 13 (trixie), amd64, on 3 nodes" }
+      - { kind: cpu, text: "x86_64, AuthenticAMD" }
+      - { kind: exposure, text: "every container on these nodes shares this kernel" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, os] }

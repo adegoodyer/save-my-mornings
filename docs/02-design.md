@@ -92,6 +92,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 - **nothing is missed by being off**: each system has its own place, so one that was down is caught up when it's back. Over 60 days is too long, so it says what it skipped
 - **late news counts**: for two weeks after a CVE comes out it looks again for whoever lists it. An old one that CISA adds to its list of attacks is new
 - **looked at again** when a package changes, the record does, an exploit turns up or the distribution has a fix
+- **also looked at again when `smm` itself gets better**. Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, every check judges up to 40 of the open vulnerabilities again, starting with the most urgent, until all of them have been done. You're only told about those that turn out to be worse
 - **the Linux kernel** is one line for each kernel, with the version that has every fix. Only faults that somebody can exploit get a verdict of their own
 - **when the day's Claude calls run out** the rest is listed as not assessed and done next time
 - stopping it loses nothing: each verdict is kept as it's made
@@ -374,7 +375,7 @@ It also says what an attacker would gain: **control**, **data**, **disruption** 
 - **unrelated** is a fourth verdict: the CVE is in different software with a similar name, such as Nginx Proxy Manager and nginx. A rebuild, a fork or another vendor's build is never unrelated
 - "not affected" needs a "no" to one of the four. It has to quote both a fact about the system and the vendor's or distribution's document that makes the fact matter
 - a version in the affected range is **affected** unless something shows that package has the fix. A wrong "affected" costs a look
-- **a part that isn't installed** is "not sure" with no alert, unless there's an exploit. See [parts](#parts)
+- **evidence that points away from the system**, such as the faulty part not being installed, is "not sure" with no alert unless there's an exploit. See [when a vulnerability is unlikely to affect you](#when-a-vulnerability-is-unlikely-to-affect-you)
 - a workaround counts only once the vendor or distribution says it works, however sound it looks
 - who can reach the system sets the urgency, not the verdict
 - a quote that isn't in the evidence makes it "not sure"
@@ -390,6 +391,25 @@ Distributions split one source into many packages and name all of them when one 
 - **it's never "not affected"**, as names don't say where code is. SUSE has a package called `qemu-block-dmg` for DMG images, but `qemu-img` can read them without it. Alpine's client library for Kerberos includes the admin server's
 - code holds to that: an answer that rests on the list can't clear anything, whatever Claude says
 - a repo gets no list, as a Dockerfile doesn't name everything that ends up installed
+
+### When a Vulnerability Is Unlikely to Affect You
+**Not sure** covers two very different situations. Sometimes information is missing, so you may well be affected and should look into it. At other times the evidence points away from your system but falls short of proof. A morning list that mixes the two soon gets ignored, so `smm` treats the second kind as **unlikely**. The verdict is still **not sure** and you can see it with `smm status --all` but it isn't shown as something that needs you.
+
+There are three reasons for calling something unlikely:
+
+| Reason | Example |
+| --- | --- |
+| the faulty **part** isn't there | the problem is in a Gitea server and the system only has a library that talks to one |
+| it needs a different **platform** | the problem is in a graphics driver for Android devices and the system is an ordinary server |
+| it needs an **option** that's visibly off | the problem is in one of Traefik's providers and the system's start command lists the ones in use without it |
+
+A mistake here would hide a real vulnerability, so the reason has to be a fact about that system. Ordinary code checks that Claude has quoted the fact and a vendor's or distribution's document that shows why it matters. These reasons are never accepted:
+
+- **Nobody looked.** An option being off by default says nothing about how your system is set up.
+- **The version isn't listed.** CVE records often leave out versions that are affected. The record for PHP2Shell, one of the [test cases](../testdata/replay/README.md), never mentions PHP 7.3 even though it was vulnerable.
+- **It isn't running at the moment.** It could be started later, possibly by the attacker.
+
+You're still told if an exploit is likely or confirmed, whatever the reason. The [measurements](measurements.md#hiding-what-probably-doesnt-matter) show how this was tested.
 
 ## Alerts
 Slack, from the server. Being affected is enough: it doesn't wait for an exploit.
