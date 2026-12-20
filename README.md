@@ -12,7 +12,7 @@
 `smm` compares every newly published vulnerability with the software you run, investigates the ones that match and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
 
 > [!IMPORTANT]
-> This project is in early development. The local CLI works, with no release to download yet. `smm sources` and the server and collector commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
+> This project is in early development. The local CLI works, with no release to download yet. The server and collector commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -90,7 +90,7 @@ The [walkthrough](docs/walkthrough.md) follows one vulnerability from publicatio
 | **Setup** | |
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
-| `smm sources` | manage the sources of vulnerability data |
+| `smm sources` | show the sources of vulnerability data and follow projects on GitHub |
 | **Server and collectors** | |
 | `smm login <server>` | connect the CLI to a server |
 | `smm upload <file>` | send a package list (SBOM) to the server |

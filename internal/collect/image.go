@@ -75,6 +75,9 @@ func itself(ref string) Package {
 		name, tag = name[:i], name[i+1:]
 	}
 	p := Package{Name: path.Base(name), Version: tag, Type: "container image", Note: "named and numbered by whoever built it", Private: publicName(ref) != ref}
+	if !p.Private {
+		p.Ref = name
+	}
 	if tag == "" && digest != "" {
 		p.Note += ", with no version in its name"
 	}

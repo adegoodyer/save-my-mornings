@@ -28,6 +28,7 @@ type File struct {
 // section is a profile or the defaults: groups of settings and, in a profile, the systems.
 type section struct {
 	Systems []System             `yaml:"systems"`
+	Sources []Source             `yaml:"sources"`
 	Groups  map[string]yaml.Node `yaml:",inline"`
 }
 
@@ -57,7 +58,8 @@ func (s section) flat(where string) (map[string]string, error) {
 type Profile struct {
 	Name    string
 	Systems []System
-	Values  []Value // every setting, resolved
+	Sources []Source // beyond those that are built in
+	Values  []Value  // every setting, resolved
 }
 
 // System is one thing to check. One of the others is set beside its name.
@@ -67,6 +69,23 @@ type System struct {
 	Machine string `yaml:"machine"` // a name in the SSH config or "local"
 	Repo    string `yaml:"repo"`
 	Image   string `yaml:"image"`
+}
+
+// Source is a project on GitHub whose advisories are followed. Half of them never get a CVE
+// number, so the public lists don't have them.
+type Source struct {
+	GitHub string   `yaml:"github" json:"github"`     // owner/project
+	For    []string `yaml:"for" json:"for,omitempty"` // what it's called here, such as an image's name
+	Off    bool     `yaml:"off" json:"off,omitempty"` // isn't followed and won't be suggested again
+}
+
+var project = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$`)
+
+func (s Source) valid() error {
+	if !project.MatchString(s.GitHub) {
+		return fmt.Errorf("%q isn't a project on GitHub, such as argoproj/argo-cd", s.GitHub)
+	}
+	return nil
 }
 
 // Path is where the file is, unless it's told otherwise.
@@ -145,8 +164,23 @@ func (f File) profile(name string) (Profile, error) {
 		s.Repo = Home(s.Repo)
 		p.Systems = append(p.Systems, s)
 	}
+	followed := map[string]bool{}
+	for i, s := range s.Sources {
+		if err := s.valid(); err != nil {
+			return p, fmt.Errorf("source %d of profile %s: %w", i+1, name, err)
+		}
+		if k := strings.ToLower(s.GitHub); followed[k] {
+			return p, fmt.Errorf("profile %s has %s twice in its sources", name, s.GitHub)
+		} else {
+			followed[k] = true
+		}
+		p.Sources = append(p.Sources, s)
+	}
 	if len(f.Defaults.Systems) > 0 {
 		return p, errors.New("defaults has systems. They belong to a profile")
+	}
+	if len(f.Defaults.Sources) > 0 {
+		return p, errors.New("defaults has sources. They belong to a profile")
 	}
 	own, err := s.flat("profile " + name)
 	if err != nil {

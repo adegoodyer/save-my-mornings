@@ -589,6 +589,8 @@ func imageKey(image string) string {
 	return "image " + first + "/" + rest
 }
 
+var talos = regexp.MustCompile(`^Talos \((v[\w.+-]+)\)$`)
+
 var publicRegistries = []string{"docker.io", "gcr.io", "ghcr.io", "lscr.io", "mcr.microsoft.com", "public.ecr.aws", "quay.io", "registry.k8s.io"}
 
 // publicName keeps a private registry's address out of what's sent.
@@ -707,6 +709,11 @@ func nodeSystems(nodes []object) []Inventory {
 			},
 			Gaps: []string{"the nodes' kernel modules, CPU features and other packages aren't visible through Kubernetes"},
 		})
+		// Talos is one piece of software, with advisories of its own
+		if m := talos.FindStringSubmatch(k.OsImage); m != nil {
+			last := &out[len(out)-1]
+			last.Packages = append(last.Packages, Package{Name: "talos", Version: m[1], Type: "operating system"})
+		}
 	}
 	return out
 }

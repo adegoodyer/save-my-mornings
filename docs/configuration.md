@@ -2,6 +2,7 @@
 - [Configuration](#configuration)
   - [Local CLI](#local-cli)
   - [Settings](#settings)
+    - [Without a Login, GitHub Is Slow](#without-a-login-github-is-slow)
   - [Every Morning](#every-morning)
   - [Server](#server)
   - [What You Can't Change](#what-you-cant-change)
@@ -19,6 +20,8 @@ profiles:
       - { name: homelab, cluster: homelab }     # kubeconfig context
       - { name: monitor, machine: monitor }     # SSH config name
       - { name: mailer, repo: ~/code/mailer }
+    sources:
+      - { github: argoproj/argo-cd, for: [argocd] }   # its advisories, also those with no CVE number
   work:
     claude: { config_dir: ~/.claude-work }
     systems:
@@ -40,6 +43,9 @@ defaults:
 | `smm config unset claude.model` | goes back to the default |
 | `smm config add web ssh:web1` | adds a system. With `-p` and a new name it makes that profile |
 | `smm config remove web` | stops checking one |
+| `smm sources suggest` | finds projects to follow from what you run and asks about each |
+| `smm sources add argoproj/argo-cd argocd` | follows one. The rest is what it's called on your systems, such as an image's name |
+| `smm sources remove argoproj/argo-cd` | stops following it |
 | `smm doctor` | sees that it all works: the settings, the Claude login, each system and the public sources |
 
 - editing by hand is fine too. These commands leave the rest of the file as it was, with its comments
@@ -62,6 +68,15 @@ defaults:
 
 - each has a variable for a single run: `SMM_CLAUDE_MODEL` for `claude.model`. `SMM_PROFILE` picks the profile and `SMM_CONFIG` the file
 - verdicts are kept for good, with their evidence
+
+### Without a Login, GitHub Is Slow
+It answers 60 requests an hour for each address. Every project you follow takes one for each check, so about 40 fit. `smm sources suggest` can need more. With `GITHUB_TOKEN` or `GH_TOKEN` set it's 5,000:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) smm sources suggest
+```
+
+- it's only sent to `api.github.com` and isn't stored. It needs no permissions
 
 ## Every Morning
 `~/.config/systemd/user/smm-check.service`:

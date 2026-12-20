@@ -131,7 +131,7 @@ func (b Builder) fetch(ctx context.Context, id string, r cve.Record, addresses [
 // around cuts a long page down to the part that starts a little before the CVE is first
 // named. It's empty if it never is: such a page could be about anything.
 func around(text, id string, most int) string {
-	at := strings.Index(strings.ToUpper(text), id)
+	at := strings.Index(strings.ToUpper(text), strings.ToUpper(id))
 	if at < 0 || at > len(text) {
 		return ""
 	}

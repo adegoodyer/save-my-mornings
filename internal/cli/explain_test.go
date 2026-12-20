@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -38,7 +39,12 @@ func (w world) Record(_ context.Context, id string) (cve.Record, error) {
 func (w world) Build(_ context.Context, id string) (investigate.CaseFile, error) {
 	return investigate.CaseFile{CVE: id, Record: "nginx has a fault", Exploit: assess.NoneKnown}, nil
 }
-func (w world) Research(context.Context, *investigate.CaseFile) error { return nil }
+func (w world) Research(context.Context, *investigate.CaseFile) error        { return nil }
+func (w world) Linked(context.Context, string) ([]investigate.Notice, error) { return nil, nil }
+func (w world) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+	return nil, nil
+}
+func (w world) Standing(context.Context, string) (string, bool, error) { return "", false, nil }
 func (w world) Lists(context.Context, cve.Record) ([]string, []match.Library, error) {
 	return nil, nil, nil
 }

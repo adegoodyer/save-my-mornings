@@ -27,6 +27,8 @@ type feed struct {
 	exploited []string
 	down      error
 	searched  *[]string
+	notices   []investigate.Notice
+	standing  map[string]string // what an advisory is called now or "gone"
 }
 
 func (f feed) Number(_ context.Context, id string) (string, error) { return id, nil }
@@ -50,6 +52,24 @@ func (f feed) Research(_ context.Context, c *investigate.CaseFile) error {
 		*f.searched = append(*f.searched, c.CVE)
 	}
 	return nil
+}
+func (f feed) Linked(_ context.Context, id string) (out []investigate.Notice, _ error) {
+	for _, n := range f.notices {
+		if n.CVE == id {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+func (f feed) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+	return f.notices, nil
+}
+func (f feed) Standing(_ context.Context, id string) (string, bool, error) {
+	s := f.standing[id]
+	if s == "gone" {
+		return "", true, nil
+	}
+	return s, false, nil
 }
 func (f feed) Lists(context.Context, cve.Record) ([]string, []match.Library, error) {
 	return nil, nil, nil
@@ -99,6 +119,8 @@ type lab struct {
 	sys   systems
 	model *oracle
 	limit int
+
+	projects []match.Project
 }
 
 func newLab(t *testing.T) *lab {
@@ -125,7 +147,7 @@ func (l *lab) tryCheck(at time.Time, names ...string) (Checked, error) {
 		names = []string{"web"}
 	}
 	g := NewGate(2)
-	e := Engine{Sources: l.feed, Reader: l.sys, Model: g.Through(l.model), Names: &shelf{}, Parallel: 2, Say: func(string, ...any) {}, Gate: g}
+	e := Engine{Sources: l.feed, Reader: l.sys, Model: g.Through(l.model), Names: &shelf{}, Parallel: 2, Say: func(string, ...any) {}, Gate: g, Projects: l.projects}
 	return e.Check(context.Background(), l.st, pick(names...), Options{CatchUp: 7 * day24, DailyLimit: l.limit, KeepRuns: 90 * day24, Now: at})
 }
 
@@ -501,5 +523,128 @@ func TestOnlyAPrivateNetworkIsntUrgent(t *testing.T) {
 	}
 	if reach(exposure(www)) <= reach(exposure(home, "a LoadBalancer Service leads to it, at a private address")) {
 		t.Error("the one on the internet should be assessed first")
+	}
+}
+
+// notice makes an advisory by a project about its own program.
+func notice(id, number, repo, fixed string, before time.Duration) investigate.Notice {
+	r := about(id, "shop", before, fixed)
+	r.Containers.CNA.References = []cve.Reference{{URL: "https://github.com/" + repo + "/security/advisories/" + id}}
+	return investigate.Notice{CVE: number, Repo: repo, Record: r}
+}
+
+func TestAdvisoriesWithNoNumber(t *testing.T) {
+	l := newLab(t)
+	l.projects = []match.Project{{Repo: "acme/shop", Names: []string{"shop-api", "shop-web"}}}
+	run := func(system, image, version string) {
+		l.sys["web"] = append(l.sys["web"], Found{Inventory: collect.Inventory{Name: system, Packages: []collect.Package{{Type: "container image", Name: image, Version: version}}}})
+	}
+	run("api", "shop-api", "v1.1.0")
+	run("front", "shop-web", "v1.1.0")
+	run("other", "nginx", "1.29")
+	const old, fixed, linked = "GHSA-2222-2222-2222", "GHSA-3333-3333-3333", "GHSA-4444-4444-4444"
+	l.feed.notices = []investigate.Notice{
+		notice(old, "", "acme/shop", "1.2.0", 400*day24), // long before the first check
+		notice(fixed, "", "acme/shop", "1.1.0", day24),
+		notice(linked, "CVE-2031-3001", "acme/shop", "1.2.0", day24),
+	}
+	// the record calls it something else, so only the project knows
+	l.feed.records = []cve.Record{l.feed.notices[0].Record, l.feed.notices[1].Record, about("CVE-2031-3001", "Commerce Suite", day24, "")}
+	c := l.check(noon)
+	l.expect("at first", c.Changed, "CVE-2031-3001 api affected", "CVE-2031-3001 front affected", old+" api affected", old+" front affected")
+	if c.Dropped != 1 {
+		t.Errorf("%d dropped for being fixed", c.Dropped)
+	}
+	calls := 0
+	for _, in := range l.model.asked {
+		if strings.Contains(in, old) {
+			calls++
+		}
+	}
+	if calls != 2 { // before the web is searched and after
+		t.Errorf("two images of one project took %d calls", calls)
+	}
+	for _, v := range c.Changed {
+		if v.CVE == old && (v.Software != "shop" || !strings.Contains(string(v.Detail), "https://github.com/acme/shop/security/advisories/"+old)) {
+			t.Errorf("got %s: %s", v.Software, v.Detail)
+		}
+	}
+	l.expect("the same again", l.check(noon.Add(day24)).Changed)
+
+	// it gets a number, so that takes over
+	l.feed.notices[0].CVE = "CVE-2030-9"
+	l.feed.standing = map[string]string{old: "CVE-2030-9"}
+	l.feed.records = append(l.feed.records, about("CVE-2030-9", "Commerce Suite", 400*day24, ""))
+	c = l.check(noon.Add(2 * day24))
+	l.expect("it has a number", c.Changed, "CVE-2030-9 api affected", "CVE-2030-9 front affected", old+" api gone", old+" front gone")
+	l.expect("after that", l.check(noon.Add(3*day24)).Changed)
+}
+
+func TestAnAdvisoryThatWasWithdrawn(t *testing.T) {
+	l := newLab(t)
+	l.projects = []match.Project{{Repo: "acme/shop", Names: []string{"nginx"}}}
+	const id = "GHSA-2222-2222-2222"
+	l.feed.notices = []investigate.Notice{notice(id, "", "acme/shop", "", day24)}
+	l.feed.records = []cve.Record{l.feed.notices[0].Record}
+	l.expect("at first", l.check(noon).Changed, id+" web affected")
+	l.feed.notices[0].Withdrawn = true
+	l.feed.standing = map[string]string{id: "gone"}
+	l.expect("withdrawn", l.check(noon.Add(day24)).Changed, id+" web gone")
+}
+
+// Prometheus has Alertmanager's code in it but not its server. That's no alert and no all-clear.
+func TestAProgramThatsOnlyALibraryHere(t *testing.T) {
+	l := newLab(t)
+	l.projects = []match.Project{{Repo: "acme/shop", Names: []string{"shop"}}}
+	module := collect.Package{Type: "golang", Name: "github.com/acme/shop", Version: "v1.1.0"}
+	l.sys["web"] = []Found{
+		{Inventory: collect.Inventory{Name: "shop", Packages: []collect.Package{module, {Type: "container image", Name: "shop", Version: "v1.1.0"}}}},
+		{Inventory: collect.Inventory{Name: "other", Packages: []collect.Package{module, {Type: "container image", Name: "other", Version: "v7"}}}},
+	}
+	n := notice("GHSA-2222-2222-2222", "", "acme/shop", "1.2.0", day24)
+	n.Record.Containers.CNA.Affected[0].Product, n.Record.Containers.CNA.Affected[0].CollectionURL = "github.com/acme/shop", "Go"
+	l.feed.notices, l.feed.records = []investigate.Notice{n}, []cve.Record{n.Record}
+	l.check(noon)
+	with := 0
+	for _, in := range l.model.asked {
+		library := strings.Contains(in, "Only its code as a library is, built into another project's program: github.com/acme/shop")
+		if program := strings.Contains(in, "container image"); library == program {
+			t.Errorf("the program %t, only a library %t:\n%s", program, library, in)
+		}
+		if library {
+			with++
+		}
+	}
+	if with == 0 {
+		t.Error("it's never said")
+	}
+}
+
+func TestWhatRestsOnALibrary(t *testing.T) {
+	answer := func(question, says, from, text string) []assess.Answer {
+		return []assess.Answer{{Question: question, Answer: says, Quotes: []assess.Quote{{From: from, Text: text}}}}
+	}
+	const hint = "Only its code as a library is, built into another"
+	for _, tt := range []struct {
+		name    string
+		verdict assess.Verdict
+		answers []assess.Answer
+		want    assess.Urgency
+	}{
+		{"it doesn't run", assess.NotSure, answer("used", "not_sure", assess.RelatedPackages, hint), assess.Later},
+		{"it isn't there", assess.NotSure, answer("present", "no", assess.RelatedPackages, hint), assess.Later},
+		{"the library is what's faulty", assess.Affected, answer("used", "not_sure", assess.RelatedPackages, hint), assess.Soon},
+		{"it's used all the same", assess.NotSure, answer("used", "yes", assess.RelatedPackages, hint), assess.Soon},
+		{"not sure for another reason", assess.NotSure, answer("used", "not_sure", "command", hint), assess.Soon},
+		{"another list", assess.NotSure, answer("used", "not_sure", assess.RelatedPackages, "Of the 9 packages"), assess.Soon},
+	} {
+		g := &group{facts: [][]assess.Fact{nil}}
+		a := assess.Assessment{Verdict: tt.verdict, Gains: "control", Answers: tt.answers}
+		if got := g.verdict(a, assess.NoneKnown); got.Urgency != tt.want || got.Verdict != tt.verdict {
+			t.Errorf("%s: got %s, %s", tt.name, got.Verdict, got.Urgency)
+		}
+		if got := g.verdict(a, assess.Likely); got.Urgency == assess.Later {
+			t.Errorf("%s: an exploit changes nothing", tt.name)
+		}
 	}
 }

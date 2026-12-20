@@ -35,6 +35,11 @@ type News interface {
 	// Known grades an exploit by the lists alone.
 	Known(ctx context.Context, r cve.Record) assess.Exploit
 	Rulings(ctx context.Context, id string) (investigate.CaseFile, error)
+	// Advisories gives everything that the followed projects have published and what GitHub
+	// has reviewed lately, with what couldn't be read.
+	Advisories(ctx context.Context, since, now time.Time) ([]investigate.Notice, []string)
+	// Standing says whether an advisory has a CVE number now or is gone.
+	Standing(ctx context.Context, id string) (number string, gone bool, err error)
 }
 
 // Gone is the verdict on a system that isn't there any more.
@@ -106,6 +111,9 @@ type checking struct {
 	ix      *match.Index
 	known   map[string]store.CVE
 	current map[string]map[string]store.Verdict // by CVE, then system
+	lists   map[string][]string                 // the packages that distributions list for each CVE
+	linked  map[string][]investigate.Notice     // by CVE, what followed projects say
+	theirs  map[string]bool                     // advisories by projects that are followed
 
 	mu  sync.Mutex
 	out Checked
@@ -162,13 +170,15 @@ func (k *checking) run(ctx context.Context, systems []config.System) error {
 		}
 	}
 	var records []cve.Record
-	var lists map[string][]string
+	var notices []investigate.Notice
+	var unread []string
 	var newsErr, listErr error
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		newsErr = k.Sources.Changes(ctx, from, k.until, func(r cve.Record) { records = append(records, r) })
 	})
-	wg.Go(func() { lists, listErr = k.Sources.Sources(ctx) })
+	wg.Go(func() { k.lists, listErr = k.Sources.Sources(ctx) })
+	wg.Go(func() { notices, unread = k.Sources.Advisories(ctx, from, k.until) })
 	var r Report
 	k.found = k.read(ctx, systems, &r)
 	wg.Wait()
@@ -178,7 +188,8 @@ func (k *checking) run(ctx context.Context, systems []config.System) error {
 	if listErr != nil {
 		r.Gaps = append(r.Gaps, "the lists of which packages a CVE is in couldn't all be read: "+listErr.Error())
 	}
-	k.out.Gaps, k.out.Systems = append(k.out.Gaps, r.Gaps...), r.Total
+	k.out.Gaps, k.out.Systems = slices.Concat(k.out.Gaps, r.Gaps, unread), r.Total
+	records = append(records, k.sort(notices)...)
 	k.down = map[string]bool{}
 	for _, u := range r.Unseen {
 		k.down[u.System] = true
@@ -210,7 +221,7 @@ func (k *checking) run(ctx context.Context, systems []config.System) error {
 		k.current[v.CVE][v.System] = v
 	}
 
-	cases, err := k.candidates(ctx, records, lists)
+	cases, err := k.candidates(ctx, records)
 	if err != nil {
 		return err
 	}
@@ -247,7 +258,7 @@ type candidate struct {
 }
 
 // candidates finds what's new, what changed and what was left over.
-func (k *checking) candidates(ctx context.Context, records []cve.Record, lists map[string][]string) ([]candidate, error) {
+func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]candidate, error) {
 	var out []candidate
 	have := map[string]bool{}
 	add := func(r cve.Record, hits []match.Hit, always bool) {
@@ -265,7 +276,7 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record, lists m
 	for _, r := range records {
 		id := r.CVEMetadata.CVEID
 		published := r.Published()
-		if _, known := k.known[id]; !known && published.Before(k.earliest()) {
+		if _, known := k.known[id]; !known && published.Before(k.earliest()) && !k.theirs[id] {
 			continue // an old one that somebody edited
 		}
 		if !published.Before(k.out.Since) {
@@ -275,12 +286,14 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record, lists m
 			kernel = append(kernel, r)
 			continue
 		}
-		hits := append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...)
-		if len(hits) == 0 && k.until.Sub(published) < againLibraries {
+		hits := k.about(r)
+		if len(hits) == 0 && !cve.IsAdvisory(id) && k.until.Sub(published) < againLibraries {
 			unmatched = append(unmatched, r)
 			continue
 		}
-		add(r, hits, false)
+		// what a project says without a number is news here however old it is, as nobody else
+		// tells. Most are fixed in the version that runs, which takes no more than a look
+		add(r, hits, k.theirs[id])
 	}
 	k.kernels(kernel)
 	for _, r := range kernel {
@@ -301,6 +314,11 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record, lists m
 	if err != nil {
 		return nil, err
 	}
+	numbered, err := k.renumber(ctx)
+	if err != nil {
+		return nil, err
+	}
+	old = append(old, numbered...)
 	for _, id := range slices.Concat(old, slices.Sorted(maps.Keys(pending)), k.changed()) {
 		if have[id] {
 			continue
@@ -311,20 +329,91 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record, lists m
 			continue
 		}
 		_, waiting := pending[id]
-		add(r, append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...), waiting || slices.Contains(old, id))
+		add(r, k.about(r), waiting || slices.Contains(old, id))
 		if waiting && !have[id] {
 			if err := k.st.Unpend(ctx, id); err != nil {
 				return nil, err
 			}
 		}
 	}
-	out = append(out, k.refresh(ctx, k.oldest(have), lists)...)
+	out = append(out, k.refresh(ctx, k.oldest(have))...)
 	return out, ctx.Err()
+}
+
+// sort keeps what followed projects say about CVEs and gives the advisories that have none.
+func (k *checking) sort(notices []investigate.Notice) []cve.Record {
+	k.linked, k.theirs = map[string][]investigate.Notice{}, map[string]bool{}
+	var out []cve.Record
+	for _, n := range notices {
+		switch {
+		case n.Withdrawn:
+		case n.CVE != "":
+			k.linked[n.CVE] = append(k.linked[n.CVE], n)
+		default:
+			k.theirs[n.ID()] = k.theirs[n.ID()] || n.Repo != ""
+			out = append(out, n.Record)
+		}
+	}
+	return out
+}
+
+// about gives what a record is about here.
+func (k *checking) about(r cve.Record) []match.Hit {
+	id := r.CVEMetadata.CVEID
+	return k.hits(k.ix, r, k.lists[id], nil, k.linked[id])
+}
+
+// renumber closes advisories that nobody lists any more and those that have a CVE number
+// now, as that takes over. It gives the numbers.
+func (k *checking) renumber(ctx context.Context) ([]string, error) {
+	var out []string
+	for id, systems := range k.current {
+		if !cve.IsAdvisory(id) {
+			continue
+		}
+		var closed []store.Verdict
+		for _, v := range systems {
+			if v.Open() {
+				closed = append(closed, v)
+			}
+		}
+		if len(closed) == 0 {
+			continue
+		}
+		number, gone, err := k.Sources.Standing(ctx, id)
+		if err != nil {
+			k.gap(id + " couldn't be looked at again: " + err.Error())
+			continue
+		}
+		why := "It's called " + number + " now."
+		if number == "" && !gone {
+			continue
+		} else if number == "" {
+			why = "The advisory was withdrawn or its project isn't followed any more."
+		} else {
+			out = append(out, number)
+		}
+		for i := range closed {
+			detail, err := json.Marshal(Verdict{Systems: []string{closed[i].System}, Verdict: Gone, Reason: why, Settled: true})
+			if err != nil {
+				return out, err
+			}
+			closed[i].Verdict, closed[i].Urgency, closed[i].Detail, closed[i].Packages, closed[i].Fix = Gone, "", detail, "", ""
+		}
+		changed, err := k.st.Save(ctx, k.known[id], closed, time.Now())
+		if err != nil {
+			return out, err
+		}
+		k.out.Changed = append(k.out.Changed, changed...)
+		delete(k.current, id)
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // refresh asks the distributions again about what's still open. Most of the time nothing has
 // changed, so it's done without Claude.
-func (k *checking) refresh(ctx context.Context, ids []string, lists map[string][]string) []candidate {
+func (k *checking) refresh(ctx context.Context, ids []string) []candidate {
 	var out []candidate
 	var mu sync.Mutex
 	each(ids, 8, func(id string) {
@@ -336,7 +425,7 @@ func (k *checking) refresh(ctx context.Context, ids []string, lists map[string][
 		if err != nil || len(says.Gaps) > 0 {
 			return
 		}
-		c := candidate{record: r, hits: perSystem(len(k.found), append(k.ix.Match(r), k.ix.Listed(lists[id], nil)...))}
+		c := candidate{record: r, hits: perSystem(len(k.found), k.about(r))}
 		for i, f := range k.found {
 			v, ok := k.current[id][f.Name]
 			if !ok || !v.Open() || len(c.hits[i]) == 0 {
@@ -646,10 +735,11 @@ func (k *checking) keep(ctx context.Context, c candidate, r Report, file investi
 	for _, v := range r.Verdicts {
 		for _, s := range v.Systems {
 			i := at[s]
+			v.Link = link(c.record)
 			v.Installed = installed(found[i].OS, hits[i])
 			software, fix := "Linux", ""
 			if len(hits[i]) > 0 {
-				software = cmp.Or(hits[i][0].Source, hits[i][0].Name)
+				software = cmp.Or(k.project(c.record, found[i]), hits[i][0].Source, hits[i][0].Name)
 				fix = file.FixFor(found[i].OS, hits[i][0])
 			}
 			if err := say(s, found[i].From.Name, v, software, k.packages(c.record, found[i], hits[i]), fix); err != nil {

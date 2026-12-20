@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
 )
 
 // CaseFile is what's known about a vulnerability and who says so.
@@ -61,14 +61,17 @@ type Builder struct {
 	Web    *Web
 	Search assess.Model // may search the web and nothing else
 	Read   assess.Model // has no tools, as it reads what strangers wrote
+	// Projects are those on GitHub whose advisories are followed.
+	Projects []match.Project
 }
-
-var cveID = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
 
 // Build gathers the routine parts, without Claude. It fails only if there's no CVE record:
 // any other source that can't be read is a gap.
 func (b Builder) Build(ctx context.Context, id string) (CaseFile, error) {
-	if !cveID.MatchString(id) {
+	if cve.IsAdvisory(id) {
+		return b.buildAdvisory(ctx, id)
+	}
+	if !cve.IsNumber(id) {
 		return CaseFile{}, fmt.Errorf("%q isn't a CVE number", id)
 	}
 	c := CaseFile{CVE: id, Built: time.Now().UTC()}
@@ -110,7 +113,10 @@ func (b Builder) Build(ctx context.Context, id string) (CaseFile, error) {
 
 // Rulings gathers only what the distributions say.
 func (b Builder) Rulings(ctx context.Context, id string) (CaseFile, error) {
-	if !cveID.MatchString(id) {
+	if cve.IsAdvisory(id) { // they go by CVE number
+		return CaseFile{CVE: id, Built: time.Now().UTC()}, nil
+	}
+	if !cve.IsNumber(id) {
 		return CaseFile{}, fmt.Errorf("%q isn't a CVE number", id)
 	}
 	c := CaseFile{CVE: id, Built: time.Now().UTC()}
@@ -163,7 +169,7 @@ func (b Builder) distributions(ctx context.Context, id string, g *gather) {
 
 // Record gets a CVE record as it is now.
 func (w *Web) Record(ctx context.Context, id string) (cve.Record, error) {
-	if !cveID.MatchString(id) {
+	if !cve.IsNumber(id) {
 		return cve.Record{}, fmt.Errorf("%q isn't a CVE number", id)
 	}
 	raw, err := w.Get(ctx, recordPage(id))
@@ -173,32 +179,43 @@ func (w *Web) Record(ctx context.Context, id string) (cve.Record, error) {
 	return cve.Parse(raw)
 }
 
-// Number turns a GitHub advisory's ID into its CVE number. A CVE number stays as it is.
-func (b Builder) Number(ctx context.Context, id string) (string, error) {
-	id = strings.TrimSpace(id)
-	if cveID.MatchString(strings.ToUpper(id)) {
-		return strings.ToUpper(id), nil
+// Record gets the record of a CVE or of an advisory that has no number.
+func (b Builder) Record(ctx context.Context, id string) (cve.Record, error) {
+	if !cve.IsAdvisory(id) {
+		return b.Web.Record(ctx, id)
 	}
-	advisory := ghsa.FindString("GHSA" + strings.TrimPrefix(strings.ToLower(id), "ghsa"))
-	if advisory == "" || len(advisory) != len(id) {
+	a, err := b.Advisory(ctx, id)
+	return a.Record, err
+}
+
+// Number turns a GitHub advisory's ID into its CVE number. A CVE number stays as it is and so
+// does an advisory that has none.
+func (b Builder) Number(ctx context.Context, id string) (string, error) {
+	id = cve.Tidy(id)
+	if cve.IsNumber(id) {
+		return id, nil
+	}
+	if !cve.IsAdvisory(id) {
 		return "", fmt.Errorf("%q isn't a CVE number or a GitHub advisory, such as CVE-2021-44228 or GHSA-jfh8-c2jp-5v3q", id)
 	}
-	raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+advisory)
-	if errors.Is(err, errNotFound) {
-		return "", fmt.Errorf("there's no public advisory %s", advisory)
-	} else if len(raw) == 0 {
-		return "", err
-	}
+	// OSV answers as often as it's asked and GitHub doesn't
+	raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+id)
 	var v struct{ Aliases []string }
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return "", fmt.Errorf("osv.dev's record: %w", err)
-	}
-	for _, a := range v.Aliases {
-		if cveID.MatchString(a) {
-			return a, nil
+	if notThere(err) == nil && len(raw) > 0 && json.Unmarshal(raw, &v) == nil {
+		if i := slices.IndexFunc(v.Aliases, cve.IsNumber); i >= 0 {
+			return v.Aliases[i], nil
 		}
 	}
-	return "", fmt.Errorf("%s has no CVE number, so there's no record to work from. Read it at https://github.com/advisories/%s", advisory, advisory)
+	a, err := b.Advisory(ctx, id)
+	switch {
+	case errors.Is(err, errNotFound):
+		return "", fmt.Errorf("there's no public advisory %s. If it's on a project's own page, follow the project first: smm sources add <owner/project>", id)
+	case err != nil:
+		return "", err
+	case a.CVE != "":
+		return a.CVE, nil
+	}
+	return id, nil
 }
 
 func recordPage(id string) string {
