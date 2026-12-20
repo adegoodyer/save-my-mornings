@@ -33,7 +33,7 @@ type Cluster struct {
 	Gaps    []string
 }
 
-// what is read. Nothing else is asked for.
+// what is read, besides the settings of the programs in settings.go. Nothing else is asked for.
 const (
 	coreKinds   = "pods,services,nodes,ingresses.networking.k8s.io,networkpolicies.networking.k8s.io"
 	reportsKind = "sbomreports.aquasecurity.github.io"
@@ -61,6 +61,10 @@ type container struct {
 	RestartPolicy   string
 	SecurityContext struct{ Privileged *bool }
 	Ports           []struct{ HostPort int }
+	// names only: a variable's value can be a password
+	Env          []struct{ Name string }
+	EnvFrom      []json.RawMessage
+	VolumeMounts []struct{ MountPath string }
 }
 
 type pod struct {
@@ -70,6 +74,7 @@ type pod struct {
 		Containers  []container
 		// Kubernetes lists sidecars here too: those that always restart keep running
 		InitContainers []container
+		Volumes        []struct{ ConfigMap *struct{ Name string } }
 	}
 	Status struct {
 		Phase                                    string
@@ -127,7 +132,9 @@ func (c Clusters) Read(ctx context.Context, kubeContext string) (Cluster, error)
 	} else if err := json.Unmarshal(b, &version); err != nil {
 		return Cluster{}, fmt.Errorf("%s: kubectl version: %w", kubeContext, err)
 	}
-	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion, func(hosts map[string][]string) map[string]origin { return c.origins(ctx, hosts) }); err != nil {
+	var seen asked
+	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion, func(hosts map[string][]string) map[string]origin { return c.origins(ctx, hosts) },
+		func(p pod, k container) ([]string, error) { return c.settingsOf(ctx, kubeContext, p, k, &seen) }); err != nil {
 		return Cluster{}, fmt.Errorf("%s: %w", kubeContext, err)
 	}
 	return out, nil
@@ -166,7 +173,7 @@ func (c Clusters) run(ctx context.Context, kubeContext string, args ...string) (
 	return stdout.Bytes(), nil
 }
 
-func (c *Cluster) build(core, routes, reports []object, version string, origins func(map[string][]string) map[string]origin) error {
+func (c *Cluster) build(core, routes, reports []object, version string, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
 	var pods []pod
 	var services []service
 	var policies []policy
@@ -236,6 +243,14 @@ func (c *Cluster) build(core, routes, reports []object, version string, origins 
 				inv.Gaps = []string{"there's no package list for image " + k.Image}
 			}
 			inv.Context = p.context(k, inv, services, policies, to, at)
+			says, err := settings(p, k)
+			if err != nil && !slices.Contains(c.Gaps, p.Namespace+": "+err.Error()) {
+				c.Gaps = append(c.Gaps, p.Namespace+": "+err.Error())
+			}
+			for _, s := range says {
+				inv.Context = append(inv.Context, assess.Fact{Kind: "setting", Text: redact(s)})
+			}
+			inv.Settings = stamp(says)
 			c.Systems = append(c.Systems, inv)
 		}
 	}

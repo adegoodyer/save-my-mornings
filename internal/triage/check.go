@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
@@ -49,7 +50,7 @@ const Gone assess.Verdict = "gone"
 type Options struct {
 	CatchUp    time.Duration // how far back to look the first time
 	Since      time.Time     // in place of that
-	DailyLimit int           // Claude calls
+	DailyLimit int           // Claude calls in 24 hours. 0 is no limit
 	KeepRuns   time.Duration
 	Now        time.Time
 }
@@ -62,9 +63,11 @@ const (
 	againLibraries = 7 * 24 * time.Hour
 	// longest is as far back as one check goes
 	longest = 60 * 24 * time.Hour
-	// revisited is how many open ones are judged again at a time when the rules have changed, as
-	// each takes a few Claude calls
-	revisited = 40
+	// revisited is how many open ones are judged again at a time when the rules have changed, so
+	// that a long list doesn't take all morning
+	revisited = 150
+	// callsEach is about how many Claude calls that takes
+	callsEach = 4
 	// refreshed is how many older ones are asked about again each time, to see if there's a fix
 	refreshed = 60
 )
@@ -75,6 +78,7 @@ type Checked struct {
 	Changed []store.Verdict   // what's new or different
 	Pending map[string]string // what matched but wasn't assessed, with why
 	Dropped int
+	Asked   int  // questions to Claude
 	First   bool // nothing had been checked before
 }
 
@@ -89,14 +93,21 @@ func (e Engine) Check(ctx context.Context, st *store.Store, systems []config.Sys
 		return k.out, err
 	}
 	k.out.ID, k.out.Started = id, o.Now
-	e.Gate.Count = func(ctx context.Context) error { return st.Call(ctx, id, o.DailyLimit, time.Now()) }
+	var asked atomic.Int64
+	e.Gate.Count = func(ctx context.Context) error {
+		err := st.Call(ctx, id, o.DailyLimit, time.Now())
+		if err == nil {
+			asked.Add(1)
+		}
+		return err
+	}
 	defer func() { e.Gate.Count = nil }()
 
 	err = k.run(ctx, systems)
 	if k.Tidy != nil {
 		err = errors.Join(err, k.Tidy(o.Now))
 	}
-	k.out.Finished = time.Now()
+	k.out.Finished, k.out.Asked = time.Now(), int(asked.Load())
 	if err != nil {
 		k.out.Error = err.Error()
 	}
@@ -118,8 +129,10 @@ type checking struct {
 	linked  map[string][]investigate.Notice     // by CVE, what followed projects say
 	theirs  map[string]bool                     // advisories by projects that are followed
 
-	mu  sync.Mutex
-	out Checked
+	mu          sync.Mutex
+	out         Checked
+	unjudged    int // open ones that couldn't be judged again, with the last reason
+	unjudgedWhy string
 }
 
 // window works out from when each system still has to be checked.
@@ -232,6 +245,9 @@ func (k *checking) run(ctx context.Context, systems []config.System) error {
 		k.Say("%s may affect something here", count(len(cases), "CVE"))
 	}
 	k.decideAll(ctx, cases)
+	if k.unjudged > 0 {
+		k.gap(fmt.Sprintf("%s couldn't be judged by the newer rules: %s. They're tried again with the next check", count(k.unjudged, "open vulnerability"), k.unjudgedWhy))
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -344,7 +360,7 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 		have[c.record.CVEMetadata.CVEID] = true
 		out = append(out, c)
 	}
-	// last, so that what's new goes first if the day's calls run out
+	// last, so that what's new goes first if there's a limit and it's reached
 	return append(out, k.revisit(ctx, have)...), ctx.Err()
 }
 
@@ -527,7 +543,21 @@ func (k *checking) packages(r cve.Record, f Found, hits []collect.Package) strin
 	}
 	p := named(hits)
 	slices.Sort(p)
+	if f.Settings != "" && slices.ContainsFunc(hits, func(h collect.Package) bool { return theProgram(f.Inventory, h) }) {
+		p = append(p, withSettings+f.Settings)
+	}
 	return strings.Join(p, ", ")
+}
+
+// withSettings goes before what a program's settings were when a verdict was reached. Turning
+// an option on matters as much as another version.
+const withSettings = "settings "
+
+// theProgram reports whether a package is what the system is for, so that its settings bear on
+// it. A fault in Argo CD's copy of curl doesn't depend on Argo CD's options.
+func theProgram(i collect.Inventory, p collect.Package) bool {
+	image := match.Image(i)
+	return p.Type == "container image" || match.MainRepo(p, image) != "" || strings.EqualFold(p.Name, image.Name)
 }
 
 // kernelNow is a kernel with what it refuses to load, as taking that out matters as much as
@@ -542,13 +572,13 @@ func kernelNow(f Found) string {
 
 // changed gives CVEs with an open verdict on a system whose packages aren't what they were.
 func (k *checking) changed() []string {
-	installed, kernels := map[string]map[string]bool{}, map[string]string{}
+	installed, kernels, settings := map[string]map[string]bool{}, map[string]string{}, map[string]string{}
 	for _, f := range k.found {
 		has := map[string]bool{}
 		for _, p := range f.Packages {
 			has[strings.TrimSpace(p.Name+" "+p.Version)] = true
 		}
-		installed[f.Name] = has
+		installed[f.Name], settings[f.Name] = has, f.Settings
 		if f.Kernel != nil {
 			kernels[f.Name] = kernelNow(f)
 		}
@@ -557,6 +587,10 @@ func (k *checking) changed() []string {
 	for id, systems := range k.current {
 		for name, v := range systems {
 			has, there := installed[name]
+			if i := strings.LastIndex(v.Packages, withSettings); i >= 0 && there && v.Verdict != Gone && !k.down[v.Source] && v.Packages[i+len(withSettings):] != settings[name] {
+				out = append(out, id) // also one that was closed, as an option that was off may be on
+				break
+			}
 			onKernel := strings.HasPrefix(v.Packages, "Linux ")
 			// a kernel that isn't affected for what it refuses to load is, once that's gone
 			refused := onKernel && strings.Contains(v.Packages, "refuses")
@@ -570,7 +604,7 @@ func (k *checking) changed() []string {
 				}
 				continue
 			}
-			if !there || slices.ContainsFunc(strings.Split(v.Packages, ", "), func(p string) bool { return p != "" && !has[p] }) {
+			if !there || slices.ContainsFunc(strings.Split(v.Packages, ", "), func(p string) bool { return p != "" && !has[p] && !strings.HasPrefix(p, withSettings) }) {
 				out = append(out, id)
 				break
 			}
@@ -582,7 +616,7 @@ func (k *checking) changed() []string {
 
 // ownRules changes when code judges in another way: who can reach a system, how urgent that makes
 // it or what's said about the system. Raise it with any such change.
-const ownRules = 2
+const ownRules = 3
 
 func rules() string { return fmt.Sprintf("%d-%s", ownRules, assess.Rules()) }
 
@@ -608,9 +642,28 @@ func (k *checking) revisit(ctx context.Context, already map[string]bool) []candi
 		}
 	}
 	slices.SortFunc(ids, func(a, b string) int { return cmp.Or(worst[a]-worst[b], strings.Compare(b, a)) })
-	if len(ids) > revisited {
-		ids = ids[:revisited]
+	if len(ids) == 0 {
+		return nil
 	}
+	now := min(len(ids), revisited)
+	used, limited := 0, false
+	if k.o.DailyLimit > 0 { // half of them are kept for what's new
+		var err error
+		if used, err = k.st.Used(ctx, time.Now()); err != nil {
+			k.gap(err.Error())
+			return nil
+		}
+		room := max(0, (k.o.DailyLimit/2-used)/callsEach)
+		now, limited = min(now, room), room < now
+	}
+	if left := len(ids) - now; left > 0 {
+		why := ""
+		if limited {
+			why = fmt.Sprintf(". %d of the %d questions that claude.daily_limit allows in 24 hours have been used and half are kept for new vulnerabilities", used, k.o.DailyLimit)
+		}
+		k.gap(fmt.Sprintf("%s still to be judged by the newer rules. That carries on with the next check%s", count(left, "open vulnerability"), why))
+	}
+	ids = ids[:now]
 	var out []candidate
 	var mu sync.Mutex
 	each(ids, 8, func(id string) {
@@ -631,7 +684,7 @@ func (k *checking) revisit(ctx context.Context, already map[string]bool) []candi
 		}
 	})
 	if len(out) > 0 {
-		k.Say("judging %s again, as the rules have changed", count(len(out), "open one"))
+		k.Say("judging %s again, as the rules have changed. That can take a few minutes", count(len(out), "open one"))
 	}
 	return out
 }
@@ -849,7 +902,13 @@ func (k *checking) keep(ctx context.Context, c candidate, r Report, file investi
 	k.out.Matched++
 	k.out.Assessed += len(r.Verdicts)
 	k.mu.Unlock()
-	if why != "" && ctx.Err() == nil && !c.again { // there's a verdict already
+	if why != "" && c.again { // there's a verdict already, but that it's still the old one has to be said
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.unjudged, k.unjudgedWhy = k.unjudged+1, why
+		return nil
+	}
+	if why != "" && ctx.Err() == nil {
 		return k.st.Pend(ctx, id, why, k.o.Now)
 	}
 	return nil

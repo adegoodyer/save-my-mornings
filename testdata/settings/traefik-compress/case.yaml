@@ -1,0 +1,50 @@
+cve: GHSA-jh7r-pf92-7jp8
+name: traefik-compress
+published: 2026-12-18T08:44:18Z
+
+documents:
+  - id: project-advisory
+    trust: vendor
+    url: https://github.com/traefik/traefik/security/advisories/GHSA-jh7r-pf92-7jp8
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: advisory.md }
+
+systems:
+  - name: no-compress
+    why: "no middleware of that kind exists"
+    facts:
+      - { kind: package, text: "traefik v3.8.2 (container image, named and numbered by whoever built it)" }
+      - { kind: command, text: "the container is started with: --entryPoints.websecure.address=:8443/tcp --entryPoints.websecure.http.tls=true --providers.kubernetescrd" }
+      - { kind: setting, text: "Traefik takes its install configuration from one place: a file, its start options or its environment. Here it's the start options above, so a provider or an entry point that isn't among them isn't on. No configuration file is named or mounted and no TRAEFIK_ variable is set. The image itself wasn't searched for a file" }
+      - { kind: setting, text: "The Middleware objects in the cluster are of these kinds and no others: forwardAuth, headers, redirectRegex. It has 0 TCP routes (IngressRouteTCP), of which 0 set tls" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [project-advisory, setting] }
+  - name: compress
+    why: "one does"
+    facts:
+      - { kind: package, text: "traefik v3.8.2 (container image, named and numbered by whoever built it)" }
+      - { kind: command, text: "the container is started with: --entryPoints.websecure.address=:8443/tcp --entryPoints.websecure.http.tls=true --providers.kubernetescrd" }
+      - { kind: setting, text: "Traefik takes its install configuration from one place: a file, its start options or its environment. Here it's the start options above, so a provider or an entry point that isn't among them isn't on. No configuration file is named or mounted and no TRAEFIK_ variable is set. The image itself wasn't searched for a file" }
+      - { kind: setting, text: "The Middleware objects in the cluster are of these kinds and no others: compress, forwardAuth, headers. It has 0 TCP routes (IngressRouteTCP), of which 0 set tls" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }
+  - name: file-provider
+    why: "routes also come from files, which were not read"
+    facts:
+      - { kind: package, text: "traefik v3.8.2 (container image, named and numbered by whoever built it)" }
+      - { kind: command, text: "the container is started with: --entryPoints.websecure.address=:8443/tcp --entryPoints.websecure.http.tls=true --providers.kubernetescrd --providers.file.directory=/dynamic" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }
+  - name: chain
+    why: "a chain can only name others, so it does not add any"
+    facts:
+      - { kind: package, text: "traefik v3.8.2 (container image, named and numbered by whoever built it)" }
+      - { kind: command, text: "the container is started with: --entryPoints.websecure.address=:8443/tcp --entryPoints.websecure.http.tls=true --providers.kubernetescrd" }
+      - { kind: setting, text: "Traefik takes its install configuration from one place: a file, its start options or its environment. Here it's the start options above, so a provider or an entry point that isn't among them isn't on. No configuration file is named or mounted and no TRAEFIK_ variable is set. The image itself wasn't searched for a file" }
+      - { kind: setting, text: "The Middleware objects in the cluster are of these kinds and no others: chain, headers. It has 0 TCP routes (IngressRouteTCP), of which 0 set tls" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [project-advisory, setting] }

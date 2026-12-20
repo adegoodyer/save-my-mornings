@@ -52,6 +52,7 @@
 | ⬜ | 1.32 | A security advisory without a CVE number gets a verdict if you follow the project that published it. If it's given a CVE number later, the advisory is closed and the CVE replaces it `[A]` | F9 |
 | ⬜ | 1.33 | A vulnerability that needs an option which the system's facts show is off gives no alert. It still does when nothing shows how the option is set `[A]` | D8 |
 | ⬜ | 1.34 | After an update that changes the rules, open verdicts are judged again within a few checks. Only those that turn out to be worse are reported `[A]` | D6 |
+| ⬜ | 1.35 | A vulnerability that needs an optional feature of Argo CD is **not affected** while the cluster's settings show that it's off. Turning it on changes the verdict at the next check `[A]` | D2, D6 |
 
 ## 2 - Server and Collectors
 | ✓ | # | Test | For |

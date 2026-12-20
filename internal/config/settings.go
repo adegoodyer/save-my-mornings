@@ -25,7 +25,7 @@ var Settings = []Setting{
 	{"claude.model", "sonnet", "the model that weighs the evidence", word},
 	{"claude.parallel", "8", "Claude calls at once, up to 16", between(1, 16)},
 	{"claude.timeout", "2m", "for each call", atLeast(10 * time.Second)},
-	{"claude.daily_limit", "500", "calls that smm check may make in 24 hours", between(1, 100_000)},
+	{"claude.daily_limit", "none", "the most questions smm check may ask Claude in 24 hours, if you need a limit", orNone(between(1, 100_000))},
 	{"find.catch_up", "2d", "how far back the first check looks", atLeast(time.Hour)},
 	{"fresh_for.sources", "1h", "how long a download counts as current", atLeast(time.Minute)},
 	{"fresh_for.checks", "25h", "after this, smm status says that it's out of date", atLeast(time.Hour)},
@@ -39,6 +39,19 @@ func word(v string) error {
 		return errors.New("isn't a name")
 	}
 	return nil
+}
+
+// orNone also takes "none", which is read as 0.
+func orNone(check func(string) error) func(string) error {
+	return func(v string) error {
+		if v == "none" {
+			return nil
+		}
+		if err := check(v); err != nil {
+			return fmt.Errorf("%w or none", err)
+		}
+		return nil
+	}
 }
 
 func between(low, high int) func(string) error {
@@ -163,7 +176,7 @@ func (p Profile) Get(key string) string {
 	return p.Values[i].Value
 }
 
-// Int gives one that's a number.
+// Int gives one that's a number. None is 0.
 func (p Profile) Int(key string) int {
 	n, _ := strconv.Atoi(p.Get(key)) // checked when it was read
 	return n

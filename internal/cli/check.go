@@ -94,7 +94,7 @@ Exit codes: 0 nothing needs you, 1 something does, 2 something couldn't be check
 				return err
 			}
 			r := summary(c.Run, changed, c.Pending, mutes)
-			r.New, r.Dropped, r.First = true, c.Dropped, c.First && since == ""
+			r.New, r.Dropped, r.Asked, r.First = true, c.Dropped, c.Asked, c.First && since == ""
 			if err := app.show(r, s, false); err != nil {
 				return err
 			}
@@ -243,6 +243,7 @@ type Summary struct {
 	Gaps      []string  `json:"gaps"`
 	Published int       `json:"published"`
 	Dropped   int       `json:"taken_for_fixed"`
+	Asked     int       `json:"questions_to_claude"` // by this check
 }
 
 func detail(v store.Verdict) (d triage.Verdict) {
@@ -421,6 +422,11 @@ func (p *page) summary(s Summary, all bool, now time.Time) {
 		text = fmt.Sprintf("Checked %d of %d systems against %d CVEs since %s", s.Systems-len(s.Unseen), s.Systems, s.Published, s.Since.Local().Format("2 January"))
 		if s.Dropped > 0 {
 			text += fmt.Sprintf(". %d matched a version that's past the fix", s.Dropped)
+		}
+		if s.Asked == 1 {
+			text += ". It asked Claude 1 question"
+		} else if s.Asked > 1 {
+			text += fmt.Sprintf(". It asked Claude %d questions", s.Asked)
 		}
 	}
 	p.line("%s", text)

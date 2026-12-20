@@ -92,9 +92,9 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 - **nothing is missed by being off**: each system has its own place, so one that was down is caught up when it's back. Over 60 days is too long, so it says what it skipped
 - **late news counts**: for two weeks after a CVE comes out it looks again for whoever lists it. An old one that CISA adds to its list of attacks is new
 - **looked at again** when a package changes, the record does, an exploit turns up or the distribution has a fix
-- **also looked at again when `smm` itself gets better**. Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, every check judges up to 40 of the open vulnerabilities again, starting with the most urgent, until all of them have been done. You're only told about those that turn out to be worse
+- **also looked at again when `smm` itself gets better**. Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, the next check judges the open vulnerabilities again, starting with the most urgent. It does up to 150 at a time and says how many are left. If you've set a [limit](configuration.md#settings) on how many questions it can ask Claude, half of that is kept for new vulnerabilities. You're only told about those that turn out to be worse
 - **the Linux kernel** is one line for each kernel, with the version that has every fix. Only faults that somebody can exploit get a verdict of their own
-- **when the day's Claude calls run out** the rest is listed as not assessed and done next time
+- **if Claude can't answer**, such as when your allowance or a limit you've set is used up, the rest is listed as not assessed and done next time
 - stopping it loses nothing: each verdict is kept as it's made
 
 Each morning on Linux, with a systemd timer: [an example](configuration.md#running-a-check-every-morning).
@@ -205,7 +205,7 @@ One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs
 - gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
 
 ### Clusters
-Read with your own `kubectl`, always with a named context. It asks for pods, Services, nodes, routes, network policies and Trivy Operator's package lists. Never for Secrets.
+Read with your own `kubectl`, always with a named context. It asks for pods, Services, nodes, routes, network policies, Trivy Operator's package lists and the [settings of a few well-known programs](#settings-of-programs-in-a-cluster). Never for Secrets.
 
 - one system for each different container, one for each kind of node and one for the control plane
 - **sidecars count**: Kubernetes lists them as init containers, so they're easy to miss
@@ -215,6 +215,23 @@ Read with your own `kubectl`, always with a named context. It asks for pods, Ser
 - **what stays behind**: web addresses, private registry names and the values of environment variables. They say nothing about a fault
 - **tunnels aren't seen**: something reached through a Cloudflare tunnel or a VPN looks internal. So the absence of a route is never given as proof
 - gaps: containers with no package list. Kernel modules and CPU features, which need the collector on each node
+
+#### Settings of Programs in a Cluster
+Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **not sure**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
+
+| Program | What it is | Where `smm` looks | What it reads |
+| --- | --- | --- | --- |
+| **Argo CD** | installs software on a cluster from Git | the `argocd-cm` and `argocd-cmd-params-cm` ConfigMaps | optional features, such as the status badge, proxy extensions and the options given to Kustomize |
+| **Cilium** | the cluster's network | the `cilium-config` ConfigMap | which features are on, such as encryption, ingress and network policies |
+| **CoreDNS** | looks up names inside the cluster | its configuration file, called the Corefile | which plugins it uses and which protocols it answers on |
+| **Traefik** | passes requests from outside to the right service | its start options | whether those are its whole configuration, as well as the kinds of middleware in the cluster |
+
+A ConfigMap is where Kubernetes keeps ordinary settings, as opposed to a Secret, which is for passwords. People do sometimes put private values in one, so `smm` only passes on settings from a [fixed list](../internal/collect/settings.go). For some of them, such as login providers, it only says that they're set and never what to.
+
+Two rules keep this from hiding a real vulnerability:
+
+- **A setting that isn't on the list is unknown.** The evidence says so, because otherwise its absence could be mistaken for it being turned off.
+- **A verdict lasts only as long as the settings it was based on.** If one of them changes, the next check looks at that vulnerability again, even if it had been ruled out months ago.
 
 ### What They Send
 - facts, once a day and when something changes

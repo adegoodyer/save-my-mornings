@@ -1,0 +1,52 @@
+cve: GHSA-88wr-8qw5-5gwv
+name: argocd-badge
+published: 2026-12-15T21:53:27Z
+
+documents:
+  - id: project-advisory
+    trust: vendor
+    url: https://github.com/argoproj/argo-cd/security/advisories/GHSA-88wr-8qw5-5gwv
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: advisory.md }
+
+systems:
+  - name: turned-off
+    why: "the setting was read and is off"
+    facts:
+      - { kind: package, text: "argocd v3.6.6 (container image, named and numbered by whoever built it)" }
+      - { kind: package, text: "github.com/argoproj/argo-cd/v3 v3.6.6+dirty (golang)" }
+      - { kind: command, text: "the container is started with: /usr/local/bin/argocd-server --port=8080" }
+      - { kind: setting, text: "Argo CD keeps these settings in the ConfigMap argocd-cm, which was read. Set there: admin.enabled is true, statusbadge.enabled is false. Not set there: exec.enabled, helm.enable, jsonnet.enable, kustomize.enable, oidc.config, users.anonymous.enabled. It may set others, which aren't shown here: nothing is known about a setting that isn't named" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [project-advisory, setting] }
+  - name: not-set
+    why: "the setting was read, is not there and is off by default"
+    facts:
+      - { kind: package, text: "argocd v3.6.6 (container image, named and numbered by whoever built it)" }
+      - { kind: package, text: "github.com/argoproj/argo-cd/v3 v3.6.6+dirty (golang)" }
+      - { kind: command, text: "the container is started with: /usr/local/bin/argocd-server --port=8080" }
+      - { kind: setting, text: "Argo CD keeps these settings in the ConfigMap argocd-cm, which was read. Set there: admin.enabled is true. Not set there: exec.enabled, helm.enable, jsonnet.enable, kustomize.enable, oidc.config, users.anonymous.enabled, statusbadge.enabled. It may set others, which aren't shown here: nothing is known about a setting that isn't named" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [project-advisory, setting] }
+  - name: turned-on
+    why: "the setting is on"
+    facts:
+      - { kind: package, text: "argocd v3.6.6 (container image, named and numbered by whoever built it)" }
+      - { kind: package, text: "github.com/argoproj/argo-cd/v3 v3.6.6+dirty (golang)" }
+      - { kind: command, text: "the container is started with: /usr/local/bin/argocd-server --port=8080" }
+      - { kind: setting, text: "Argo CD keeps these settings in the ConfigMap argocd-cm, which was read. Set there: admin.enabled is true, statusbadge.enabled is true. Not set there: exec.enabled, helm.enable, jsonnet.enable, kustomize.enable, oidc.config, users.anonymous.enabled. It may set others, which aren't shown here: nothing is known about a setting that isn't named" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }
+  - name: not-mentioned
+    why: "the other settings were read, but nothing is said about this one"
+    facts:
+      - { kind: package, text: "argocd v3.6.6 (container image, named and numbered by whoever built it)" }
+      - { kind: package, text: "github.com/argoproj/argo-cd/v3 v3.6.6+dirty (golang)" }
+      - { kind: command, text: "the container is started with: /usr/local/bin/argocd-server --port=8080" }
+      - { kind: setting, text: "Argo CD keeps these settings in the ConfigMap argocd-cm, which was read. Set there: admin.enabled is true. Not set there: exec.enabled, helm.enable, jsonnet.enable, kustomize.enable, oidc.config, users.anonymous.enabled. It may set others, which aren't shown here: nothing is known about a setting that isn't named" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }
