@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="344" viewBox="0 0 880 344" role="img" aria-label="Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack"><title>Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack</title><style>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="344" viewBox="0 0 880 344" role="img" aria-label="Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack"><title>Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack</title><style>
   .bg{fill:#eef2f6;stroke:#c4cdd6} .card{fill:#ffffff;stroke:#afb8c1} .box{fill:#f3f6f9;stroke:#d0d7de} .hi{fill:#d3ecff;stroke:#2f81d6}
   .t{fill:#1f2328} .m{fill:#4a535d} .ln{stroke:#6e7781;fill:none} .ah{fill:#6e7781}
   .ok{fill:#116329} .warn{fill:#7d4e00} .bad{fill:#b3141f} .acc{fill:#0757ba} .neu{fill:#4a535d}
@@ -14,9 +14,9 @@
 <rect class="hi" x="150" y="24" width="163" height="68" rx="8"/>
 <text class="t mono h" x="231.5" y="55" text-anchor="middle">smm check</text>
 <text class="m s" x="231.5" y="74" text-anchor="middle">finds what&#x27;s new</text>
-<rect class="card" x="331" y="24" width="163" height="68" rx="8"/>
-<text class="t h" x="412.5" y="55" text-anchor="middle">Verdicts</text>
-<text class="m s" x="412.5" y="74" text-anchor="middle">for each system</text>
+<rect class="hi" x="331" y="24" width="163" height="68" rx="8"/>
+<text class="t mono h" x="412.5" y="55" text-anchor="middle">smm status</text>
+<text class="m s" x="412.5" y="74" text-anchor="middle">what needs you</text>
 <path class="ln" d="M313 58 L331 58" stroke-width="1.5"/>
 <polygon class="ah" points="331,58 323,53 323,63"/>
 <rect class="card" x="512" y="24" width="163" height="68" rx="8"/>

@@ -92,8 +92,10 @@ There are three ways to use `smm`, depending on whether you want to check for an
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
-  <img alt="Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack" src="docs/images/workflows-light.svg">
+  <img alt="Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack" src="docs/images/workflows-light.svg">
 </picture>
+
+For a daily check, `smm check` looks for vulnerabilities published since the last one and shows what's new. `smm status` then lists everything that still needs you, including anything left from earlier days. It only reads the saved results, so it answers straight away and you can run it as often as you like. If you've set up the check to [run every morning](docs/configuration.md#running-a-check-every-morning), `smm status` is the only command you need to run yourself.
 
 This is what it looks like to check a single vulnerability on three systems:
 

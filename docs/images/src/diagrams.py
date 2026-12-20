@@ -295,10 +295,10 @@ def triage():
 
 
 def workflows():
-    s = SVG(880, 276, "Three workflows: a daily check with smm check, investigating one CVE with smm explain, "
+    s = SVG(880, 276, "Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, "
                       "continuous monitoring where the server alerts Slack",
             "Three ways to use smm", (("hi", "a command you run"), ("card", "what happens next")))
-    lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("Verdicts", "for each system"),
+    lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("smm status", "what needs you"),
                                            ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
              ("One CVE", "CLI or server", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
                                               ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
