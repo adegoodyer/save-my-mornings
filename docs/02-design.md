@@ -153,6 +153,7 @@ For source code and container images, `smm` uses [Syft](https://github.com/ancho
 | --- | --- |
 | packages that are only used during development | adds them and marks them as development only |
 | software that a Dockerfile will install, because nothing has been installed yet | reads the install commands and says so when they don't give a version |
+| the image that a Dockerfile builds on | records the image and says that what's inside it isn't known, so you can check the finished image instead |
 | who built each package | adds it, because it matters: nginx's own packages can look just like Debian's but get their fixes at different times |
 
 It also records an image's C library, start command, open ports and a short list of environment variables that can turn features on or off. The image itself counts as a piece of software, because its main program is often missing from the list. Traefik's image, for example, doesn't list Traefik. Passwords and tokens are removed before anything is kept.
@@ -216,7 +217,7 @@ This step decides which of the 700 or so new vulnerabilities each day are worth 
 The difficulty is that the same software goes by different names. OpenSSL is installed as `libssl3` on many systems and a CVE record might call it either. `smm` deals with this in two ways:
 
 - **It learns the other names.** The first time it sees a piece of software, it asks Claude what a CVE record might call it and keeps the answer. It asks twice and uses both answers, because a name that's missed means hearing nothing about that software. Common programs, such as PHP and Node.js, are built in. Names of images from a private registry are never sent.
-- **It uses published lists.** Debian, Alpine and GitHub each publish lists of which packages a vulnerability is in. They catch things that a name can't, such as a library hidden inside another package, but they can take days to appear.
+- **It uses published lists.** Debian, Alpine and GitHub each publish lists of which packages a vulnerability is in. They catch things that a name can't, such as a library hidden inside another package, but they can take days to appear. GitHub's list matters most for the libraries that programs are built from, because it gives the exact name that the library has where it's published.
 
 Not every similar name is a match. The name of a company isn't enough by itself, nor is a common word such as "hub". Plugins for WordPress and Jenkins are often named with everyday words, so they only match by their full name.
 

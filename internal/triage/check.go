@@ -292,7 +292,8 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 		}
 	}
 
-	var kernel, unmatched []cve.Record
+	var kernel []cve.Record
+	var fresh []matched
 	for _, r := range records {
 		id := r.CVEMetadata.CVEID
 		published := r.Published()
@@ -307,8 +308,10 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 			continue
 		}
 		hits := k.about(r)
-		if len(hits) == 0 && !cve.IsAdvisory(id) && k.until.Sub(published) < againLibraries {
-			unmatched = append(unmatched, r)
+		// however long the last check was ago, each is asked about at least once
+		recent := k.until.Sub(published) < againLibraries || !published.Before(k.out.Since)
+		if recent && !cve.IsAdvisory(id) {
+			fresh = append(fresh, matched{r, hits})
 			continue
 		}
 		// what a project says without a number is news here however old it is, as nobody else
@@ -322,7 +325,7 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 			add(r, nil, false)
 		}
 	}
-	for _, f := range k.libraries(ctx, unmatched) {
+	for _, f := range k.libraries(ctx, fresh) {
 		add(f.record, f.hits, false)
 	}
 
@@ -384,7 +387,36 @@ func (k *checking) sort(notices []investigate.Notice) []cve.Record {
 // about gives what a record is about here.
 func (k *checking) about(r cve.Record) []match.Hit {
 	id := r.CVEMetadata.CVEID
-	return k.hits(k.ix, r, k.lists[id], nil, k.linked[id])
+	var libraries []match.Library
+	for _, n := range k.linked[id] {
+		libraries = append(libraries, n.Libraries()...)
+	}
+	hits := k.hits(k.ix, r, k.lists[id], libraries, k.linked[id])
+	if cve.IsAdvisory(id) || match.IsKernel(r) {
+		return hits
+	}
+	return append(hits, k.judged(id)...)
+}
+
+// judged gives the packages that earlier verdicts were about and that are still installed, in any
+// version. Only an advisory may have named one. Those are only read while a CVE is new, so
+// without this it would look as if the package had been removed.
+func (k *checking) judged(id string) []match.Hit {
+	var out []match.Hit
+	for i := range k.found {
+		v, ok := k.current[id][k.found[i].Name]
+		if !ok {
+			continue
+		}
+		for _, was := range strings.Split(v.Packages, ", ") {
+			for n := range k.found[i].Packages {
+				if p := &k.found[i].Packages[n]; was == p.Name || strings.HasPrefix(was, p.Name+" ") {
+					out = append(out, match.Hit{System: i, Package: p})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // renumber closes advisories that nobody lists any more and those that have a CVE number
@@ -715,26 +747,28 @@ type matched struct {
 	hits   []match.Hit
 }
 
-// libraries asks for the advisories of records that named nothing here.
-func (k *checking) libraries(ctx context.Context, records []cve.Record) []matched {
-	var out []matched
+// libraries adds what the advisories that records link to name here. A record may name one
+// system's package and its advisory another's.
+func (k *checking) libraries(ctx context.Context, records []matched) []matched {
 	failed := 0
 	var mu sync.Mutex
-	each(records, 16, func(r cve.Record) {
-		l, err := k.Sources.Libraries(ctx, r)
+	at := make([]int, len(records))
+	for i := range at {
+		at[i] = i
+	}
+	each(at, 16, func(i int) {
+		l, err := k.Sources.Libraries(ctx, records[i].record)
 		mu.Lock()
 		defer mu.Unlock()
 		if err != nil {
 			failed++
 		}
-		if hits := k.ix.Listed(nil, l); len(hits) > 0 {
-			out = append(out, matched{r, hits})
-		}
+		records[i].hits = append(records[i].hits, k.ix.Listed(nil, l)...)
 	})
 	if failed > 0 {
 		k.out.Gaps = append(k.out.Gaps, fmt.Sprintf("the advisories of %s couldn't be read, so a library may have been missed", count(failed, "CVE")))
 	}
-	return out
+	return slices.DeleteFunc(records, func(m matched) bool { return len(m.hits) == 0 })
 }
 
 // kernels says how far behind each kernel is, in place of a verdict on every fault.

@@ -77,12 +77,23 @@ func (ix *Index) describedLibraries(text string) []entry {
 	return found
 }
 
+var pypiMarks = regexp.MustCompile(`[-_.]+`)
+
+// libraryKey is what a library is indexed by: its kind and its name as the registry compares it.
+func libraryKey(kind, name string) string {
+	name = strings.ToLower(name)
+	if kind == "pypi" || kind == "python" { // ruamel.yaml is ruamel-yaml
+		name = pypiMarks.ReplaceAllString(name, "-")
+	}
+	return kind + " " + name
+}
+
 // Library is one in a public registry.
 type Library struct{ Ecosystem, Name string }
 
 // ecosystems are the registries' names in advisories, with what collectors call them.
 var ecosystems = map[string][]string{
-	"Go": {"golang", "go-module"}, "npm": {"npm"}, "PyPI": {"pypi", "python"}, "crates.io": {"cargo", "rust-crate"}, "NuGet": {"nuget"},
+	"Go": {"golang", "go-module"}, "npm": {"npm"}, "PyPI": {"pypi", "python"}, "crates.io": {"cargo", "rust-crate"}, "NuGet": {"nuget", "dotnet"},
 	"RubyGems": {"gem"}, "Packagist": {"composer", "php-composer"}, "Maven": {"maven", "java-archive"},
 }
 
@@ -105,11 +116,15 @@ func (ix *Index) Listed(sources []string, libraries []Library) []Hit {
 	}
 	for _, l := range libraries {
 		for _, kind := range ecosystems[l.Ecosystem] {
-			add(ix.byLib[kind+" "+strings.ToLower(l.Name)])
-			if l.Ecosystem == "Go" { // a module's next major version has another name
+			add(ix.byLib[libraryKey(kind, l.Name)])
+			switch l.Ecosystem {
+			case "Go": // a module's next major version has another name
 				for major := '2'; major <= '9'; major++ {
-					add(ix.byLib[kind+" "+strings.ToLower(l.Name)+"/v"+string(major)])
+					add(ix.byLib[libraryKey(kind, l.Name+"/v"+string(major))])
 				}
+			case "Maven": // a jar doesn't always say whose it is, so it could be this one
+				_, artifact, _ := strings.Cut(l.Name, ":")
+				add(ix.byLib[libraryKey(kind, artifact)])
 			}
 		}
 	}

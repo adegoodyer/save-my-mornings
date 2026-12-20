@@ -199,6 +199,49 @@ func TestRepoFacts(t *testing.T) {
 	}
 }
 
+// Nothing is installed from a Dockerfile alone, but what it builds on can still be affected.
+func TestWhatADockerfileBuildsOn(t *testing.T) {
+	syft, _ := repo(t)
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"Dockerfile": `ARG V=8.2
+FROM --platform=linux/amd64 node:24.1 AS assets
+FROM php:${V}-fpm AS base
+FROM base
+FROM registry.example.com/team/$NAME:1
+FROM scratch
+`})
+	inv, err := syft.Repo(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range inv.Packages {
+		if p.Type == "container image" {
+			got = append(got, strings.TrimSpace(p.Name+" "+p.Version))
+		}
+	}
+	if !slices.Equal(got, []string{"node 24.1", "php"}) {
+		t.Errorf("got %q", got)
+	}
+	if len(inv.Gaps) != 1 || !strings.HasPrefix(inv.Gaps[0], "Dockerfile builds on node:24.1 and php:${V}-fpm and registry.example.com/team/$NAME:1 and") {
+		t.Errorf("gaps: %q", inv.Gaps)
+	}
+}
+
+// Whose a jar is comes from the jar. Syft fills in a guess when it doesn't say.
+func TestJars(t *testing.T) {
+	report := filepath.Join(t.TempDir(), "r.json")
+	if err := os.WriteFile(report, []byte(`{"artifacts":[
+		{"name":"log4j-core","version":"2.11.1","type":"java-archive","purl":"pkg:maven/org.apache.logging.log4j/log4j-core@2.11.1","metadata":{"pomProperties":{"groupId":"org.apache.logging.log4j"}}},
+		{"name":"core","version":"7","type":"java-archive","purl":"pkg:maven/org.apache.logging.log4j/core@7","metadata":{"manifest":{}}}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := prints(t, report).Image(t.Context(), "example/image:1")
+	if err != nil || inv.Packages[0].Name != "org.apache.logging.log4j:log4j-core" || inv.Packages[1].Name != "core" {
+		t.Errorf("got %+v, %v", inv.Packages, err)
+	}
+}
+
 func TestRepoWithoutGit(t *testing.T) {
 	syft, dir := repo(t)
 	inv, err := syft.Repo(t.Context(), dir)

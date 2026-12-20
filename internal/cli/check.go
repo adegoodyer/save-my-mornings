@@ -74,7 +74,7 @@ Exit codes: 0 nothing needs you, 1 something does, 2 something couldn't be check
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			o := triage.Options{CatchUp: p.Lasting("find.catch_up"), DailyLimit: p.Int("claude.daily_limit"), KeepRuns: p.Lasting("keep.runs"), Now: app.now()}
+			o := triage.For(p, app.now())
 			if since != "" {
 				d, err := config.Duration(since)
 				if err != nil {

@@ -232,6 +232,18 @@ func TestWhatCantBeAssessedIsntSafe(t *testing.T) {
 	}
 }
 
+// UAT N.11: nobody looked at the Windows machines, so that has to be said.
+func TestWindowsIsntCovered(t *testing.T) {
+	for product, want := range map[string]bool{"Windows SMB": true, "Windows 11 version 26H1": true, "Microsoft Windows Server 2022": true, ".NET 10.0 installed on Windows": false, "nginx": false} {
+		r := nginxRecord()
+		r.Containers.CNA.Affected = []cve.Affected{{Vendor: "Microsoft Corporation", Product: product}}
+		got, err := engine(web{record: r}, systems{"shop": {{Inventory: inventory("shop", "debian 13", "1")}}}, &oracle{answer: func(in string) string { return says("affected", "none", "", in) }}).Explain(t.Context(), id, pick("shop"))
+		if said := strings.Contains(strings.Join(got.Gaps, "; "), "about Windows, which smm can't check"); err != nil || said != want {
+			t.Errorf("%s: gaps %q, %v", product, got.Gaps, err)
+		}
+	}
+}
+
 func TestNotPublished(t *testing.T) {
 	_, err := engine(web{missing: true}, systems{}, &oracle{}).Explain(context.Background(), id, nil)
 	if err == nil || !strings.Contains(err.Error(), "isn't published") {

@@ -51,6 +51,11 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 	}, nil
 }
 
+// For gives the options for a check that a profile's settings ask for.
+func For(p config.Profile, now time.Time) Options {
+	return Options{CatchUp: p.Lasting("find.catch_up"), DailyLimit: p.Int("claude.daily_limit"), KeepRuns: p.Lasting("keep.runs"), Now: now}
+}
+
 type public struct{ investigate.Builder }
 
 func (p public) Changes(ctx context.Context, since, now time.Time, use func(cve.Record)) error {
@@ -65,7 +70,7 @@ func (p public) Sources(ctx context.Context) (map[string][]string, error) { retu
 
 func (p public) Lists(ctx context.Context, r cve.Record) ([]string, []match.Library, error) {
 	sources, err := p.Web.Sources(ctx)
-	libraries, libErr := p.Libraries(ctx, r)
+	libraries, libErr := p.EveryLibrary(ctx, r)
 	return sources[r.CVEMetadata.CVEID], libraries, errors.Join(err, libErr)
 }
 

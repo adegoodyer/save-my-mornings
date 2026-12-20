@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
 )
 
 // Notice is an advisory on GitHub, as a record.
@@ -20,6 +21,17 @@ type Notice struct {
 	Repo      string // the project that published it, empty for GitHub's own list
 	Record    cve.Record
 	Withdrawn bool
+}
+
+// Libraries are the packages it says are affected.
+func (a Notice) Libraries() []match.Library {
+	var out []match.Library
+	for _, p := range a.Record.Containers.CNA.Affected {
+		if l := (match.Library{Ecosystem: p.CollectionURL, Name: p.Product}); l.Ecosystem != "" && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // ID is its GitHub number.

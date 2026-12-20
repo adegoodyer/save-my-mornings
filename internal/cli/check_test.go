@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,28 @@ func TestStatus(t *testing.T) {
 	}
 	if _, out, _ := typed(t, noon, "status", "--all"); !strings.Contains(out, "vim") {
 		t.Errorf("with --all:\n%s", out)
+	}
+}
+
+// UAT 1.12: a long list is no reason to wait.
+func TestStatusIsQuick(t *testing.T) {
+	kept(t, func(ctx context.Context, st *store.Store) {
+		for n := range 400 {
+			var all []store.Verdict
+			for s := range 10 {
+				all = append(all, store.Verdict{System: fmt.Sprint("system-", s), Source: "web", Verdict: assess.NotSure, Urgency: assess.Soon, Software: fmt.Sprint("software-", n%50), Detail: []byte(`{"reason":"r"}`)})
+			}
+			_, err := st.Save(ctx, store.CVE{ID: fmt.Sprint("CVE-2031-", 1000+n), Title: "x", Published: "2031-01-09"}, all, noon)
+			must(t, err)
+		}
+		run, err := st.Start(ctx, noon, noon)
+		must(t, err)
+		must(t, st.Finish(store.Run{ID: run, Finished: noon, Since: noon, Systems: 10}))
+	})
+	start := time.Now()
+	_, out, _ := typed(t, noon, "status")
+	if took := time.Since(start); took > time.Second || !strings.Contains(out, "10 of 10 systems") {
+		t.Errorf("it took %s:\n%.300s", took, out)
 	}
 }
 
