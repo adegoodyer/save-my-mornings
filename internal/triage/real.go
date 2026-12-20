@@ -30,9 +30,17 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 	searching.Search = true
 	web := investigate.NewWeb(filepath.Join(dir, "web"), p.Lasting("fresh_for.sources"))
 	web.Keep = p.Lasting("keep.downloads")
+	var projects []match.Project
+	for _, s := range p.Sources {
+		if !s.Off {
+			projects = append(projects, match.Project{Repo: s.GitHub, Names: s.For})
+		}
+	}
 	gate := NewGate(p.Int("claude.parallel"))
 	return Engine{
-		Sources:  public{investigate.Builder{Web: web, Search: gate.Through(searching), Read: gate.Through(c)}},
+		Sources:  public{investigate.Builder{Web: web, Search: gate.Through(searching), Read: gate.Through(c), Projects: projects}},
+		Searcher: gate.Through(searching),
+		Projects: projects,
 		Reader:   logins{},
 		Model:    gate.Through(c),
 		Gate:     gate,
@@ -44,10 +52,6 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 }
 
 type public struct{ investigate.Builder }
-
-func (p public) Record(ctx context.Context, id string) (cve.Record, error) {
-	return p.Web.Record(ctx, id)
-}
 
 func (p public) Changes(ctx context.Context, since, now time.Time, use func(cve.Record)) error {
 	return p.Web.Changes(ctx, since, now, use)

@@ -91,16 +91,18 @@ func TestLibraries(t *testing.T) {
 
 func TestNumber(t *testing.T) {
 	b, _ := builder(t, map[string]string{
-		"https://api.osv.dev/v1/vulns/GHSA-jfh8-c2jp-5v3q": `{"aliases":["CVE-2021-44228"]}`,
-		"https://api.osv.dev/v1/vulns/GHSA-2222-3333-4444": `{"aliases":[]}`,
+		"https://api.osv.dev/v1/vulns/GHSA-jfh8-c2jp-5v3q":      `{"aliases":["CVE-2021-44228"]}`,
+		"https://api.osv.dev/v1/vulns/GHSA-2222-3333-4444":      `{"aliases":[]}`,
+		"https://api.github.com/advisories/GHSA-2222-3333-4444": `{"ghsa_id":"GHSA-2222-3333-4444","cve_id":null}`,
+		"https://api.github.com/advisories/GHSA-2222-3333-5555": `{"ghsa_id":"GHSA-2222-3333-5555","cve_id":"CVE-2031-1000"}`,
 	})
-	for in, want := range map[string]string{"CVE-2021-44228": "CVE-2021-44228", " cve-2021-44228 ": "CVE-2021-44228", "GHSA-jfh8-c2jp-5v3q": "CVE-2021-44228", "ghsa-JFH8-c2jp-5v3q": "CVE-2021-44228"} {
+	for in, want := range map[string]string{"ghsa-2222-3333-4444": "GHSA-2222-3333-4444", "GHSA-2222-3333-5555": "CVE-2031-1000", "CVE-2021-44228": "CVE-2021-44228", " cve-2021-44228 ": "CVE-2021-44228", "GHSA-jfh8-c2jp-5v3q": "CVE-2021-44228", "ghsa-JFH8-c2jp-5v3q": "CVE-2021-44228"} {
 		if got, err := b.Number(context.Background(), in); err != nil || got != want {
 			t.Errorf("%s: got %q, %v", in, got, err)
 		}
 	}
 	for in, want := range map[string]string{"": "isn't a CVE number", "nginx": "isn't a CVE number", "CVE-21": "isn't a CVE number", "GHSA-jfh8-c2jp-5v3q/../x": "isn't a CVE number",
-		"GHSA-2222-3333-4444": "no CVE number", "GHSA-9999-9999-9999": "no public advisory"} {
+		"GHSA-9999-9999-9999": "no public advisory"} {
 		if got, err := b.Number(context.Background(), in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %q, %v", in, got, err)
 		}

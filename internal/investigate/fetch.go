@@ -28,12 +28,16 @@ type Web struct {
 	Keep   time.Duration // how long an unused copy stays; default 30 days
 	client *http.Client
 	kept   sync.Map // lists that were read, by address
+	seen   sync.Map // advisories from GitHub's list, by ID, as asking for each counts towards its limit
 	busy   sync.Map // a lock for each address, so that it's fetched once and not by everyone at the same time
 }
 
 const maxPage = 64 << 20
 
 var errNotFound = errors.New("not found")
+
+// ErrLimit is GitHub's answer to somebody without a login who asks often.
+var ErrLimit = errors.New("GitHub's limit of requests for this hour is used up. With a login it's higher: set GITHUB_TOKEN, such as to what gh auth token prints")
 
 // NewWeb makes one that keeps copies in dir.
 func NewWeb(dir string, fresh time.Duration) *Web {
@@ -118,6 +122,12 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 		return nil, err
 	}
 	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; smm)")
+	if u.Hostname() == "api.github.com" {
+		// a redirect to another site doesn't take it along
+		if token := cmp.Or(os.Getenv("GITHUB_TOKEN"), os.Getenv("GH_TOKEN")); token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
 	tag, _ := os.ReadFile(file + ".etag")
 	if oldErr == nil && len(tag) > 0 {
 		r.Header.Set("If-None-Match", string(tag))
@@ -138,6 +148,9 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 		return nil, errNotFound
 	case resp.StatusCode != http.StatusOK:
 		err := fmt.Errorf("%s answered %s", u.Hostname(), resp.Status)
+		if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+			err = ErrLimit
+		}
 		if oldErr == nil {
 			return old, err
 		}

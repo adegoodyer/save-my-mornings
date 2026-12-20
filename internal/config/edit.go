@@ -103,6 +103,70 @@ func Remove(file, profile, name string) error {
 	})
 }
 
+// Follow adds sources to a profile. One that's there already is replaced.
+func Follow(file, profile string, sources ...Source) error {
+	return edit(file, func(root *yaml.Node) error {
+		p, err := existing(root, profile)
+		if err != nil {
+			return err
+		}
+		list := child(p, "sources", yaml.SequenceNode)
+		for _, s := range sources {
+			if err := s.valid(); err != nil {
+				return err
+			}
+			n := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+			child(n, "github", yaml.ScalarNode).SetString(s.GitHub)
+			if len(s.For) > 0 {
+				names := child(n, "for", yaml.SequenceNode)
+				names.Style = yaml.FlowStyle
+				for _, f := range s.For {
+					v := &yaml.Node{}
+					v.SetString(f)
+					names.Content = append(names.Content, v)
+				}
+			}
+			if s.Off {
+				*child(n, "off", yaml.ScalarNode) = yaml.Node{Kind: yaml.ScalarNode, Value: "true"}
+			}
+			if i := sourceAt(list, s.GitHub); i >= 0 {
+				n.HeadComment, n.LineComment = list.Content[i].HeadComment, list.Content[i].LineComment
+				list.Content[i] = n
+			} else {
+				list.Content = append(list.Content, n)
+			}
+		}
+		return nil
+	})
+}
+
+// Unfollow takes a source out of a profile.
+func Unfollow(file, profile, repo string) error {
+	return edit(file, func(root *yaml.Node) error {
+		p, err := existing(root, profile)
+		if err != nil {
+			return err
+		}
+		list := child(p, "sources", yaml.SequenceNode)
+		i := sourceAt(list, repo)
+		if i < 0 {
+			return fmt.Errorf("profile %s doesn't follow %s", profile, repo)
+		}
+		list.Content = slices.Delete(list.Content, i, i+1)
+		if len(list.Content) == 0 {
+			remove(p, "sources")
+		}
+		return nil
+	})
+}
+
+func sourceAt(list *yaml.Node, repo string) int {
+	return slices.IndexFunc(list.Content, func(n *yaml.Node) bool {
+		var s Source
+		return n.Decode(&s) == nil && strings.EqualFold(s.GitHub, repo)
+	})
+}
+
 // edit changes the file in place, with its comments kept. A change that would leave it broken
 // isn't written.
 func edit(file string, change func(root *yaml.Node) error) error {

@@ -12,7 +12,7 @@
 `smm` tells you whether a newly published vulnerability affects anything you run. It compares each one with your software, investigates those that match and gives you a verdict for every system, along with the evidence behind it and a recommended fix. It's for anyone who looks after servers, clusters or applications and has to work out which security news matters to them.
 
 > [!IMPORTANT]
-> This project is in early development. The local command-line tool works but there's no release to download yet, so you have to install it with Go. The server, the collectors and `smm sources` are still planned, so anything below about them describes how they'll work. The [roadmap](docs/04-roadmap.md) shows the progress.
+> This project is in early development. The local command-line tool works but there's no release to download yet, so you have to install it with Go. The server and the collectors are still planned, so anything below about them describes how they'll work. The [roadmap](docs/04-roadmap.md) shows the progress.
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -102,8 +102,8 @@ Run `smm <command> --help` for the options each one takes.
 | **Setup** | |
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
+| `smm sources` | choose which GitHub projects to follow, because many of their advisories never get a CVE number |
 | **Planned** | |
-| `smm sources` | manage the sources of vulnerability data |
 | `smm login <server>` | connect the CLI to a server |
 | `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM |
 | `smm server` | run the server and manage collectors |

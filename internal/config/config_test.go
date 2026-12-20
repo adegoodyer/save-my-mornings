@@ -232,3 +232,56 @@ func TestPick(t *testing.T) {
 		}
 	}
 }
+
+func TestSources(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(file, []byte("profiles:\n  home:\n    # mine\n    systems:\n      - { name: web, machine: web }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources := func() []Source {
+		t.Helper()
+		p, err := Load(file, "home")
+		must(err)
+		return p.Sources
+	}
+	must(Follow(file, "home", Source{GitHub: "argoproj/argo-cd", For: []string{"argocd", "quay.io/argoproj/argocd"}}, Source{GitHub: "acme/shop", Off: true}))
+	if got := sources(); len(got) != 2 || !slices.Equal(got[0].For, []string{"argocd", "quay.io/argoproj/argocd"}) || got[0].Off || !got[1].Off {
+		t.Errorf("got %+v", got)
+	}
+	must(Follow(file, "home", Source{GitHub: "Acme/Shop", For: []string{"shop"}})) // the same one, so it's replaced and on again
+	if got := sources(); len(got) != 2 || got[1].Off || got[1].GitHub != "Acme/Shop" {
+		t.Errorf("got %+v", got)
+	}
+	must(Unfollow(file, "home", "acme/shop"))
+	must(Unfollow(file, "home", "argoproj/argo-cd"))
+	b, err := os.ReadFile(file)
+	must(err)
+	if s := string(b); strings.Contains(s, "sources") || !strings.Contains(s, "# mine") {
+		t.Errorf("the file is:\n%s", s)
+	}
+	if err := Unfollow(file, "home", "acme/shop"); err == nil || !strings.Contains(err.Error(), "doesn't follow acme/shop") {
+		t.Errorf("got %v", err)
+	}
+	for _, bad := range []string{"", "shop", "https://github.com/acme/shop", "acme/shop/x"} {
+		if err := Follow(file, "home", Source{GitHub: bad}); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	for text, want := range map[string]string{
+		"profiles: {home: {sources: [{github: a/b}, {github: A/B}]}}": "twice",
+		"profiles: {home: {sources: [{github: a}]}}":                  "isn't a project",
+		"profiles: {home: {sources: [{githob: a/b}]}}":                "githob",
+		"profiles: {home: {}}\ndefaults: {sources: [{github: a/b}]}":  "belong to a profile",
+	} {
+		must(os.WriteFile(file, []byte(text), 0o600))
+		if _, err := Load(file, "home"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}

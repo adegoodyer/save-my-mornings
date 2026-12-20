@@ -15,6 +15,7 @@ import (
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
@@ -199,7 +200,7 @@ func newHistory(app *App) *cobra.Command {
 			defer func() { _ = st.Close() }()
 			w := &page{out: app.Out, colour: app.Colour && !asJSON}
 			if len(args) == 1 {
-				return w.story(cmd.Context(), st, strings.ToUpper(args[0]), asJSON)
+				return w.story(cmd.Context(), st, cve.Tidy(args[0]), asJSON)
 			}
 			return w.history(cmd.Context(), st, asJSON)
 		},
@@ -444,7 +445,11 @@ func (p *page) item(i Item) {
 	if len(i.CVEs) == 1 {
 		p.wrapped("   ", i.CVEs[0]+": "+i.Verdicts[0].Title)
 	} else {
-		p.wrapped("   ", fmt.Sprintf("%d CVEs: %s", len(i.CVEs), few(i.CVEs, 4)))
+		what := "CVEs"
+		if slices.ContainsFunc(i.CVEs, cve.IsAdvisory) {
+			what = "vulnerabilities"
+		}
+		p.wrapped("   ", fmt.Sprintf("%d %s: %s", len(i.CVEs), what, few(i.CVEs, 4)))
 	}
 	if len(i.Back) > 0 {
 		p.wrapped("   ", "It was muted, but "+strings.Join(i.Back, " and "))
@@ -547,7 +552,7 @@ func (p *page) sarif(s Summary, version string) error {
 		}
 		if !seen[v.CVE] {
 			seen[v.CVE] = true
-			rules = append(rules, object{"id": v.CVE, "shortDescription": object{"text": clean(v.CVE + ": " + v.Title)}, "helpUri": "https://www.cve.org/CVERecord?id=" + v.CVE})
+			rules = append(rules, object{"id": v.CVE, "shortDescription": object{"text": clean(v.CVE + ": " + v.Title)}, "helpUri": cmp.Or(detail(v).Link, "https://www.cve.org/CVERecord?id="+v.CVE)})
 		}
 		d := detail(v)
 		r := object{"ruleId": v.CVE, "level": level, "message": object{"text": clean(strings.TrimSpace(v.System + ": " + d.Reason + " " + d.Fix))},
@@ -654,6 +659,9 @@ func (p *page) story(ctx context.Context, st *store.Store, id string, asJSON boo
 		return enc.Encode(all)
 	}
 	p.line("%s\n", p.paint(bold, clean(id+": "+all[0].Title)))
+	if link := detail(all[len(all)-1]).Link; link != "" {
+		p.line("%s\n", clean(link))
+	}
 	p.line("%-16s  published", clean(all[0].Published))
 	// systems that got the same answer at the same time go together
 	type moment struct {

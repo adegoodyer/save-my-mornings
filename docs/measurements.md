@@ -14,6 +14,7 @@
   - [The Live Run](#the-live-run)
   - [Ratings](#ratings)
   - [The Linux Kernel](#the-linux-kernel)
+  - [Advisories With No CVE Number](#advisories-with-no-cve-number)
   - [Signs of an Exploit](#signs-of-an-exploit)
   - [Names](#names)
   - [How Far to Trust This](#how-far-to-trust-this)
@@ -272,7 +273,7 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 - each verdict is judged by what was installed when it was given, as that's what somebody acted on
 - one verdict counts for each CVE, OS and version, however many containers have it
 - a verdict that code took from the distribution is right by definition unless the distribution changes its mind, so those are counted apart
-- changed on 2026-12-20, so verdicts from before and after are counted apart: kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
+- changed on 2026-12-20, so verdicts from before and after are counted apart: advisories with no CVE number are included, kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
 - what's wrong is listed for a person to read: last time, 4 of 8 were mistakes in the check
 
 ## Ratings
@@ -300,6 +301,21 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 | other kinds of CPU | 100 |
 
 **So**: a driver or filesystem that isn't loaded, or can't be, is dropped in code. The rest are assessed together as "is this kernel behind?", not one by one.
+
+## Advisories With No CVE Number
+Taken on 2026-12-20 from the GitHub pages of about 50 projects that one real cluster runs. Everything they published in a year:
+
+| | Advisories |
+| --- | --- |
+| published | 487 |
+| with no CVE number | 255 |
+| of those, in GitHub's own list of reviewed advisories | 6 |
+
+- they aren't minor ones. Argo CD published two critical ones on the same day, five days earlier
+- a scanner that works from CVEs or from GitHub's list sees none of the other 249
+- GitHub's list has its own with no number, about libraries: 111 of the 660 in a month
+
+**So**: the projects' own pages have to be read, which means knowing which projects matter. `smm sources suggest` took 27 seconds and found 17 for that cluster and two machines.
 
 ## Signs of an Exploit
 123 CVEs from 2026 that CISA added to its exploited list between 2026-09-15 and 2026-12-18. How soon after publication each source had them:

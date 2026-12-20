@@ -48,6 +48,7 @@ const (
 // Package is one piece of software.
 type Package struct {
 	Name    string
+	Ref     string // a public image's whole name, without its tag
 	Version string // empty when it isn't known
 	Type    string // deb, rpm, apk, npm, go-module, binary, ...
 	Source  string // the source package it's built from, if it has another name

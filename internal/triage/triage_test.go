@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -48,6 +49,11 @@ func (w web) Research(ctx context.Context, c *investigate.CaseFile) error {
 	c.Exploit = assess.Claimed
 	return ctx.Err()
 }
+func (w web) Linked(context.Context, string) ([]investigate.Notice, error) { return nil, nil }
+func (w web) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+	return nil, nil
+}
+func (w web) Standing(context.Context, string) (string, bool, error) { return "", false, nil }
 func (w web) Lists(context.Context, cve.Record) ([]string, []match.Library, error) {
 	return w.listed, nil, w.listsErr
 }

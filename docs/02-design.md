@@ -64,7 +64,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
 | `smm history [CVE]` | shows past ones or the story of one |
 | `smm mute <CVE>` | hides something you've [dealt with](#mute) until it changes. `smm unmute` shows it again |
-| `smm sources` | shows where the news comes from. `suggest` finds more |
+| `smm sources` | shows where the news comes from. `suggest` finds [projects](#projects-you-follow) to follow |
 | `smm config` | shows and changes [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup and says how to fix it. `--redact` hides names, for bug reports |
 | `smm login <server>` | connects the CLI to a server |
@@ -274,15 +274,33 @@ Builds a **case file** for each match. It's given the CVE number and nothing els
 | which versions each distribution fixed | Debian, Ubuntu, Alpine, Wolfi, Red Hat (also for Rocky and Alma) and SUSE |
 | the vendor's own words | the advisory that the CVE record links to |
 | affected versions of libraries | GitHub's reviewed advisories, through OSV |
+| what has no CVE number | GitHub's reviewed advisories and those of the [projects you follow](#projects-you-follow) |
 | conditions and workarounds | the same, then web pages |
 | exploit status | CISA, Nuclei, Metasploit, Exploit-DB, GitHub repos, then web pages |
 
 - every item has its source, a date and how far that source is trusted
-- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run
+- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run. The [projects you follow](#projects-you-follow) are the one exception
 - **a source that can't be read is a gap**, shown with the verdict. So is a list that has changed its form. Neither is taken for "nothing found"
 - other distributions, such as Photon and Amazon Linux, have no source yet, so code never settles those
 - no page yet from a distribution means it hasn't looked, never "not affected"
 - the case file is updated when a source changes. That can change a verdict
+
+### Projects You Follow
+About half of the advisories that projects publish on GitHub [never get a CVE number](measurements.md#advisories-with-no-cve-number), so no public list has them. `smm sources suggest` finds which projects are worth following:
+
+1. read your systems. A Go program names its own project, so nobody has to be asked
+2. for the rest, Claude searches the web for the project behind each public image or program
+3. code reads each project's page, so one that doesn't exist is dropped
+4. you're asked about each one that published something with no CVE number. "Never" is remembered
+
+- **an advisory is treated like a CVE**: it's matched, assessed, muted and kept in the history under its `GHSA` number
+- **its age doesn't matter**: nobody else tells you about an old one that isn't fixed here. Most are fixed in the version that runs, which code can see
+- all the images of one project count as one piece of software, as one upgrade fixes them
+- a project's library inside somebody else's program is a [part](#parts): no alert about a server that isn't there
+- when one gets a CVE number, that takes over
+- there are no exploit lists for these and no distribution rules on them, so the project's word is all there is
+- **GitHub can tell which ones you follow**, as it would if you read their pages. It's the only source that's asked by name, which is why each one needs a yes
+- **only GitHub**: a vendor with a page of its own isn't covered yet
 
 ### Settled Without Claude
 If the system's own distribution says it's fixed or not affected, code gives the verdict. It has to be sure, so all of this must hold:

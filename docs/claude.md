@@ -117,4 +117,4 @@ Small tests while designing this. They changed the design:
 - it goes to your Claude account, under that account's terms
 - **on a personal plan**, look at the "help improve Claude" setting. When it's on, what you send can be used for training and kept for 5 years, not 30 days ([data usage](https://code.claude.com/docs/en/data-usage))
 - for an employer's systems, use their account and get their approval
-- `sources suggest` searches for product names, never the names of your systems
+- `sources suggest` sends the names of public images and programs, never the names of your systems or of images from a private registry

@@ -21,6 +21,8 @@ type Index struct {
 	byLib    map[string][]entry // libraries by kind and exact name
 	byName   map[string][]entry // by the name, squashed
 	partOf   map[string][]entry // by a larger product's name
+	byOwn    map[string][]entry // programs and images by the names that a list of projects uses
+	byMain   map[string][]entry // Go programs by their GitHub project
 }
 
 type entry struct {
@@ -43,8 +45,10 @@ var libraries = []string{"cargo", "composer", "gem", "go-module", "golang", "jav
 
 // NewIndex indexes what runs on the systems. The book has the other names.
 func NewIndex(systems []collect.Inventory, book Book) *Index {
-	ix := &Index{byName: map[string][]entry{}, partOf: map[string][]entry{}, byRepo: map[string][]entry{}, bySource: map[string][]entry{}, byLib: map[string][]entry{}}
+	ix := &Index{byName: map[string][]entry{}, partOf: map[string][]entry{}, byRepo: map[string][]entry{}, bySource: map[string][]entry{}, byLib: map[string][]entry{},
+		byOwn: map[string][]entry{}, byMain: map[string][]entry{}}
 	for s := range systems {
+		image := Image(systems[s])
 		for p := range systems[s].Packages {
 			pkg := &systems[s].Packages[p]
 			other := book[Key(*pkg)]
@@ -56,6 +60,12 @@ func NewIndex(systems []collect.Inventory, book Book) *Index {
 			case e.library:
 				k := pkg.Type + " " + strings.ToLower(pkg.Name)
 				ix.byLib[k] = append(ix.byLib[k], e)
+			}
+			for _, n := range Own(*pkg) {
+				ix.byOwn[n] = append(ix.byOwn[n], e)
+			}
+			if repo := strings.ToLower(MainRepo(*pkg, image)); repo != "" {
+				ix.byMain[repo] = append(ix.byMain[repo], e)
 			}
 			if p := strings.Split(pkg.Name, "/"); len(p) >= 3 && p[0] == "github.com" {
 				k := squash(p[1] + "/" + p[2])

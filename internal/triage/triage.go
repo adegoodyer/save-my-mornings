@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,11 +28,13 @@ type Engine struct {
 	Sources  Sources
 	Reader   Reader
 	Model    assess.Model // weighs the evidence, with no tools
+	Searcher assess.Model // may search the web, to suggest sources
 	Names    Names
 	Parallel int
 	Say      func(format string, a ...any) // progress, for a person waiting
 	Gate     *Gate                         // what every Claude call goes through
 	Tidy     func(time.Time) error         // forgets old downloads
+	Projects []match.Project               // on GitHub, whose advisories are followed
 }
 
 // Sources are the public ones. They're asked by CVE number and never learn what's here.
@@ -41,6 +44,8 @@ type Sources interface {
 	Build(ctx context.Context, id string) (investigate.CaseFile, error)
 	Research(ctx context.Context, c *investigate.CaseFile) error
 	Lists(ctx context.Context, r cve.Record) ([]string, []match.Library, error)
+	// Linked gives the followed projects' own advisories about a CVE.
+	Linked(ctx context.Context, id string) ([]investigate.Notice, error)
 	News
 }
 
@@ -68,6 +73,7 @@ type Report struct {
 	CVE       string         `json:"cve"`
 	Title     string         `json:"title"`
 	Published string         `json:"published"`
+	Link      string         `json:"link,omitempty"` // to an advisory, as those are hard to find
 	Exploit   assess.Exploit `json:"exploit"`
 	Signs     []Evidence     `json:"exploit_signs"`
 	Verdicts  []Verdict      `json:"verdicts"`
@@ -104,6 +110,7 @@ type Verdict struct {
 	Installed Installed `json:"installed,omitzero"`
 	// Like is the system that was assessed in place of this one, which has the same software.
 	Like string `json:"like,omitempty"`
+	Link string `json:"link,omitempty"` // to the advisory it's about
 	// Settled means that code decided, from the distribution's own words.
 	Settled bool `json:"settled_by_code,omitempty"`
 
@@ -153,6 +160,7 @@ type group struct {
 	facts   [][]assess.Fact // for each system
 	reach   int
 	hits    []collect.Package
+	project string // whose software it is, if that's a project that published the advisory
 	request assess.Request
 	checked map[string]bool
 }
@@ -173,7 +181,7 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 	} else if err != nil {
 		return Report{}, fmt.Errorf("%s: %w", id, err)
 	}
-	r := Report{CVE: id, Title: title(record), Published: day(record.CVEMetadata.DatePublished), Kernel: match.IsKernel(record)}
+	r := Report{CVE: id, Link: link(record), Title: title(record), Published: day(record.CVEMetadata.DatePublished), Kernel: match.IsKernel(record)}
 
 	// Reading the systems and the web both take a while, so they go side by side. Nothing
 	// about one reaches the other.
@@ -211,7 +219,11 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 	}
 	// Nothing is dropped for looking fixed: somebody asked about this one, so they get to see why
 	ix := index(found, book)
-	hits := perSystem(len(found), append(ix.Match(record), ix.Listed(sources, libraries)...))
+	linked, err := e.Sources.Linked(ctx, id)
+	if err != nil {
+		r.Gaps = append(r.Gaps, "the advisories of the projects you follow couldn't all be read: "+err.Error())
+	}
+	hits := perSystem(len(found), e.hits(ix, record, sources, libraries, linked))
 	e.judge(ctx, &r, record, c, func() investigate.CaseFile {
 		e.Say("searching the web")
 		return <-searched
@@ -243,7 +255,7 @@ func (e Engine) judge(ctx context.Context, r *Report, record cve.Record, c inves
 			k := key(facts)
 			g := byFacts[k]
 			if g == nil {
-				g = &group{checked: map[string]bool{}, reach: -1}
+				g = &group{checked: map[string]bool{}, reach: -1, project: e.project(record, f)}
 				byFacts[k] = g
 				groups = append(groups, g)
 			}
@@ -375,6 +387,35 @@ func index(found []Found, book match.Book) *match.Index {
 	return match.NewIndex(inventories(found), book)
 }
 
+// project gives the name of the followed project that published an advisory, if a system runs
+// its program.
+func (e Engine) project(r cve.Record, f Found) string {
+	repo := r.Repo()
+	for _, p := range e.Projects {
+		if repo != "" && strings.EqualFold(p.Repo, repo) && p.Has(f.Inventory) {
+			_, name, _ := strings.Cut(p.Repo, "/")
+			return strings.ToLower(name)
+		}
+	}
+	return ""
+}
+
+// hits gives what a record is about here.
+func (e Engine) hits(ix *match.Index, r cve.Record, sources []string, libraries []match.Library, linked []investigate.Notice) []match.Hit {
+	if cve.IsAdvisory(r.CVEMetadata.CVEID) {
+		return ix.Advised(r, e.Projects)
+	}
+	out := append(ix.Match(r), ix.Listed(sources, libraries)...)
+	for _, l := range linked { // a project knows what its CVE is about, whatever the record calls it
+		for _, p := range e.Projects {
+			if strings.EqualFold(p.Repo, l.Repo) {
+				out = append(out, ix.Follow(p, l.Record)...)
+			}
+		}
+	}
+	return out
+}
+
 // perSystem sorts hits by system, each package once.
 func perSystem(systems int, hits []match.Hit) [][]collect.Package {
 	out := make([][]collect.Package, systems)
@@ -421,9 +462,34 @@ func (e Engine) look(record cve.Record, c investigate.CaseFile, f Found, hits []
 	if a, ok := c.Settle(f.OS, hits); ok {
 		return &Verdict{Systems: []string{f.Name}, Verdict: a.Verdict, Packages: named(hits), Reason: a.Reason, Settled: true}, nil
 	}
-	return nil, f.Facts(func(p collect.Package) bool {
+	facts := f.Facts(func(p collect.Package) bool {
 		return slices.ContainsFunc(hits, func(h collect.Package) bool { return same(h, p) })
 	})
+	if only := e.onlyLibrary(record, f, hits); only != "" && len(facts) > 0 {
+		facts = append(facts, assess.Fact{Kind: assess.RelatedPackages, Text: only})
+	}
+	return nil, facts
+}
+
+const (
+	notHere       = "It isn't installed here"
+	onlyAsLibrary = "Only its code as a library is"
+)
+
+// onlyLibrary says that a followed project's program isn't here, when all there is of it is a
+// library in somebody else's. Prometheus has Alertmanager's code in it, but not its server.
+func (e Engine) onlyLibrary(r cve.Record, f Found, hits []collect.Package) string {
+	repo := r.Repo()
+	for _, p := range e.Projects {
+		if repo != "" && strings.EqualFold(p.Repo, repo) && len(p.Names) > 0 && !p.Has(f.Inventory) {
+			names := map[string]bool{}
+			for _, h := range hits {
+				names[h.Name] = true
+			}
+			return fmt.Sprintf("%s publishes a program. "+notHere+". "+onlyAsLibrary+", built into another project's program: %s", p.Repo, strings.Join(slices.Sorted(maps.Keys(names)), ", "))
+		}
+	}
+	return ""
 }
 
 const notAssessed = "it has the software, but wasn't assessed: "
@@ -480,6 +546,9 @@ func (e Engine) assessOnce(ctx context.Context, groups []*group, exploit assess.
 		if len(g.hits) > 0 {
 			software = g.hits[0].Type + " " + cmp.Or(g.hits[0].Source, g.hits[0].Name)
 		}
+		if g.project != "" { // Harbor is eight images and one upgrade
+			software = "project " + g.project
+		}
 		if same[software] == nil {
 			order = append(order, software)
 		}
@@ -534,6 +603,9 @@ func parts(g *group) string {
 	for _, f := range g.facts[0] {
 		if f.Kind != assess.RelatedPackages {
 			continue
+		}
+		if strings.Contains(f.Text, onlyAsLibrary) {
+			return f.Text
 		}
 		m := relatedList.FindStringSubmatch(f.Text)
 		if m == nil {
@@ -697,7 +769,18 @@ func (e Engine) Look(ctx context.Context, v Verdict, exploit assess.Exploit) (Ve
 	return e.decide(ctx, v.group, exploit)
 }
 
+// restsOnLibrary reports whether an answer isn't sure because a project's program isn't here,
+// only its code in another one.
+func restsOnLibrary(a assess.Assessment) bool {
+	return a.Verdict == assess.NotSure && slices.ContainsFunc(a.Answers, func(an assess.Answer) bool {
+		return an.Answer != "yes" && (an.Question == "present" || an.Question == "used") && slices.ContainsFunc(an.Quotes, func(q assess.Quote) bool {
+			return q.From == assess.RelatedPackages && (strings.Contains(q.Text, onlyAsLibrary) || strings.Contains(q.Text, notHere))
+		})
+	})
+}
+
 func (g *group) verdict(a assess.Assessment, exploit assess.Exploit) Verdict {
+	a.PartMissing = a.PartMissing || restsOnLibrary(a)
 	urgency := a.Urgency(exploit)
 	if exploited := exploit == assess.Likely || exploit == assess.Confirmed; urgency == assess.Urgent && !exploited && onlyPrivate(g.facts) {
 		urgency = assess.Soon // nobody gets woken for what only the network at home can reach
@@ -792,6 +875,14 @@ func title(r cve.Record) string {
 		text = strings.ToValidUTF8(text[:200], "") + "…"
 	}
 	return text
+}
+
+// link leads to an advisory. A CVE is easy to find by its number.
+func link(r cve.Record) string {
+	if refs := r.Containers.CNA.References; cve.IsAdvisory(r.CVEMetadata.CVEID) && len(refs) > 0 {
+		return refs[0].URL
+	}
+	return ""
 }
 
 func day(s string) string {

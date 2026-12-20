@@ -200,6 +200,9 @@ const namesShown = 4
 
 func (p *page) report(r triage.Report) {
 	p.line("%s", p.paint(bold, clean(r.CVE+": "+r.Title)))
+	if r.Link != "" {
+		p.line("%s", clean(r.Link))
+	}
 	about := "Published " + clean(r.Published) + ". "
 	switch r.Exploit {
 	case assess.NoneKnown:

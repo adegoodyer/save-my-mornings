@@ -45,6 +45,7 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | F6 | Catches up on what it missed after being off | 1 |
 | F7 | Knows the other names for what you run, such as OpenSSL for `libssl3` | 1 |
 | F8 | Copes with a thousand Linux kernel vulnerabilities in a day, without a thousand assessments | 1 |
+| F9 | Covers advisories with no CVE number, from the projects you choose to follow and for libraries | 1 |
 
 ### Investigate
 | # | Requirement | Phase |
