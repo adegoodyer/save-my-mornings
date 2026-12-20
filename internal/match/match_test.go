@@ -204,6 +204,10 @@ func TestPastEveryFix(t *testing.T) {
 		{"v1.36.8", below("1.36.8"), true},
 		{"go1.27.5", below("1.27.5"), true},
 		{"2.0.0-rc1", below("2.0.0"), false},
+		{"v3.8.2", below("3.0.0-beta4"), true}, // a release is past its own betas
+		{"3.0.0", below("v3.0.0-rc.1"), true},
+		{"3.0.0-beta5", below("3.0.0-beta4"), false}, // probably, but betas aren't compared
+		{"2.9.9", below("3.0.0-beta4"), false},
 		{"1.21.0", []cve.Version{{Version: ">= 1.0.0, < 1.21.0", Status: "affected"}}, true},
 		{"1.20.9", []cve.Version{{Version: ">= 1.0.0, < 1.21.0", Status: "affected"}}, false},
 

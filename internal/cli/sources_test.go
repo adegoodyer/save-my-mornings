@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -77,7 +79,7 @@ func TestSources(t *testing.T) {
 		t.Errorf("stopped: exit %d, %s", code, errs)
 	}
 	_, out, _ = run("n\n\n", "suggest")
-	has(out, "Follow it? [Y/n/never]", "Following 1 more")
+	has(out, "If you follow a project, smm check reads its page too", "Nothing is saved until you've answered", "Follow it? [Y/n/never]", "Following 1 more")
 	if s := file(); strings.Contains(s, "acme/one") || !strings.Contains(s, "acme/two") {
 		t.Errorf("said no to one and yes to two:\n%s", s)
 	}
@@ -103,5 +105,47 @@ func TestSources(t *testing.T) {
 	}
 	if code, _, errs := run("", "add", "nonsense"); code != ExitError || !strings.Contains(errs, "such as argoproj/argo-cd") {
 		t.Errorf("exit %d, %s", code, errs)
+	}
+}
+
+func TestChoice(t *testing.T) {
+	for typed, want := range map[string]string{"\n": "y", "Y\n": "y", "yes\n": "y", "n\n": "n", "No\n": "n", "never": "never", "smm check\nnever\n": "never", "": "", "what\n": ""} {
+		var out bytes.Buffer
+		got, ok := choice(t.Context(), &out, bufio.NewReader(strings.NewReader(typed)), "? ")
+		if got != want || ok != (want != "") {
+			t.Errorf("%q: got %q, %t", typed, got, ok)
+		}
+		if asked := strings.Count(out.String(), "Please answer"); asked != 0 && strings.Count(typed, "\n") < 1 {
+			t.Errorf("%q: asked again %d times", typed, asked)
+		}
+	}
+	// Ctrl+C ends it at once, though nobody has typed anything
+	nobody, _ := io.Pipe()
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if _, ok := choice(ctx, io.Discard, bufio.NewReader(nobody), "? "); ok {
+		t.Error("it went on")
+	}
+}
+
+func TestWhatGitHubsLimitLeftOut(t *testing.T) {
+	kept(t, nil)
+	show := func() string {
+		var out bytes.Buffer
+		app := &App{In: strings.NewReader(""), Out: &out}
+		s := triage.Suggestions{Found: []triage.Suggestion{{Repo: "acme/one", Unnumbered: 1}}, Unread: []string{"acme/two", "acme/three"}}
+		must(t, app.choose(t.Context(), s, os.Getenv("SMM_CONFIG"), config.Profile{Name: "home"}))
+		return out.String()
+	}
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	out := show()
+	limit := strings.Index(out, "before 2 projects could be read: acme/two, acme/three")
+	if limit < 0 || limit > strings.Index(out, "acme/one") || !strings.Contains(out, "GITHUB_TOKEN=$(gh auth token) smm sources suggest") {
+		t.Errorf("it has to come before the first project:\n%s", out)
+	}
+	t.Setenv("GH_TOKEN", "x")
+	if out := show(); strings.Contains(out, "gh auth token") || !strings.Contains(out, "in an hour") {
+		t.Errorf("with a login:\n%s", out)
 	}
 }

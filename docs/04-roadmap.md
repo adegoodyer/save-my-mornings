@@ -43,6 +43,7 @@ Release: **1.0**
 | ✅ 2026-12-20 | 1.17 | `sources`: follow the security advisories of GitHub projects, because [about half of them](measurements.md#security-advisories-without-a-cve-number) never get a CVE number. `sources suggest` finds projects worth following based on what you run |
 | ⬜ | 1.18 | two weeks of daily use, then the acceptance tests |
 | ⬜ | 1.19 | the Claude Code skill: ask about a verdict in chat |
+| ⬜ | 1.20 | read a few named settings of common programs in a cluster, such as Argo CD's optional features and Traefik's providers. Many vulnerabilities only matter when one of these is turned on, so `smm` can't tell whether you're affected without them |
 
 ## Phase 2 - Server and Collectors
 Release: **1.1**

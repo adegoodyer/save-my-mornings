@@ -2,9 +2,12 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -114,7 +117,12 @@ such as an image's name. A Go program is recognised without that. Adding one aga
 You're asked about each one and nothing is followed without a yes.
 
 It sends the names of public images and programs to Claude, which searches the web for them.
-Images from a private registry are left out and the names of your systems are never sent.`,
+Images from a private registry are left out and the names of your systems are never sent.
+It reads each project's page on GitHub before it asks you, so GitHub can tell which ones it
+found. If you don't want that, use smm sources add instead.
+
+GitHub allows 60 requests an hour without a login, which may not be enough. With yours:
+  GITHUB_TOKEN=$(gh auth token) smm sources suggest`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, p, err := load()
@@ -135,7 +143,7 @@ Images from a private registry are left out and the names of your systems are ne
 			if suggestJSON {
 				return app.json(s)
 			}
-			return app.choose(s, path, p)
+			return app.choose(cmd.Context(), s, path, p)
 		},
 	}
 	suggest.Flags().BoolVar(&suggestJSON, "json", false, "print it as JSON and ask nothing")
@@ -149,13 +157,61 @@ func (a *App) json(v any) error {
 	return enc.Encode(v)
 }
 
+// choice asks until it gets y, n or never. It isn't ok if there's nobody there any more or
+// they pressed Ctrl+C.
+func choice(ctx context.Context, out io.Writer, in *bufio.Reader, question string) (answer string, ok bool) {
+	for {
+		fmt.Fprint(out, question)
+		typed := make(chan string, 1)
+		go func() { // reading can't be interrupted, so it's left behind
+			defer close(typed)
+			if line, err := in.ReadString('\n'); err == nil || line != "" {
+				typed <- line
+			}
+		}()
+		var line string
+		select {
+		case <-ctx.Done():
+		case line, ok = <-typed:
+		}
+		if !ok {
+			fmt.Fprintln(out)
+			return "", false
+		}
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "", "y", "yes":
+			return "y", true
+		case "n", "no":
+			return "n", true
+		case "never":
+			return "never", true
+		}
+		fmt.Fprintln(out, "   Please answer y, n or never")
+	}
+}
+
 // choose shows what was found and asks about each one.
-func (a *App) choose(s triage.Suggestions, path string, p config.Profile) error {
+func (a *App) choose(ctx context.Context, s triage.Suggestions, path string, p config.Profile) error {
 	w := &page{out: a.Out, colour: a.Colour}
 	if len(s.Found) == 0 {
 		w.line("No new projects to follow")
 	} else {
 		w.line("%s\n", w.paint(bold, fmt.Sprintf("%d projects publish advisories about what you run that have no CVE number", len(s.Found))))
+	}
+	if n := len(s.Unread); n > 0 {
+		w.wrapped("!  ", fmt.Sprintf("GitHub's hourly limit was reached before %d projects could be read: %s", n, few(s.Unread, 12)))
+		if os.Getenv("GITHUB_TOKEN") == "" && os.Getenv("GH_TOKEN") == "" {
+			w.line("   To include them, stop here with Ctrl+C and use your GitHub login, which has a higher limit:")
+			w.line("   GITHUB_TOKEN=$(gh auth token) smm sources suggest\n")
+		} else {
+			w.line("   To include them, run this again in an hour\n")
+		}
+	}
+	if a.Ask && len(s.Found) > 0 {
+		w.wrappedTo("", "", "Projects often announce vulnerabilities on their own GitHub page that never get a CVE number, so smm doesn't hear about them. If you follow a project, smm check reads its page too.")
+		w.line("")
+		w.wrappedTo("", "", "Press Enter to follow a project, type n to skip it for now or never to stop it being suggested. Nothing is saved until you've answered for all of them.")
+		w.line("")
 	}
 	in := bufio.NewReader(a.In)
 	var chosen []config.Source
@@ -171,18 +227,13 @@ func (a *App) choose(s triage.Suggestions, path string, p config.Profile) error 
 			w.line("   To follow it: smm sources add %s\n", clean(strings.Join(slices.Concat([]string{f.Repo}, f.Names), " ")))
 			continue
 		}
-		fmt.Fprint(a.Out, "   Follow it? [Y/n/never] ")
-		line, err := in.ReadString('\n')
-		if err != nil && line == "" {
-			fmt.Fprintln(a.Out)
+		answer, ok := choice(ctx, a.Out, in, "   Follow it? [Y/n/never] ")
+		if !ok {
 			stopped = true
 			break
 		}
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "", "y", "yes":
-			chosen = append(chosen, config.Source{GitHub: f.Repo, For: f.Names})
-		case "never":
-			chosen = append(chosen, config.Source{GitHub: f.Repo, For: f.Names, Off: true})
+		if answer != "n" {
+			chosen = append(chosen, config.Source{GitHub: f.Repo, For: f.Names, Off: answer == "never"})
 		}
 		w.line("")
 	}

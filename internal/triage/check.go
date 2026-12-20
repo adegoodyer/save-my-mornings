@@ -472,10 +472,11 @@ func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, a
 	for i, f := range k.found {
 		before, judged := k.current[id][f.Name]
 		runs := len(c.hits[i]) > 0 || match.IsKernel(r) && f.Kernel != nil
+		settles := k.theirs[id] && before.Open() && fixed[i] // code can tell now, though it couldn't before
 		switch {
 		case !runs && !judged:
 			continue
-		case judged && before.Packages == k.packages(r, f, c.hits[i]) && !edited && !k.due(ctx, id, r, before):
+		case judged && before.Packages == k.packages(r, f, c.hits[i]) && !edited && !k.due(ctx, id, r, before) && !settles:
 			continue
 		case !judged && !always && published.Before(k.floor(f.From.Name)):
 			continue

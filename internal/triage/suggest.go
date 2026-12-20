@@ -32,6 +32,7 @@ type Suggestions struct {
 	Covered []string     `json:"all_have_a_cve"` // projects that there's no need to follow
 	Quiet   []string     `json:"no_advisories"`  // projects that have published none
 	Unknown []string     `json:"not_found"`      // software whose project wasn't found
+	Unread  []string     `json:"not_read"`       // projects that GitHub's limit kept from being read
 	Private int          `json:"private"`        // images whose names weren't sent anywhere
 	Unseen  []Unseen     `json:"unseen"`
 	Gaps    []string     `json:"gaps"`
@@ -86,7 +87,6 @@ func (e Engine) Suggest(ctx context.Context, systems []config.System, known []co
 	e.Say("reading what %s published", count(len(names), "project"))
 	var mu sync.Mutex
 	by := map[string]*Suggestion{}
-	var limited error
 	var repos []string
 	for repo := range names {
 		repos = append(repos, repo)
@@ -98,7 +98,7 @@ func (e Engine) Suggest(ctx context.Context, systems []config.System, known []co
 		defer mu.Unlock()
 		switch {
 		case errors.Is(err, investigate.ErrLimit):
-			limited = err
+			out.Unread = append(out.Unread, repo)
 			return
 		case err != nil && len(all) == 0: // there's no such project, so whoever named it was wrong
 			out.Unknown = append(out.Unknown, names[repo]...)
@@ -123,9 +123,6 @@ func (e Engine) Suggest(ctx context.Context, systems []config.System, known []co
 		}
 		s.Names = append(s.Names, names[repo]...)
 	})
-	if limited != nil {
-		out.Gaps = append(out.Gaps, "some projects couldn't be read. "+limited.Error())
-	}
 	for _, s := range by {
 		slices.Sort(s.Names)
 		s.Names = slices.Compact(s.Names)
@@ -144,6 +141,7 @@ func (e Engine) Suggest(ctx context.Context, systems []config.System, known []co
 	slices.Sort(out.Covered)
 	slices.Sort(out.Quiet)
 	slices.Sort(out.Unknown)
+	slices.Sort(out.Unread)
 	return out, ctx.Err()
 }
 

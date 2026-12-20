@@ -97,8 +97,19 @@ func (ix *Index) Follow(p Project, advisory cve.Record) []Hit {
 		add(ix.byOwn[strings.ToLower(short(n))])
 	}
 	add(ix.byMain[strings.ToLower(p.Repo)])
+	// The program's own module is the best witness there is. An image may be numbered in
+	// another way, by its date or by whoever packaged it
+	known := map[int]bool{}
+	for _, e := range ix.byMain[strings.ToLower(p.Repo)] {
+		if _, ok := numbers(e.pkg.Version); ok && !commit.MatchString(e.pkg.Version) {
+			fixed, before := known[e.system]
+			known[e.system] = pastOwn(e.pkg.Version, advisory.Containers.CNA.Affected) && (fixed || !before)
+		}
+	}
 	for i, h := range hits {
-		if _, ok := numbers(h.Package.Version); !ok { // Harbor's program doesn't say, but its image does
+		if fixed, ok := known[h.System]; ok {
+			hits[i].Fixed = fixed
+		} else if _, ok := numbers(h.Package.Version); !ok { // Harbor's program doesn't say, but its image does
 			hits[i].Fixed = versions[h.System]
 		}
 	}
@@ -131,6 +142,19 @@ var goMajor = regexp.MustCompile(`/v(\d+)$`)
 // pastAdvisory reports whether a version has every fix that applies to it. Argo CD's
 // advisories list v2, which has no fix any more, beside v3.
 func pastAdvisory(version string, affected []cve.Affected) bool {
+	return pastAll(version, affected, PastEveryFix)
+}
+
+// pastOwn is the same for a version that's certainly the project's. Then 3.6.6 is past a fix
+// in 2.5.0, as there's no doubt that they're numbers of the same thing.
+func pastOwn(version string, affected []cve.Affected) bool {
+	return pastAll(version, affected, func(version string, versions []cve.Version) bool {
+		past, _ := pastFixes(version, versions)
+		return past
+	})
+}
+
+func pastAll(version string, affected []cve.Affected, past func(string, []cve.Version) bool) bool {
 	have, ok := numbers(version)
 	if !ok {
 		return false
@@ -152,8 +176,15 @@ func pastAdvisory(version string, affected []cve.Affected) bool {
 				fixes = append(fixes, cve.Version{Version: "0", Status: "affected", LessThan: strings.TrimPrefix(v.Version, "v")})
 			}
 		}
-		return !PastEveryFix(version, a.Versions) && !PastEveryFix(version, fixes)
+		return !past(version, a.Versions) && !past(version, fixes)
 	})
+}
+
+// Fixed reports whether a system runs the project's program in a version that has the fix for
+// one of its advisories.
+func (p Project) Fixed(advisory cve.Record, i collect.Inventory) bool {
+	hits := NewIndex([]collect.Inventory{i}, nil).Follow(p, advisory)
+	return len(hits) > 0 && !slices.ContainsFunc(hits, func(h Hit) bool { return !h.Fixed })
 }
 
 // Has reports whether a system runs the project's own program.

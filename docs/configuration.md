@@ -140,7 +140,7 @@ SMM_CLAUDE_MODEL=opus smm explain CVE-2021-44228
 ### Raising GitHub's Request Limit
 `smm` gets some of its information from GitHub, including the security advisories of any projects you've chosen to follow. GitHub only accepts 60 requests an hour from each internet address unless you're logged in. A check makes one request for every project you follow and a few more for other information, so you can follow roughly 40 projects before you reach the limit. `smm sources suggest` may reach it sooner because it looks at every project behind the software you run.
 
-If that happens, `smm` tells you that some projects couldn't be read and includes them again the next time you run it. You can raise the limit to 5,000 requests an hour by giving `smm` a GitHub access token, which it reads from the `GITHUB_TOKEN` or `GH_TOKEN` environment variable. If you already use `gh`, GitHub's own command-line tool, it can supply the token from your existing login:
+If that happens, `smm` tells you which projects it couldn't read and includes them again the next time you run it. You can raise the limit to 5,000 requests an hour by giving `smm` a GitHub access token, which it reads from the `GITHUB_TOKEN` or `GH_TOKEN` environment variable. If you already use `gh`, GitHub's own command-line tool, it can supply the token from your existing login:
 
 ```bash
 GITHUB_TOKEN=$(gh auth token) smm sources suggest
