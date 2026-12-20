@@ -253,7 +253,7 @@ func checks(p Patient, o Outside) []Finding {
 	case p.Checked.IsZero():
 		out = append(out, Finding{"checks", Warning, "nothing has been checked yet", "run: smm check"})
 	case since > p.Profile.Lasting("fresh_for.checks"):
-		out = append(out, Finding{"checks", Warning, fmt.Sprintf("the last check was %d hours ago", int(since.Hours())), "run: smm check. To run it every morning, see https://github.com/adegoodyer/save-my-mornings/blob/master/docs/configuration.md#every-morning"})
+		out = append(out, Finding{"checks", Warning, fmt.Sprintf("the last check was %d hours ago", int(since.Hours())), "run: smm check. To run it every morning, see https://github.com/adegoodyer/save-my-mornings/blob/master/docs/configuration.md#running-a-check-every-morning"})
 	default:
 		out = append(out, Finding{"checks", Fine, "the last one finished on " + p.Checked.Local().Format("2 January at 15:04"), ""})
 	}

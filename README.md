@@ -159,7 +159,7 @@ The [configuration](docs/configuration.md) page covers the settings and how to r
 | [Measurements](docs/measurements.md) | the numbers behind the design and how accurate the verdicts are |
 | [Walkthrough](docs/walkthrough.md) | start here: one example vulnerability explained step by step |
 | [How Claude is used](docs/claude.md) | what is sent, what is returned, how it's checked |
-| [Configuration](docs/configuration.md) | settings and defaults |
+| [Configuration](docs/configuration.md) | choosing your systems, changing settings and running a check every morning |
 | [Development](DEVELOPMENT.md) | code layout, tasks, releases |
 | [Security policy](SECURITY.md) | reporting a vulnerability |
 | [Changelog](CHANGELOG.md) | changes in each release |

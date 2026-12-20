@@ -1,14 +1,42 @@
 # Configuration
 - [Configuration](#configuration)
-  - [Local CLI](#local-cli)
+  - [Setting Up smm](#setting-up-smm)
+  - [The Settings File](#the-settings-file)
+    - [Systems](#systems)
+    - [Profiles](#profiles)
+    - [GitHub Projects](#github-projects)
+  - [Changing the Configuration](#changing-the-configuration)
   - [Settings](#settings)
     - [Raising GitHub's Request Limit](#raising-githubs-request-limit)
-  - [Every Morning](#every-morning)
-  - [Server](#server)
+  - [Running a Check Every Morning](#running-a-check-every-morning)
+  - [Server Settings](#server-settings)
   - [What You Can't Change](#what-you-cant-change)
 
-## Local CLI
-`smm config init` asks a few questions and writes `~/.config/smm/config.yaml`:
+`smm` checks whether newly published software vulnerabilities affect the systems you look after. This page explains how to tell it which systems to check, what each setting does and how to run a check automatically every morning. It assumes you've already [installed `smm`](../README.md#installation).
+
+## Setting Up smm
+The quickest way to start is to let `smm` ask you what it needs to know:
+
+```bash
+smm config init
+```
+
+It asks whether to check the machine you're using, then goes through any Kubernetes clusters that `kubectl` is set up for and lets you add anything else you look after. It also asks which Claude login to use, because `smm` relies on Claude, Anthropic's AI model, to weigh up the evidence about each vulnerability. Nothing is saved until you confirm at the end.
+
+Next, make sure that everything works:
+
+```bash
+smm doctor
+```
+
+This makes sure that you're logged in to Claude and that `smm` can reach your systems and the public websites it gets its information from. If something is wrong, it says how to fix it. It doesn't look for vulnerabilities or use any of your Claude allowance and it doesn't download container images, so those are first tried during a check.
+
+When it ends with "All is well" you can run your first check with `smm check`. It may also say that it works but there are things to know about, such as not having run a check yet, which doesn't stop you from continuing.
+
+## The Settings File
+Your answers are saved in a settings file, which you can also edit by hand. On Linux it's `~/.config/smm/config.yaml` and on macOS it's `~/Library/Application Support/smm/config.yaml`. If you're not sure which file is being used, `smm config list` shows its location on the first line.
+
+This example belongs to someone who looks after a few systems at home and one at work. It uses every section the file can have, so yours will probably be shorter:
 
 ```yaml
 default_profile: personal
@@ -17,57 +45,97 @@ profiles:
   personal:
     claude: { config_dir: ~/.claude }
     systems:
-      - { name: homelab, cluster: homelab }     # kubeconfig context
-      - { name: monitor, machine: monitor }     # SSH config name
-      - { name: mailer, repo: ~/code/mailer }
+      - { name: homelab, cluster: homelab }     # a Kubernetes cluster
+      - { name: monitor, machine: monitor }     # a server, reached over SSH
+      - { name: mailer, repo: ~/code/mailer }   # a folder with a program's source code
     sources:
       - { github: argoproj/argo-cd, for: [argocd] }   # a GitHub project to follow and its name on your systems
   work:
     claude: { config_dir: ~/.claude-work }
     systems:
-      - { name: shop, image: "registry.example.com/shop:latest" }
+      - { name: shop, image: "registry.example.com/shop:latest" }   # a container image
 
 defaults:
   keep: { runs: 30d }
 ```
 
-- **a profile** has its own Claude login, systems and history. A run uses one: `-p work`
-- **the order**: environment variable, profile, `defaults`, built in
-- a misspelt setting is an error that suggests the right one
-- **no secrets in the file**: it only says where they are, so it's safe in your dotfiles
+The file doesn't contain any passwords or keys. It only says which of your existing logins to use, so you can keep it with your other configuration files if you store those in Git. It does list what you look after though, so think twice before making it public.
 
-| Command | Does |
+### Systems
+A system is anything you want `smm` to check. Each one has a name of your choice and one other entry saying what kind of system it is:
+
+| Entry | What it's for | What to put there |
+| --- | --- | --- |
+| `machine` | a Linux server or the machine you're using | the server's name in your SSH configuration or `local` for the machine you're using |
+| `cluster` | a Kubernetes cluster | the name of its context, which you can find with `kubectl config get-contexts` |
+| `repo` | the source code of a program | the folder it's in |
+| `image` | a container image | its full name and tag |
+
+Some of these need another tool:
+
+- **Repositories and images** need [Syft](https://github.com/anchore/syft) on your machine. It's a tool that lists the software inside them.
+- **Clusters** need `kubectl` on your machine and [Trivy Operator](https://aquasecurity.github.io/trivy-operator) in the cluster. Trivy Operator lists the software in each container, which `smm` can't see from outside. Without it `smm` can check the nodes but reports the containers as not checked.
+
+### Profiles
+A profile is a separate group of systems with its own history and, if you want, its own Claude login. Most people only need one. A second is useful when some systems have to be kept apart, such as when your employer's systems have to use your employer's Claude account.
+
+Each command uses a single profile. You can choose it by adding `-p` to the command, such as `smm check -p work`. You can also set `default_profile` to the one you use most so that you don't have to type it. If you have several profiles and don't do either, `smm` asks you to choose.
+
+To use a second Claude login, set `claude.config_dir` to the folder where Claude Code keeps it. You can create one by starting Claude Code with that folder and logging in with `/login`:
+
+```bash
+CLAUDE_CONFIG_DIR=~/.claude-work claude
+```
+
+The `defaults` section at the end of the file applies to every profile that doesn't have a value of its own.
+
+### GitHub Projects
+The `sources` section lists GitHub projects to follow. Many projects announce vulnerabilities on their own GitHub page without adding them to the public list of vulnerabilities, so `smm` only finds out about those if you [follow the project](02-design.md#following-github-projects). You don't have to write this section yourself because `smm sources suggest` works out which projects your software comes from and asks about each one.
+
+## Changing the Configuration
+You can edit the file by hand or use these commands, which leave the rest of the file and your comments as they were:
+
+| Command | What it does |
 | --- | --- |
-| `smm config list` | shows every setting, its value and where it came from |
-| `smm config set claude.model opus` | changes one. `--defaults` does it for every profile |
-| `smm config unset claude.model` | goes back to the default |
-| `smm config add web ssh:web1` | adds a system. With `-p` and a new name it makes that profile |
-| `smm config remove web` | stops checking one |
-| `smm sources suggest` | finds [GitHub projects worth following](02-design.md#following-github-projects) based on what you run and asks about each one |
-| `smm sources add argoproj/argo-cd argocd` | follows the security advisories of a project. The last part is the software's name on your systems, such as the name of its container image |
+| `smm config list` | shows your systems and every setting, including where each value came from |
+| `smm config set claude.model opus` | changes a setting. Add `--defaults` to change it for every profile that doesn't have its own value |
+| `smm config unset claude.model` | puts a setting back to its default |
+| `smm config add web ssh:web1` | adds a system called `web`. Use `local`, `ssh:<host>`, `k8s:<context>`, a folder or an image to say what it is. Adding `-p` with a new name creates that profile |
+| `smm config remove web` | stops checking a system |
+| `smm sources` | shows the GitHub projects you follow |
+| `smm sources suggest` | suggests projects to follow based on what you run and asks about each one |
+| `smm sources add argoproj/argo-cd argocd` | follows a project. The last part is the software's name on your systems, such as the name of its container image |
 | `smm sources remove argoproj/argo-cd` | stops following a project |
-| `smm doctor` | sees that it all works: the settings, the Claude login, each system and the public sources |
+| `smm doctor` | makes sure that everything still works. Add `--redact` to hide names, addresses and folders if you want to include the result in a bug report |
 
-- editing by hand is fine too. These commands leave the rest of the file as it was, with its comments
-- `smm doctor` costs no Claude calls. `--redact` hides names, hosts and folders for a bug report
+If you misspell a setting or give it a value it can't use, `smm` tells you what's wrong instead of ignoring it.
 
 ## Settings
-| Setting | Default | Means |
-| --- | --- | --- |
-| `claude.config_dir` | - | which Claude login to use, as a folder. Empty for the usual one |
-| `claude.model` | `sonnet` | the model that weighs the evidence |
-| `claude.parallel` | `8` | Claude calls at once, up to 16 |
-| `claude.timeout` | `2m` | for each call |
-| `claude.daily_limit` | `500` | calls that `smm check` may make in 24 hours, for each profile. It's there to stop a runaway. `smm explain` doesn't count |
-| `find.catch_up` | `2d` | how far back the first check looks. A large setup takes about 10 minutes for two days. `--since` goes further. After that it carries on from the last one, up to 60 days |
-| `fresh_for.sources` | `1h` | how long a download counts as current |
-| `fresh_for.checks` | `25h` | after this, `smm status` says that it's out of date |
-| `mute.longest` | `90d` | the longest that `smm mute` can hide something, so nothing is silenced for good |
-| `keep.runs` | `90d` | what each check did and when |
-| `keep.downloads` | `30d` | copies of public pages |
+The defaults suit most people, so you only need this section if you want to change how `smm` behaves. Times are written as a number and a letter: `10m` is ten minutes, `12h` is twelve hours and `7d` is seven days.
 
-- each has a variable for a single run: `SMM_CLAUDE_MODEL` for `claude.model`. `SMM_PROFILE` picks the profile and `SMM_CONFIG` the file
-- verdicts are kept for good, with their evidence
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| `claude.config_dir` | - | the folder with the Claude login to use. Leave it empty to use your normal login |
+| `claude.model` | `sonnet` | the Claude model that weighs up the evidence |
+| `claude.parallel` | `8` | how many questions `smm` can ask Claude at the same time, from 1 to 16. A higher number finishes sooner but uses up your Claude allowance faster |
+| `claude.timeout` | `2m` | how long to wait for each answer from Claude |
+| `claude.daily_limit` | `500` | how many questions `smm check` can ask Claude in 24 hours, counted separately for each profile. It protects your Claude allowance if something goes wrong. When it's reached, the vulnerabilities that are left are listed as not assessed and the next check continues with them. `smm explain` isn't counted |
+| `find.catch_up` | `2d` | how far back your first check looks. Two days can take about 10 minutes if you have a lot of systems. You can look further back with `smm check --since 14d`. Later checks continue from where the last one stopped, up to 60 days back |
+| `fresh_for.sources` | `1h` | how long `smm` reuses a page or list it has downloaded before asking for a newer one |
+| `fresh_for.checks` | `25h` | how old your last check can be before `smm status` warns that it's out of date |
+| `mute.longest` | `90d` | the longest that `smm mute` can hide something, so that nothing is hidden for good |
+| `keep.runs` | `90d` | how long to keep the record of when each check ran and what it covered |
+| `keep.downloads` | `30d` | how long to keep downloaded pages and lists that are no longer being used |
+
+The verdicts and their evidence are always kept, whatever you choose for `keep.runs`, so that you can look back at what happened with `smm history`.
+
+You can also change a setting for a single command with an environment variable. Its name is `SMM_` followed by the setting in capitals, with an underscore in place of the dot:
+
+```bash
+SMM_CLAUDE_MODEL=opus smm explain CVE-2021-44228
+```
+
+`SMM_PROFILE` chooses the profile in the same way and `SMM_CONFIG` chooses a different settings file. When a setting has been given in more than one place, `smm` uses the environment variable first, then the profile, then `defaults` and finally its own default.
 
 ### Raising GitHub's Request Limit
 `smm` gets some of its information from GitHub, including the security advisories of any projects you've chosen to follow. GitHub only accepts 60 requests an hour from each internet address unless you're logged in. A check makes one request for every project you follow and a few more for other information, so you can follow roughly 40 projects before you reach the limit. `smm sources suggest` may reach it sooner because it looks at every project behind the software you run.
@@ -80,8 +148,16 @@ GITHUB_TOKEN=$(gh auth token) smm sources suggest
 
 This sets the token for that one command. `smm` only sends it to `api.github.com` and never stores it. If you'd rather create a separate token, it doesn't need any permissions because everything `smm` reads there is public.
 
-## Every Morning
-`~/.config/systemd/user/smm-check.service`:
+## Running a Check Every Morning
+`smm check` only looks for new vulnerabilities when you run it, so it's worth having your machine run it for you each day. These steps do that at 07:00 on Linux using systemd, which manages background services on most distributions. If you don't have systemd or you're using macOS, you can run `smm check` from cron or launchd instead.
+
+First, create the folder for your own systemd files if it isn't there already:
+
+```bash
+mkdir -p ~/.config/systemd/user
+```
+
+Save this as `~/.config/systemd/user/smm-check.service`. It tells systemd how to run the check:
 
 ```ini
 [Unit]
@@ -96,7 +172,13 @@ Environment=PATH=%h/go/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/go/bin/smm check
 ```
 
-`~/.config/systemd/user/smm-check.timer`:
+A command run by systemd doesn't have the settings from your terminal, so check these three things before you continue:
+
+- **`PATH`** has to include the folders that contain `claude`, `kubectl` and `syft`. You can find them by running `which claude kubectl syft`. In this file, `%h` means your home folder, so tools installed with [mise](https://mise.jdx.dev) need `%h/.local/share/mise/shims` adding to the list.
+- **`KUBECONFIG`** has to be set if your Kubernetes configuration isn't in `~/.kube/config`. Add another line such as `Environment=KUBECONFIG=%h/.kube/my-cluster`.
+- **SSH keys** have to work without anybody typing a passphrase, because nobody is there to do it.
+
+Then save this as `~/.config/systemd/user/smm-check.timer`. It says when to run the check:
 
 ```ini
 [Unit]
@@ -111,37 +193,43 @@ Persistent=true
 WantedBy=timers.target
 ```
 
+Now load both files, turn the timer on and run a check straight away to make sure it works:
+
 ```bash
 systemctl --user daemon-reload
 systemctl --user enable --now smm-check.timer
-loginctl enable-linger                         # also when you aren't logged in
-journalctl --user -u smm-check -o cat -e       # what it said
+loginctl enable-linger
+systemctl --user start smm-check.service
+journalctl --user -u smm-check -o cat -e
 ```
 
-- a timer has a bare environment. Add the folders of `claude`, `kubectl` and `syft` to `PATH` if they're somewhere else, such as mise's `%h/.local/share/mise/shims`
-- `KUBECONFIG` isn't set either. Set it if yours isn't `~/.kube/config`
-- SSH keys need to work without a passphrase prompt
+`loginctl enable-linger` lets the timer run when you aren't logged in. The fourth command waits until the check has finished, which can take several minutes the first time. The last one shows what the check printed and you can use it on any other day too. You should see the same result as when you run `smm check` yourself, so if it says that a command or a system couldn't be found, go back to the three things above.
 
-## Server
-Set in the Helm chart's values. The same settings, plus:
+If something needs your attention, `smm` finishes with exit code 1. The service file tells systemd that this is normal. Exit code 2 means that something couldn't be checked, so systemd marks the service as failed and the output says why.
 
-| Setting | Default | Means |
+## Server Settings
+> [!NOTE]
+> The server isn't available yet. This section describes how it's planned to work and the [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
+
+The server will check your systems continuously and send alerts to Slack, instead of waiting for you to run a command. It will run in a Kubernetes cluster and be installed with Helm, a tool that installs software on Kubernetes from a package called a chart. You'll set its options in the chart's values. It will use the settings above as well as these:
+
+| Setting | Default | What it will control |
 | --- | --- | --- |
-| `slack.webhookSecret` | - | the Kubernetes Secret with the webhook |
-| `claude.loginSecret` | - | the Secret with a token from `claude setup-token`. It lasts a year |
-| `alerts.on` | `urgent, soon` | see [urgency](02-design.md#alerts) |
-| `alerts.quiet_hours` | `22:00-07:00` | the morning's message comes when they end |
-| `alerts.wake_for` | `urgent` | gets through quiet hours |
-| `alerts.remind_after` | `never` | asks again about anything unfixed |
-| `collectors.silent_after` | `1d` | then it's an alert |
-| `heartbeat.url` | - | an outside monitor to ping after each run |
+| `slack.webhookSecret` | - | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
+| `claude.loginSecret` | - | the name of the Kubernetes Secret that holds your Claude login. You create the login with `claude setup-token` and it lasts a year |
+| `alerts.on` | `urgent, soon` | how [urgent](02-design.md#alerts) something has to be before you're told about it |
+| `alerts.quiet_hours` | `22:00-07:00` | when to hold messages back. They're sent together when the quiet hours end |
+| `alerts.wake_for` | `urgent` | what is sent straight away, even during quiet hours |
+| `alerts.remind_after` | `never` | how long to wait before reminding you about something that hasn't been fixed |
+| `collectors.silent_after` | `1d` | how long a collector, the part that reports on each system, can be silent before you're told |
+| `heartbeat.url` | - | the address of a separate monitoring service to contact after each run, so that you find out if the server itself stops working |
 
 ## What You Can't Change
-Otherwise you'd have to read the config before trusting a verdict:
+Some things are deliberately not settings. If they were, you'd have to read somebody's configuration before you could trust a verdict. These are always true:
 
-- "not affected" needs evidence
-- Claude has no access to your systems
-- the investigator is never told what you run
-- collectors only do the fixed checks
-- profiles never mix
-- `smm` never changes a system
+- A system is only reported as **not affected** when there's evidence for it.
+- Claude can't connect to your systems or run anything on them. `smm` collects the information and only sends Claude the parts that are relevant.
+- When Claude researches a vulnerability on the web, it isn't told what you run.
+- `smm` only reads from your systems and never changes them.
+- One profile never sees another's systems or history. They only use the same Claude login if you haven't given them separate ones.
+- Collectors, once they're available, will only be able to run a fixed list of read-only checks.
