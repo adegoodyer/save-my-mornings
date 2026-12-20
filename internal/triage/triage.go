@@ -459,6 +459,13 @@ func (e Engine) look(record cve.Record, c investigate.CaseFile, f Found, hits []
 	if len(hits) == 0 {
 		return nil, nil
 	}
+	for _, p := range e.Projects {
+		if strings.EqualFold(p.Repo, record.Repo()) && p.Fixed(record, f.Inventory) {
+			return &Verdict{Systems: []string{f.Name}, Verdict: assess.NotAffected, Packages: named(hits), Settled: true,
+				Reason:   "This version has every fix that " + p.Repo + " lists for it.",
+				Evidence: []Evidence{{From: p.Repo + "'s advisory", Text: strings.Join(fixedIn(record), ", "), URL: link(record)}}}, nil
+		}
+	}
 	if a, ok := c.Settle(f.OS, hits); ok {
 		return &Verdict{Systems: []string{f.Name}, Verdict: a.Verdict, Packages: named(hits), Reason: a.Reason, Settled: true}, nil
 	}
@@ -475,6 +482,23 @@ const (
 	notHere       = "It isn't installed here"
 	onlyAsLibrary = "Only its code as a library is"
 )
+
+// fixedIn gives the versions that an advisory lists a fix in.
+func fixedIn(r cve.Record) []string {
+	var out []string
+	for _, a := range r.Containers.CNA.Affected {
+		for _, v := range a.Versions {
+			fix := v.LessThan
+			if v.Status == "unaffected" {
+				fix = v.Version
+			}
+			if fix != "" && !slices.Contains(out, fix) {
+				out = append(out, fix)
+			}
+		}
+	}
+	return out
+}
 
 // onlyLibrary says that a followed project's program isn't here, when all there is of it is a
 // library in somebody else's. Prometheus has Alertmanager's code in it, but not its server.

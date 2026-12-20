@@ -648,3 +648,27 @@ func TestWhatRestsOnALibrary(t *testing.T) {
 		}
 	}
 }
+
+// One that wasn't sure before closes by itself, once code can tell that it's fixed.
+func TestAnOldAdvisoryIsSettled(t *testing.T) {
+	l := newLab(t)
+	l.projects = []match.Project{{Repo: "acme/shop", Names: []string{"shop"}}}
+	module := collect.Package{Type: "golang", Name: "github.com/acme/shop/v3", Version: "sha-123"}
+	system := func(version string) {
+		module.Version = version
+		l.sys["web"] = []Found{{Inventory: collect.Inventory{Name: "api", Packages: []collect.Package{{Type: "container image", Name: "shop", Version: "v3.6.6"}, module}}}}
+	}
+	const id = "GHSA-2222-2222-2222"
+	l.feed.notices = []investigate.Notice{notice(id, "", "acme/shop", "2.5.0", 900*day24)}
+	l.feed.records = []cve.Record{l.feed.notices[0].Record}
+	system("v3.0.0-20220411220226-7b82a4e95df4") // the number says nothing
+	l.expect("when it can't tell", l.check(noon).Changed, id+" api affected")
+	system("v3.6.6+dirty")
+	asked := len(l.model.asked)
+	c := l.check(noon.Add(day24))
+	l.expect("when it can", c.Changed, id+" api not_affected")
+	if len(l.model.asked) != asked || !strings.Contains(string(c.Changed[0].Detail), "has every fix that acme/shop lists") {
+		t.Errorf("%d more calls, %s", len(l.model.asked)-asked, c.Changed[0].Detail)
+	}
+	l.expect("the same again", l.check(noon.Add(2*day24)).Changed)
+}

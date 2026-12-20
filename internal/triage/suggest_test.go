@@ -20,6 +20,9 @@ type hosted struct {
 }
 
 func (h hosted) Project(_ context.Context, repo string) ([]investigate.Notice, error) {
+	if repo == "acme/unread" {
+		return nil, investigate.ErrLimit
+	}
 	if all, ok := h.pages[strings.ToLower(repo)]; ok {
 		return all, nil
 	}
@@ -64,12 +67,12 @@ func TestSuggest(t *testing.T) {
 	}
 	s := systems{"lab": {
 		one(image("argocd", true), collect.Package{Type: "golang", Name: "github.com/argoproj/argo-cd/v3", Version: "v3.6.6+dirty"}, collect.Package{Type: "golang", Name: "github.com/some/library", Version: "v3.6.6"}),
-		one(image("library", false), collect.Package{Type: "deb", Name: "curl"}), one(image("covered", false)), one(image("quiet", false)), one(image("mystery", false)), one(image("made-up", false)),
+		one(image("library", false), collect.Package{Type: "deb", Name: "curl"}), one(image("covered", false)), one(image("quiet", false)), one(image("mystery", false)), one(image("made-up", false)), one(image("unread", false)),
 		one(image("followed", false)), one(image("refused", false)), one(image("our-secret-app", true)), one(image("our-secret-app", true)),
 	}}
 	var sent []string
 	e := Engine{Sources: h, Reader: s, Searcher: finder{map[string]string{
-		"ghcr.io/acme/library": "old/library-app", "ghcr.io/acme/covered": "https://github.com/acme/covered/", "ghcr.io/acme/quiet": "acme/quiet", "ghcr.io/acme/made-up": "nobody/nothing",
+		"ghcr.io/acme/library": "old/library-app", "ghcr.io/acme/covered": "https://github.com/acme/covered/", "ghcr.io/acme/quiet": "acme/quiet", "ghcr.io/acme/made-up": "nobody/nothing", "ghcr.io/acme/unread": "acme/unread",
 	}, &sent}, Parallel: 2, Say: func(string, ...any) {}}
 	known := []config.Source{{GitHub: "acme/followed", For: []string{"ghcr.io/acme/followed"}}, {GitHub: "acme/refused", For: []string{"ghcr.io/acme/refused"}, Off: true}}
 	got, err := e.Suggest(t.Context(), pick("lab", "down"), known, noon)
@@ -81,6 +84,9 @@ func TestSuggest(t *testing.T) {
 	}
 	if !slices.Equal(got.Covered, []string{"acme/covered"}) || !slices.Equal(got.Quiet, []string{"acme/quiet"}) || !slices.Equal(got.Unknown, []string{"ghcr.io/acme/made-up", "ghcr.io/acme/mystery"}) || got.Private != 1 || len(got.Unseen) != 1 {
 		t.Errorf("the rest: %+v", got)
+	}
+	if !slices.Equal(got.Unread, []string{"acme/unread"}) {
+		t.Errorf("not read: %q", got.Unread)
 	}
 	for _, s := range []string{"our-secret-app", "secret-host", "lab", "curl", "argocd", "followed", "refused"} {
 		if strings.Contains(strings.Join(sent, " "), s) {
