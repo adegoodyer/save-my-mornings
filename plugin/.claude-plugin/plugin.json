@@ -1,6 +1,6 @@
 {
   "name": "smm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Ask which vulnerabilities affect your systems, why and what to fix first",
   "author": { "name": "Adrian Goodyer", "url": "https://github.com/adegoodyer" },
   "homepage": "https://github.com/adegoodyer/save-my-mornings",

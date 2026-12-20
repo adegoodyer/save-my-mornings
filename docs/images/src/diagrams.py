@@ -173,7 +173,7 @@ def architecture():
 
 def claude_call():
     s = SVG(880, 270, "Evidence goes to the assessor: Claude, with no tools. Code checks the quotes in its answer. "
-                      "The verdict is affected, not affected or not sure",
+                      "The verdict is affected, not affected or inconclusive",
             "How Claude's answers are checked", (("card", "ordinary code and data"), ("hi", "uses Claude")))
     s.rect(24, 24, 214, 222)
     s.text(40, 52, "Evidence", "t xl")
@@ -195,7 +195,7 @@ def claude_call():
 
     s.line((662, 135), (684, 135))
     s.line((684, 69), (684, 201))
-    for y, label, tone in ((54, "affected", "bad"), (120, "not affected", "ok"), (186, "not sure", "warn")):
+    for y, label, tone in ((54, "affected", "bad"), (120, "not affected", "ok"), (186, "inconclusive", "warn")):
         s.arrow((684, y + 15), (706, y + 15))
         s.pill(706, y, 150, label, tone, 30)
     s.text(781, 234, "also if a check fails", "m s", "middle")
@@ -242,7 +242,7 @@ def walkthrough():
 
 
 def explain():
-    s = SVG(880, 360, "smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP "
+    s = SVG(880, 360, "smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is inconclusive, as its PHP "
                       "version isn't known. The monitor doesn't have PHP. It offers to look inside the blog's image",
             "Checking one vulnerability on three systems")
     s.rect(16, 18, 848, 326)
@@ -254,7 +254,7 @@ def explain():
     for glyph, target, verdict, tone, lines in (
             ("✗", "shop", "affected, urgent", "bad", ("PHP 7.3.33-34 is installed. The fix is in 7.3.33-35.",
                                                       "Fix: upgrade php7.3-fpm to 7.3.33-35, then rebuild the image.")),
-            ("?", "blog", "not sure", "warn", ("Its Dockerfile doesn't say which PHP version gets installed.",)),
+            ("?", "blog", "inconclusive", "warn", ("Its Dockerfile doesn't say which PHP version gets installed.",)),
             ("✓", "monitor", "not installed", "ok", ())):
         s.text(36, y, glyph, f"{tone} mono h")
         s.text(60, y, target, "t mono")
@@ -305,7 +305,7 @@ def workflows():
                                                    ("smm check", "updates the list"), ("smm status", "it's gone"))),
              ("No fix yet", "hide it for now", (("smm status", "no fix available"), ("Lower the risk", "if you can"),
                                                 ("smm mute CVE", "hides it"), ("It comes back", "when there's a fix"))),
-             ("One CVE", "from the news", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
+             ("One CVE", "from the news", (("smm explain CVE", "any published CVE"), ("Inconclusive?", "smm offers to look"),
                                            ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
              ("Continuous", "planned", (("Match found", "server checks hourly"), ("Slack alert", "if action is needed"),
                                         ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))

@@ -34,9 +34,9 @@ Scored on 2026-12-19 on [five vulnerabilities it hadn't seen](../testdata/unseen
 | better than Trivy and Grype on the hard ones | 100%, against 62% for each | ✅ |
 
 - all 21 that should have been **affected** were
-- "acceptable" is a more careful answer than the best one, such as "not sure" for a system that's fine
+- "acceptable" is a more careful answer than the best one, such as "inconclusive" for a system that's fine
 - the same verdict all three times for 28 of 29. The other got all three verdicts: a Kubernetes cluster where only its two admins can reach the faulty code
-- **the 3 wrong ones are one system**, three times: patched .NET Framework 4.8, called "not sure". Claude said the record also lists .NET 3.5, which the facts left out. That's a fair point, but the expected verdict stays as it was
+- **the 3 wrong ones are one system**, three times: patched .NET Framework 4.8, called "inconclusive". Claude said the record also lists .NET 3.5, which the facts left out. That's a fair point, but the expected verdict stays as it was
 
 The same 25 systems, each at its latest date:
 
@@ -108,7 +108,7 @@ As messages: **7 urgent and 7 in the morning**, so 14 in a busy week.
 
 - that needs grouping: one upgrade fixes all 11 of a day's FFmpeg faults, so they're one message. Whatever is "soon" waits for one message each morning
 - without grouping it would have been 100
-- "not sure" was the verdict for 169
+- "inconclusive" was the verdict for 169
 - 15 were in different software with a similar name, which needed a verdict of its own
 
 **So**: alerts are grouped by software, with one message a morning for what can wait.
@@ -121,22 +121,22 @@ The same 275 matches, this time with a case file on each:
 | affected | 83 | 90 |
 | not affected | 8 | 21 |
 | unrelated | 15 | 17 |
-| not sure | 169 | 147 |
+| inconclusive | 169 | 147 |
 
 - building one takes 2 to 3 seconds without Claude
 - 13 were settled by a distribution's own record, so Claude wasn't asked
-- **it helped less than expected**. About two thirds of those still "not sure" have only a helper installed, not the part with the fault: `qemu-img` but no virtual machines, the LXD installer but not LXD. No source can settle that. A fact can: the full list of what else is installed from the same source
+- **it helped less than expected**. About two thirds of those still "inconclusive" have only a helper installed, not the part with the fault: `qemu-img` but no virtual machines, the LXD installer but not LXD. No source can settle that. A fact can: the full list of what else is installed from the same source
 - others are days old and the distribution hasn't looked yet
 
 **Is anything cleared that shouldn't be?** Trivy had already scanned the same cluster with its own matching. Of 1,239 of its findings, on 200 CVEs, code settled none as safe.
 
-**Is it steady?** The week was run twice, with small changes between. 37 verdicts differed, nearly all between "affected" and "not sure". None went from "affected" to "not affected" or back.
+**Is it steady?** The week was run twice, with small changes between. 37 verdicts differed, nearly all between "affected" and "inconclusive". None went from "affected" to "not affected" or back.
 
 **Is searching the web worth it?** For two of the days, the 23 that would have alerted were searched for and assessed again:
 
 | | |
 | --- | --- |
-| "not sure" became "affected" | 6 of 11 |
+| "inconclusive" became "affected" | 6 of 11 |
 | an exploit was found that no list had | 7 of 23 |
 | became urgent | 1 |
 
@@ -155,7 +155,7 @@ Collectors now list what else is installed from the same source, so a client lib
 | nothing to do | 38 | 34 |
 
 - in 79 of the 275 the part with the fault doesn't seem to be installed. Nobody is alerted about those
-- **the number of "not sure" hardly moved** (147 to 146), on purpose: the list is a hint, so it can't clear anything
+- **the number of "inconclusive" verdicts hardly moved** (147 to 146), on purpose: the list is a hint, so it can't clear anything
 - the morning message gets a third shorter. There's still one each morning
 - urgent going from 19 to 22 is within what changes from one run to the next
 - it also corrected two verdicts that had missed an installed library. They were only right by luck
@@ -175,7 +175,7 @@ Collectors now list what else is installed from the same source, so a client lib
 **So**: a missing part lowers the urgency and never the verdict.
 
 ## Hiding What Probably Doesn't Matter
-After two days of daily use, 16 entries on a real system's list were marked as needing attention. Six or seven of those almost certainly didn't affect it, such as a problem in a graphics driver for Android devices that was listed against ordinary servers. `smm` couldn't prove they were harmless, so they were **not sure** and looked just like entries where something important was unknown.
+After two days of daily use, 16 entries on a real system's list were marked as needing attention. Six or seven of those almost certainly didn't affect it, such as a problem in a graphics driver for Android devices that was listed against ordinary servers. `smm` couldn't prove they were harmless, so they were **inconclusive** and looked just like entries where something important was unknown.
 
 `smm` now treats a vulnerability as [unlikely](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) when a fact about the system points away from it. The danger is that this hides something real, so 26 new [test cases](../testdata/unlikely/README.md) were written before the rule. Eleven came from that real list and were used to adjust it. The other 15 are older, well-known vulnerabilities that were kept aside until the rule was finished. Nine of those are traps, where the system looks safe but isn't.
 
@@ -255,14 +255,14 @@ Each one now goes to the assessor. Also, Debian's word on its own `pydantic` was
 ### What the Assessor Said
 With the record only, as first published:
 
-| The distribution says now | Affected | Not sure | Not affected |
+| The distribution says now | Affected | Inconclusive | Not affected |
 | --- | --- | --- | --- |
 | affected | 26 | 35 | 1 |
 | not affected | 2 | 22 | 0 |
 | has its own fix | 4 | 10 | 9 |
 
 - the 1 is right: a Python fault that only exists on Windows. Alpine lists its package anyway
-- more than half are "not sure", because a new record says little. The [case file](#case-files) is there for that
+- more than half are "inconclusive", because a new record says little. The [case file](#case-files) is there for that
 - three more looked like false all-clears in the first score, but the check was wrong: it used Debian's ruling on PyPI's `pydantic`
 
 What this doesn't show: only 109 verdicts could be checked, as a distribution has to have ruled. Case files weren't tested. Other scanners miss things too, so what they all miss isn't counted.

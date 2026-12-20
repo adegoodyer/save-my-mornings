@@ -535,7 +535,7 @@ func TestWhatElseIsPassedOn(t *testing.T) {
 		want  bool
 	}{
 		{"affected", quoting(assess.Affected, false, "package"), server, true},
-		{"not sure", quoting(assess.NotSure, false, "package"), server, true},
+		{"inconclusive", quoting(assess.NotSure, false, "package"), server, true},
 		{"not affected", quoting(assess.NotAffected, false, "package"), newer, false},
 		{"other software", quoting(assess.Unrelated, false, "package"), server, true},
 		{"a missing part, with the same packages", quoting(assess.NotSure, true, assess.RelatedPackages), newer, true},
@@ -748,7 +748,7 @@ func TestWhatRestsOnALibrary(t *testing.T) {
 		{"it isn't there", assess.NotSure, answer("present", "no", assess.RelatedPackages, hint), assess.Later},
 		{"the library is what's faulty", assess.Affected, answer("used", "not_sure", assess.RelatedPackages, hint), assess.Soon},
 		{"it's used all the same", assess.NotSure, answer("used", "yes", assess.RelatedPackages, hint), assess.Soon},
-		{"not sure for another reason", assess.NotSure, answer("used", "not_sure", "command", hint), assess.Soon},
+		{"inconclusive for another reason", assess.NotSure, answer("used", "not_sure", "command", hint), assess.Soon},
 		{"another list", assess.NotSure, answer("used", "not_sure", assess.RelatedPackages, "Of the 9 packages"), assess.Soon},
 	} {
 		g := &group{facts: [][]assess.Fact{nil}}

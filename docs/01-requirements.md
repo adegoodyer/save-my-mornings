@@ -32,7 +32,7 @@ These words have a particular meaning throughout the documentation. The first gr
 | --- | --- |
 | **system** | something you look after: a repository, a container image, a server or a cluster |
 | **facts** | what's known about a system, such as its packages, its kernel and who can reach it |
-| **verdict** | the answer for one vulnerability on one system: **affected**, **not affected** or **not sure**. If a similar name turns out to belong to something else, it's **other software** |
+| **verdict** | the answer for one vulnerability on one system: **affected**, **not affected** or **inconclusive**. If a similar name turns out to belong to something else, it's **other software** |
 | **CVE** | a vulnerability's number in the public list, such as CVE-2021-44228. The entry behind it is its CVE record |
 | **advisory** | a notice about a vulnerability from the people who make the software or from GitHub. GitHub's have numbers starting with `GHSA` |
 | **exploit status** | how sure `smm` is that somebody can use the vulnerability in an attack: **none known**, **claimed**, **likely** or **confirmed** |
@@ -96,13 +96,13 @@ In phase 1 `smm` reads your systems itself when you run it. Later phases add col
 | L5 | The server can ask a collector for one more fact, from a fixed list of read-only checks | 2 |
 
 ### Decide
-Being told that you're safe when you aren't is the worst mistake `smm` could make. These requirements make it say "not sure" unless it has proof.
+Being told that you're safe when you aren't is the worst mistake `smm` could make. These requirements make its answer "inconclusive" unless it has proof.
 
 | # | Requirement | Phase |
 | --- | --- | --- |
 | D1 | Gives each system a verdict with a reason and a fix | 1 |
-| D2 | "Not affected" always has evidence from a trusted source. No evidence means "not sure" | 1 |
-| D3 | "Not sure" says what's missing and offers to look | 1 |
+| D2 | "Not affected" always has evidence from a trusted source. No evidence means "inconclusive" | 1 |
+| D3 | "Inconclusive" says what's missing and offers to look | 1 |
 | D4 | Shows how much it could see, such as "148 of 150 containers" | 1 |
 | D5 | Systems with the same facts are assessed once | 1 |
 | D6 | Assesses again when the facts, the case file, a fix or `smm`'s own rules change | 1 |
@@ -158,7 +158,7 @@ N2 counts from when the vulnerability was published because that time is always 
 `smm` can't see everything. These are the gaps we know about and have decided to live with:
 
 - **Attacks on a vulnerability that nobody has published.** There's nothing to find until somebody announces it.
-- **How your own code behaves.** `smm` can see that a system has a vulnerable version of Java but it can't always tell whether your app uses the faulty part. The verdict is "not sure" when that's what decides it.
+- **How your own code behaves.** `smm` can see that a system has a vulnerable version of Java but it can't always tell whether your app uses the faulty part. The verdict is "inconclusive" when that's what decides it.
 - **Systems that it hasn't been told about or can't read.** `smm status` shows how many systems were covered and names the ones that weren't.
 - **Software installed by hand.** `smm` only finds it when Syft, the tool it uses to list what's in an image or repository, recognises it. On a server it relies on what the package manager knows.
 - **Windows.** `smm` can't check Windows machines. It says so if you ask about a vulnerability in Windows itself.

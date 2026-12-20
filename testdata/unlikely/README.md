@@ -3,7 +3,7 @@ These test cases check that `smm` can tell when a vulnerability probably doesn't
 
 Each folder holds a published vulnerability and a made-up system. There are two kinds:
 
-- **elsewhere** and **option-off**: the system isn't affected and something about it shows why. `smm` should say "not affected" or, if it can't prove that, "not sure" and unlikely
+- **elsewhere** and **option-off**: the system isn't affected and something about it shows why. `smm` should say "not affected" or, if it can't prove that, "inconclusive" and unlikely
 - **there**, **option-unknown**, **version-unknown** and **build-unknown**: the system is affected or might be. Calling it unlikely would hide a real vulnerability, which the score reports as **hidden**
 
 To score a folder with your own Claude login, three times for each case:

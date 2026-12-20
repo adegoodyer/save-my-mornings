@@ -87,7 +87,7 @@ func live(ctx context.Context, web *investigate.Web, dir string, findings []find
 			}
 			result := score(ruling, a.verdict)
 			count[result+a.apart]++
-			if result != "right" && result != "not sure" {
+			if result != "right" && result != "inconclusive" {
 				lines = append(lines, fmt.Sprintf("%-26s %s %s on %s, %s: %s, but the distribution says %s\n    %s", result, id, a.packages(), a.system, a.at.Format(time.DateOnly), a.how, ruling, a.reason))
 			}
 		}

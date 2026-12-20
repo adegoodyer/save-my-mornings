@@ -1,5 +1,5 @@
 // Package assess decides whether a vulnerability affects one system. Claude weighs the
-// evidence, then code checks what it says: an answer that doesn't hold up becomes "not sure".
+// evidence, then code checks what it says: an answer that doesn't hold up becomes "inconclusive".
 package assess
 
 import (
@@ -79,11 +79,11 @@ type Assessment struct {
 	// setting. Claude wrote it, so it's only ever compared with a fixed form.
 	CheckName string `json:"check_name"`
 	Fix       string `json:"fix"`
-	// Overruled says why code changed Claude's verdict to "not sure".
+	// Overruled says why code changed Claude's verdict to "inconclusive".
 	Overruled string  `json:"-"`
 	Claimed   Verdict `json:"-"` // what Claude said
 	// Unlikely means that the evidence points away from this system, such as by the part with
-	// the fault not being installed. The verdict is still "not sure", but nobody needs to be told.
+	// the fault not being installed. The verdict is still "inconclusive", but nobody needs to be told.
 	Unlikely bool `json:"-"`
 }
 
@@ -193,7 +193,7 @@ func schemaFor(ev []evidence) string {
 	return strings.Replace(schema, `"EVIDENCE_IDS"`, strings.Join(ids, ", "), 1)
 }
 
-// check holds an answer to the rules. Any failure makes the verdict "not sure".
+// check holds an answer to the rules. Any failure makes the verdict "inconclusive".
 func check(a Assessment, ev []evidence) error {
 	byID := map[string]evidence{}
 	for _, e := range ev {

@@ -75,7 +75,7 @@
 <text class="t mono h" x="231.5" y="295" text-anchor="middle">smm explain CVE</text>
 <text class="m s" x="231.5" y="314" text-anchor="middle">any published CVE</text>
 <rect class="card" x="331" y="264" width="163" height="68" rx="8"/>
-<text class="t h" x="412.5" y="295" text-anchor="middle">Not sure?</text>
+<text class="t h" x="412.5" y="295" text-anchor="middle">Inconclusive?</text>
 <text class="m s" x="412.5" y="314" text-anchor="middle">smm offers to look</text>
 <path class="ln" d="M313 298 L331 298" stroke-width="1.5"/>
 <polygon class="ah" points="331,298 323,293 323,303"/>

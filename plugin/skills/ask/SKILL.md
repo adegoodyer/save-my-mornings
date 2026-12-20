@@ -29,7 +29,7 @@ Exit code 1 means that something needs attention and 2 that something couldn't b
 
 - **affected**: the software is there without the fix. If a condition it needs is still unknown, the reason says so
 - **not affected**: proved by a vendor or distribution, together with a fact about the system
-- **not sure**: something is missing. The reason says what
+- **inconclusive** (`not_sure` in JSON): something is missing. The reason says what
 - **unlikely** and most of what's under "can wait": a fact about the system points away from it, which falls short of proof
 - **not checked** and **Gap**: nobody looked, so nothing is known about it
 - "hasn't come up": the record doesn't have it. That's no verdict. `smm explain` gives one
@@ -42,7 +42,7 @@ Exit code 1 means that something needs attention and 2 that something couldn't b
 1. Open with the answer, the verdict and which systems. Say when the record was last checked if that's over a day ago.
 2. Give the reason as a fact about their system, with the version or setting from the evidence.
 3. Keep smm's finding and your own knowledge apart. Say which is which. When they disagree, say so and offer `smm explain`.
-4. Carry **not sure**, **unlikely** and **not checked** over as they are. Only **not affected** means safe.
+4. Carry **inconclusive**, **unlikely** and **not checked** over as they are. Only **not affected** means safe.
 
 Asked which exploits affect them, start with the vulnerabilities that have a likely or confirmed one and say that the others have none known.
 

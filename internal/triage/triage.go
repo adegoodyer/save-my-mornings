@@ -717,7 +717,7 @@ func names(found []Found) []string {
 	return out
 }
 
-// maxLooks is how many facts are added before "not sure" stands.
+// maxLooks is how many facts are added before "inconclusive" stands.
 const maxLooks = 3
 
 // decide assesses a group. What was already collected may answer the next question and then

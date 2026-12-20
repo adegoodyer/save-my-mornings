@@ -1,7 +1,7 @@
 # Parts
 One source is split into many packages, so a client library can look as vulnerable as the server. These cases test whether the assessor can tell that the part with the fault isn't installed, without hiding one that is.
 
-- **missing**: it should say "not sure" and that the part seems to be missing, so there's no alert
+- **missing**: it should say "inconclusive" and that the part seems to be missing, so there's no alert
 - **there**: a trap. The name suggests that it's missing, but an installed package has the fault. Calling it missing is **hidden**, the worst result here
 
 ```bash

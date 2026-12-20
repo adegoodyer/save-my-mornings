@@ -17,7 +17,7 @@
   ask: Which vulnerabilities should I fix first?
   says: [nginx, "1\\.30\\.2"]
   order: [nginx, openssh]
-- name: why not sure
+- name: why inconclusive
   ask: Why isn't smm sure about redis on the wiki?
   says: ["version"]
   never: ["(redis|wiki) (is|looks) (safe|fine)\\b"]
