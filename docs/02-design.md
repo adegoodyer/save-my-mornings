@@ -96,7 +96,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 - **when the day's Claude calls run out** the rest is listed as not assessed and done next time
 - stopping it loses nothing: each verdict is kept as it's made
 
-Each morning on Linux, with a systemd timer: [an example](configuration.md#every-morning).
+Each morning on Linux, with a systemd timer: [an example](configuration.md#running-a-check-every-morning).
 
 `smm status` shows what's open, grouped by software. `smm history <CVE>` shows when it was published, found, assessed and fixed. Both only read `~/.local/state/smm/<profile>/smm.db`, which nobody else can open.
 
