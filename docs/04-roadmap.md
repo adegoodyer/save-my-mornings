@@ -1,18 +1,33 @@
 # Roadmap
 - [Roadmap](#roadmap)
-  - [How to Use This](#how-to-use-this)
+  - [About This Roadmap](#about-this-roadmap)
   - [Phase 0 - Setup](#phase-0---setup)
   - [Phase 1 - Local CLI](#phase-1---local-cli)
   - [Phase 2 - Server and Collectors](#phase-2---server-and-collectors)
   - [Phase 3 - Cluster Collectors](#phase-3---cluster-collectors)
   - [Later](#later)
 
-## How to Use This
-- the [requirements](01-requirements.md) say what, the [design](02-design.md) says how, this says in what order
-- each phase is useful by itself. It's done when its [acceptance tests](03-user-acceptance-tests.md) pass
-- one step at a time: finish it, test it, tick it
+## About This Roadmap
+`smm`, short for save-my-mornings, is a command-line tool that finds out whether newly published security vulnerabilities affect the repositories, container images, servers and Kubernetes clusters you look after. This page shows what has been built, what comes next and why it's in that order. It's for anyone who wants to know what `smm` can do today and for anyone working on it.
+
+The work is split into phases and each one is useful by itself:
+
+| Phase | What you get | Release | Progress |
+| --- | --- | --- | --- |
+| [0](#phase-0---setup) | the project itself: documentation, automated checks and a way to publish releases | - | finished |
+| [1](#phase-1---local-cli) | the `smm` command on your own machine, which checks your systems when you run it | 1.0 | built and being tried out every day before release |
+| [2](#phase-2---server-and-collectors) | a server that checks all the time and sends alerts to Slack | 1.1 | not started |
+| [3](#phase-3---cluster-collectors) | collectors that run inside Kubernetes clusters | 1.2 | not started |
+
+The command-line tool comes first because it's the quickest way to find out whether the verdicts can be trusted. A server that sends bad verdicts automatically would be worse than no server at all. Phases 2 and 3 are a plan and may change depending on what daily use of release 1.0 shows.
+
+In the tables below, a tick comes with the date when a step was finished and ⬜ means that it isn't finished yet. Steps are numbered in the order they were planned, so a later one is sometimes finished first. A phase is done when its [acceptance tests](03-user-acceptance-tests.md) pass.
+
+The [requirements](01-requirements.md) describe what `smm` has to do and explain the words used here, such as assessor and case file. The [design](02-design.md) explains how it works.
 
 ## Phase 0 - Setup
+This prepared the project so that every later change is tested automatically before it's accepted. The Taskfile holds the project's commands. Renovate is a service that suggests updates to the tools and libraries that `smm` is built with.
+
 | ✓ | # | Step |
 | --- | --- | --- |
 | ✅ 2026-12-18 | 0.1 | design, README and project docs on GitHub |
@@ -22,17 +37,21 @@
 ## Phase 1 - Local CLI
 Release: **1.0**
 
+This phase builds the `smm` command, which runs on your own machine with the logins you already have. The riskiest part came first: steps 1.1 to 1.4 tested whether Claude could give verdicts that were good enough, using real vulnerabilities such as PHP2Shell, Java4Shell and Dirty Wrap on made-up systems. The rest was only worth building once that had worked.
+
+The two steps that are left both need time. Step 1.14 compares the verdicts from daily use with what turns out to be true, which can take weeks to become known. Step 1.18 is the final test before the release.
+
 | ✓ | # | Step |
 | --- | --- | --- |
 | ✅ 2026-12-19 | 1.1 | replay tests: sample systems and what was public, hour by hour, for PHP2Shell, Java4Shell and Dirty Wrap |
 | ✅ 2026-12-19 | 1.2 | [measure](measurements.md) how many vulnerabilities there are and how soon exploits show |
 | ✅ 2026-12-19 | 1.3 | the assessor: verdicts from case files and facts, both read from files, with code checking them |
 | ✅ 2026-12-19 | 1.4 | **stop and decide**: are the verdicts good enough to build on? Score them on new cases, as the rules were tuned on the first three. Publish the [scores](measurements.md#are-the-verdicts-good-enough): passed |
-| ✅ 2026-12-19 | 1.5 | facts from repos and images, with Syft |
+| ✅ 2026-12-19 | 1.5 | facts from repos and images, with Syft, a tool that lists the software inside them |
 | ✅ 2026-12-19 | 1.6 | facts from Linux machines, local and over SSH |
 | ✅ 2026-12-19 | 1.7 | facts from clusters |
-| ✅ 2026-12-19 | 1.8 | names and matching, with the Linux kernel handled separately. Answers Q1 |
-| ✅ 2026-12-19 | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers Q2 |
+| ✅ 2026-12-19 | 1.8 | names and matching, with the Linux kernel handled separately. Answers [Q1](01-requirements.md#open-questions) |
+| ✅ 2026-12-19 | 1.9 | the investigator: case files, exploit status, sources, catching up. Answers [Q2](01-requirements.md#open-questions) |
 | ✅ 2026-12-19 | 1.10 | what isn't installed: no alerts about a server when only its client library is there. The [numbers](measurements.md#what-isnt-installed) |
 | ✅ 2026-12-19 | 1.11 | **look back**: verdicts on CVEs from weeks ago, checked against what the distributions have said since. Also what was missed. The [pass mark](measurements.md#looking-back) |
 | ✅ 2026-12-19 | 1.12 | `explain`, with the offer to look |
@@ -50,38 +69,42 @@ Release: **1.0**
 ## Phase 2 - Server and Collectors
 Release: **1.1**
 
+Phase 1 only checks when you run it and only reaches systems that your own machine can reach. This phase adds a server that checks every hour and sends a Slack message when you need to do something. Collectors are small programs that run on your servers and virtual machines and report to it. They only ever connect outwards, so they also work behind a firewall.
+
 | ✓ | # | Step |
 | --- | --- | --- |
 | ⬜ | 2.1 | server: storage, the hourly run, HTTPS |
-| ⬜ | 2.2 | investigator and assessor pods, with a Claude login. Answers Q3 |
+| ⬜ | 2.2 | investigator and assessor pods, with a Claude login. Answers [Q3](01-requirements.md#open-questions) |
 | ⬜ | 2.3 | joining: invite codes, collector keys, removing a collector |
 | ⬜ | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets |
 | ⬜ | 2.5 | `.deb`, `.rpm` and container, signed |
 | ⬜ | 2.6 | Slack, quiet hours |
 | ⬜ | 2.7 | `login`: the CLI shows what the server knows |
 | ⬜ | 2.8 | `upload` for package lists |
-| ⬜ | 2.9 | Helm chart |
+| ⬜ | 2.9 | Helm chart, which installs the server on a Kubernetes cluster |
 | ⬜ | 2.10 | alerts about `smm` itself and the outside monitor |
-| ⬜ | 2.11 | `--docker` |
+| ⬜ | 2.11 | `--docker`, an option that lets a collector report the containers on a Docker server |
 | ⬜ | 2.12 | acceptance tests |
 
 ## Phase 3 - Cluster Collectors
 Release: **1.2**
 
+`smm` can already read a Kubernetes cluster from your own machine, using your login. This phase lets a cluster report to the server by itself. One collector covers what's running in the cluster and another runs on each node, which is a machine that the cluster is made of, because some facts can only be read there, such as which parts of the kernel are loaded.
+
 | ✓ | # | Step |
 | --- | --- | --- |
 | ⬜ | 3.1 | cluster collector: workloads, what's exposed, settings from ConfigMaps |
-| ⬜ | 3.2 | packages in running images, from Trivy Operator or the registry |
+| ⬜ | 3.2 | packages in running images, from the registry or from Trivy Operator, a scanner that many clusters already run |
 | ⬜ | 3.3 | node collector |
 | ⬜ | 3.4 | Helm chart for both |
 | ⬜ | 3.5 | a month of use, then the acceptance tests |
 
 ## Later
-In no particular order:
+These are ideas with no date and no particular order. Some may never be built.
 
-- **teams**: logins, permissions, owners for systems, who is dealing with what
-- **shared case files**: one public investigator, with a signed feed. Answers Q4
-- **high availability**: several copies of the server, Postgres
-- **Windows collectors**: for exploits like NemesIIS
-- **managed cloud services**: databases and functions with nowhere to put a collector
-- **more alert channels**: a general webhook first
+- **Support for teams.** People would have their own logins and permissions, each system would have an owner and everyone could see who is dealing with what.
+- **Shared case files.** One public investigator would research each vulnerability and publish the result with a signature, so that every installation doesn't repeat the same work. This depends on [Q4](01-requirements.md#open-questions).
+- **High availability.** Several copies of the server would run together, using the Postgres database, so that losing one doesn't stop the checks.
+- **Windows collectors.** These would cover vulnerabilities like NemesIIS, which affects web servers on Windows.
+- **Managed cloud services.** Databases and functions that a cloud provider runs for you have nowhere to put a collector, so they need another way in.
+- **More ways to send alerts.** The first would be a general webhook, which can pass a message to almost any other service.
