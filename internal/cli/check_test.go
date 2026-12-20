@@ -218,3 +218,20 @@ func TestHistoryWithItsEvidence(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", rest, want)
 	}
 }
+
+func TestStatusNamesExploits(t *testing.T) {
+	kept(t, func(ctx context.Context, st *store.Store) {
+		for id, e := range map[string]assess.Exploit{"CVE-2031-1": assess.Confirmed, "CVE-2031-2": assess.Likely, "CVE-2031-3": assess.Claimed, "CVE-2031-4": assess.NoneKnown} {
+			_, err := st.Save(ctx, store.CVE{ID: id, Title: "x", Published: "2031-01-09", Exploit: e},
+				[]store.Verdict{{System: "web", Source: "web", Verdict: assess.Affected, Urgency: assess.Urgent, Software: "nginx", Detail: []byte(`{"reason":"r"}`)}}, noon)
+			must(t, err)
+		}
+		run, err := st.Start(ctx, noon, noon)
+		must(t, err)
+		must(t, st.Finish(store.Run{ID: run, Finished: noon, Since: noon, Systems: 1}))
+	})
+	_, out, _ := typed(t, noon, "status")
+	if !strings.Contains(out, "   Exploit confirmed: CVE-2031-1\n   Exploit likely: CVE-2031-2\n   r\n") || strings.Contains(out, "Exploit claimed") || strings.Contains(out, "Exploit none") {
+		t.Errorf("got:\n%s", out)
+	}
+}
