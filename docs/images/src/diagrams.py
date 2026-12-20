@@ -27,8 +27,9 @@ STYLE = """
 
 
 class SVG:
-    def __init__(self, w, h, title):
+    def __init__(self, w, h, title, heading="", key=()):
         self.w, self.h, self.title, self.o = w, h, title, []
+        self.heading, self.key = heading, key
 
     def rect(self, x, y, w, h, cls="card", r=8):
         self.o.append(f'<rect class="{cls}" x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}"/>')
@@ -55,7 +56,24 @@ class SVG:
         self.rect(x, y, w, h, tone + "b", h // 2)
         self.text(x + w / 2, y + h / 2 + 4.5, label, f"{tone} h s", "middle")
 
+    def frame(self):
+        """Put the heading above the drawing and the key, pairs of colour and meaning, below it."""
+        drawing, top = self.o, 34 if self.heading else 0
+        self.o = []
+        if self.heading:
+            self.text(24, 36, self.heading, "t xl")
+        self.o += [f'<g transform="translate(0 {top})">', *drawing, "</g>"]
+        self.h += top
+        x = 24
+        for cls, meaning in self.key:
+            self.rect(x, self.h + 1, 14, 14, cls, 4)
+            self.text(x + 22, self.h + 12.5, meaning, "m s")
+            x += 22 + 6.6 * len(meaning) + 26
+        self.h += 34 if self.key else 0
+
     def write(self, path):
+        if self.heading or self.key:
+            self.frame()
         title = html.escape(self.title)
         head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
                 f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{title}">'
@@ -66,7 +84,8 @@ class SVG:
 
 def how_it_works():
     s = SVG(880, 178, "Six steps: collect what you run, match new CVEs by name, investigate, assess, "
-                      "check the answer, tell you")
+                      "check the answer, tell you",
+            "How smm reaches a verdict", (("card", "ordinary code"), ("hi", "uses Claude")))
     steps = (("Collect", "what you run", "", "code"), ("Match", "new CVEs to what", "you run, by name", "code"),
              ("Investigate", "exploits, fixes,", "conditions", "code + Claude"), ("Assess", "from evidence,", "with no tools", "Claude"),
              ("Check", "every claim has", "a real quote", "code"), ("Tell", "in the terminal", "or Slack", "code"))
@@ -86,7 +105,8 @@ def how_it_works():
 
 def architecture():
     s = SVG(880, 412, "Collectors report facts to the server. The investigator builds case files from public sources. "
-                      "The assessor compares the two. The server alerts Slack and answers the CLI")
+                      "The assessor compares the two. The server alerts Slack and answers the CLI",
+            "How the parts of smm fit together", (("card", "ordinary code and other services"), ("hi", "uses Claude")))
     s.rect(24, 24, 226, 268)
     s.text(40, 54, "Collectors", "t xl")
     s.text(40, 75, "report what you run", "m s")
@@ -98,7 +118,7 @@ def architecture():
         s.text(52, y + 40, what, "m s")
     s.rect(24, 324, 226, 64)
     s.text(40, 351, "Package lists", "t h")
-    s.text(40, 371, "from CI, or with no collector", "m s")
+    s.text(40, 371, "for systems with no collector", "m s")
 
     s.arrow((250, 112), (322, 112))
     s.text(286, 102, "facts", "m s", "middle")
@@ -134,7 +154,7 @@ def architecture():
     s.text(744, 179, "vendors, CISA, GitHub, research", "m s", "middle")
     s.arrow((744, 136), (744, 104))
 
-    for y, name, what in ((226, "Slack", "only when you need to act"), (324, "CLI on your laptop", "shows why. Works alone too")):
+    for y, name, what in ((226, "Slack", "only when you need to act"), (324, "CLI on your machine", "shows why. Works alone too")):
         s.rect(632, y, 224, 64)
         s.text(744, y + 27, name, "t h", "middle")
         s.text(744, y + 47, what, "m s", "middle")
@@ -176,28 +196,41 @@ def claude_call():
 
 
 def walkthrough():
-    s = SVG(880, 502, "Timeline of an invented nginx vulnerability: published at 02:10, assessed and one Slack message by 03:02, "
-                      "looked into at 07:30, fixed at 08:15. No alert when attacks begin two days later")
-    rows = (("02:10", "Published", "QuicSand: remote code execution in nginx's HTTP/3", "internet", "bad"),
-            ("03:00", "Matched", "34 new CVEs, one names something you run", "server", "neu"),
-            ("03:00", "Investigated", "case file: needs HTTP/3 on, exploit claimed", "investigator", "acc"),
-            ("03:01", "One more fact", "is HTTP/3 on? shop: yes. wiki: can't see", "collectors", "neu"),
-            ("03:02", "Assessed", "shop affected, monitor fine, wiki not sure", "assessor", "acc"),
-            ("03:02", "One Slack message", "urgent: the shop is open to the internet", "server", "neu"),
-            ("07:30", "You look", "the wiki has HTTP/3 off, so it's fine", "you", "ok"),
-            ("08:15", "Fixed", "the shop now runs nginx 1.30.2", "you", "ok"),
-            ("2 days on", "Attacks begin", "nothing is at risk, so no alert", "server", "neu"))
-    s.rect(16, 16, 848, 312, "card")
-    s.text(848, 40, "you're asleep", "m s", "end")
-    s.line((118, 54), (118, 468))
-    for i, (time, title, what, who, tone) in enumerate(rows):
-        y = 54 + i * 50 + (14 if i > 5 else 0)
-        s.text(100, y + 5, time, "m mono", "end")
-        s.o.append(f'<circle class="{tone}" cx="118" cy="{y}" r="6"/>')
-        s.text(142, y + 5, title, "t h")
-        s.text(308, y + 5, what, "m")
-        if i:
-            s.pill(740, y - 12, 108, who, tone, 24)
+    s = SVG(880, 606, "Timeline of the example. Overnight the vulnerability is published at 02:10 and matched, researched and "
+                      "assessed from 03:00, with an alert sent at 03:02. The next morning the wiki is checked at 07:30 and "
+                      "the shop is upgraded at 08:15. Two days later attacks begin but nothing is affected any more",
+            "QuicSand from publication to fix",
+            (("bad", "outside event"), ("neu", "smm, using code"), ("acc", "smm, using Claude"), ("ok", "you")))
+    groups = (("Overnight", "found, assessed and reported in 52 minutes", (
+                  ("02:10", "Vulnerability published", "QuicSand is made public, with the number CVE-2099-10432", "bad"),
+                  ("03:00", "Match found", "Three of the four systems run nginx: shop, wiki and monitor", "neu"),
+                  ("03:00", "Case file built", "It only affects nginx with HTTP/3 enabled. An exploit is claimed", "acc"),
+                  ("03:01", "Monitor ruled out", "Debian's version of nginx already has the fix", "neu"),
+                  ("03:01", "HTTP/3 setting checked", "It's enabled on the shop but the wiki's setting can't be read", "neu"),
+                  ("03:02", "Shop and wiki assessed", "The shop is affected. There isn't enough evidence for the wiki", "acc"),
+                  ("03:02", "Alert sent", "One urgent Slack message covers both systems", "neu"))),
+              ("The next morning", "the alert is dealt with", (
+                  ("07:30", "Wiki checked", "HTTP/3 turns out to be off, so the wiki isn't affected", "ok"),
+                  ("08:15", "Shop upgraded", "It now runs nginx 1.30.2, which has the fix", "ok"))),
+              ("Two days later", "the vulnerability is used in real attacks", (
+                  ("", "Attacks confirmed", "No alert is sent because nothing is affected any more", "bad"),)))
+    y = 18
+    for name, about, rows in groups:
+        height = 46 + 36 * len(rows)
+        s.rect(16, y, 848, height)
+        s.text(32, y + 27, name, "t h")
+        s.text(40 + 8 * len(name), y + 27, about, "m s")
+        first = y + 56
+        if len(rows) > 1:
+            s.line((100, first), (100, first + 36 * (len(rows) - 1)))
+        for i, (time, title, what, tone) in enumerate(rows):
+            at = first + 36 * i
+            s.text(80, at + 5, time, "m mono", "end")
+            s.o.append(f'<circle class="{tone}" cx="100" cy="{at}" r="6"/>')
+            s.text(122, at + 5, title, "t h")
+            s.text(318, at + 5, what, "m")
+        y += height + 12
+    s.h = y + 4
     return s
 
 
@@ -228,7 +261,8 @@ def explain():
 
 def triage():
     s = SVG(880, 206, "By hand, each vulnerability means reading the advisory, finding where it runs, checking versions "
-                      "and settings, deciding, then fixing. With smm the first four are automated")
+                      "and settings, deciding, then fixing. With smm the first four are automated",
+            "Dealing with a new vulnerability", (("card", "done by you"), ("hi", "done by smm")))
     s.text(24, 66, "By hand", "t h")
     s.text(24, 84, "for each one", "m s")
     s.text(24, 150, "With smm", "t h")
@@ -253,7 +287,8 @@ def triage():
 
 def workflows():
     s = SVG(880, 276, "Three workflows: a daily check with smm check, investigating one CVE with smm explain, "
-                      "continuous monitoring where the server alerts Slack")
+                      "continuous monitoring where the server alerts Slack",
+            "Three ways to use smm", (("hi", "a command you run"), ("card", "what happens next")))
     lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("Verdicts", "for each system"),
                                            ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
              ("One CVE", "CLI or server", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
