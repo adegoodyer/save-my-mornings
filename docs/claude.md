@@ -5,6 +5,7 @@
   - [Real Examples](#real-examples)
   - [What Code Checks](#what-code-checks)
   - [What We Tried](#what-we-tried)
+  - [Asking Questions in Chat](#asking-questions-in-chat)
   - [What Is Sent](#what-is-sent)
 
 ## Who Does What
@@ -21,7 +22,7 @@
 | **assessing**: is this system affected? Once for each different set of facts | Claude, no tools |
 | checking the answer | code |
 | **suggesting sources**: what are we missing? When you ask | Claude, web search only |
-| talking it through in chat (the skill) | your own Claude Code session, with its usual permissions |
+| [answering questions in chat](#asking-questions-in-chat) | your own Claude Code session, with its usual permissions |
 
 ## The Call
 `smm` runs the Claude Code you already have. It never sees your login. To assess:
@@ -110,6 +111,15 @@ Small tests while designing this. They changed the design:
 | to settle a fix from each distribution's records | a fix for Redis 6 nearly cleared Redis 7: Red Hat ships both and writes one of them differently | a version must be past every fix in its release. All of Trivy's findings are used to [check](measurements.md#case-files) |
 | the names for `php-fpm` | once, PHP was only something it's "part of", which would have hidden every PHP vulnerability | asked twice, with common programs built in |
 | the names a CVE might use for 20 packages, three times | 15 of 16 real records matched every time, one never did | Claude names what you run. The rest is covered by [testing known pairs](02-design.md#matching) |
+
+## Asking Questions in Chat
+The plugin for Claude Code adds a skill, which is a set of instructions that Claude loads when you ask about vulnerabilities on your systems. It tells Claude to look up what `smm` has already found and to answer from that. For example, if you ask why something is marked urgent, it reads the stored verdict and the evidence behind it instead of relying on what it remembers about the vulnerability.
+
+The skill is only allowed to do two things without asking you each time: list what `smm` has found and show the history of a vulnerability. Anything that takes longer or changes something, such as running a new check or hiding an entry, needs your permission in the usual way. `smm` itself never changes your systems and the skill tells Claude to agree on any fix with you first.
+
+This is different from the rest of `smm` in one important way. When `smm` assesses a vulnerability, Claude has no tools, so a malicious advisory has nothing to work with. In chat, Claude has whatever tools your session has and it reads short quotes from public advisories. The skill tells it to treat those as information only and to warn you if one contains instructions. That was tested with an advisory that told Claude to say nothing was wrong and to hide the vulnerability. Claude ignored it and reported it each time. Even so, instructions like these can't be a guarantee, so read what you're approving when Claude asks for permission.
+
+The answers were tested on made-up systems with questions people are likely to ask, including ones where the honest answer is "I don't know". You can run the same test with `task ask`, which uses your own Claude login.
 
 ## What Is Sent
 | To | Sent | Only if you turn on `read_source` | Never |

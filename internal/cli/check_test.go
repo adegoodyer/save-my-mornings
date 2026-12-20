@@ -196,3 +196,25 @@ func TestCheckNeedsSystems(t *testing.T) {
 		t.Errorf("exit %d, %s", code, errs)
 	}
 }
+
+func TestHistoryWithItsEvidence(t *testing.T) {
+	kept(t, func(ctx context.Context, st *store.Store) {
+		for i, d := range []string{`{"reason":"old","verdict":"affected","evidence":[{"from":"package","text":"nginx 1"}]}`,
+			`{"reason":"It can't tell.","verdict":"not_sure","urgency":"soon","fix":"Upgrade to 2.","check":"process_running nginx","evidence":[{"about":"used","from":"setting","text":"http3 off"},{"about":"used","from":"cve-record (vendor)","text":"only with HTTP/3"}]}`} {
+			_, err := st.Save(ctx, store.CVE{ID: "CVE-2031-1001", Title: "Takeover", Published: "2031-01-09", Exploit: assess.Likely}, []store.Verdict{
+				{System: "web", Source: "web", Verdict: []assess.Verdict{assess.Affected, assess.NotSure}[i], Software: "nginx", Detail: []byte(d)},
+				{System: "copy", Source: "web", Verdict: assess.Affected, Software: "nginx", Detail: []byte(`{"reason":"the same as web","verdict":"affected","like":"web"}`)},
+			}, noon.Add(time.Duration(i)*time.Hour))
+			must(t, err)
+		}
+	})
+	_, plain, _ := typed(t, noon, "history", "CVE-2031-1001")
+	_, out, _ := typed(t, noon, "history", "CVE-2031-1001", "--evidence")
+	if strings.Contains(plain, "rest on") || !strings.HasPrefix(out, plain) || !strings.Contains(out, "\nExploit: likely\n") {
+		t.Errorf("without it:\n%s\nwith it:\n%s", plain, out)
+	}
+	_, rest, _ := strings.Cut(out, "rest on\n")
+	if want := "web  not sure, soon\n   Fix: Upgrade to 2.\n   To settle it: see if this is running: nginx\n   · setting: “http3 off”\n   · cve-record (vendor): “only with HTTP/3”\n"; rest != want {
+		t.Errorf("got:\n%s\nwant:\n%s", rest, want)
+	}
+}

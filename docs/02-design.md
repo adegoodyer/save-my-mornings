@@ -71,7 +71,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm status` | shows what needs you, from the checks so far |
 | `smm check` | looks for new vulnerabilities that affect you |
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
-| `smm history [CVE]` | shows past ones or the story of one |
+| `smm history [CVE]` | shows past ones or the story of one. `--evidence` adds what its verdicts rest on |
 | `smm mute <CVE>` | hides something you've [dealt with](#mute) until it changes. `smm unmute` shows it again |
 | `smm sources` | shows where information about vulnerabilities comes from. `suggest` finds [GitHub projects](#following-github-projects) worth following |
 | `smm config` | shows and changes [settings](configuration.md) |

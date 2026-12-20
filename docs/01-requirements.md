@@ -87,6 +87,7 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | T5 | Quiet hours, which urgent ones ignore | 2 |
 | T6 | History shows every vulnerability assessed, what happened and when | 1 |
 | T7 | What you've dealt with can be muted. It comes back when there's a fix, when it gets worse or when the time is up | 1 |
+| T8 | Answers questions about its verdicts in Claude Code, from what it has already found | 1 |
 
 ### Run
 | # | Requirement | Phase |
