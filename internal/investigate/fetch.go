@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
@@ -24,6 +25,7 @@ import (
 type Web struct {
 	Dir    string        // where copies are kept
 	Fresh  time.Duration // how long a copy will do; default an hour
+	Keep   time.Duration // how long an unused copy stays; default 30 days
 	client *http.Client
 	kept   sync.Map // lists that were read, by address
 	busy   sync.Map // a lock for each address, so that it's fetched once and not by everyone at the same time
@@ -201,4 +203,20 @@ func replace(file string, b []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), file)
+}
+
+// Tidy deletes copies that nothing has used for a while. A copy that's still in use is
+// fetched again before it gets that old.
+func (w *Web) Tidy(now time.Time) error {
+	files, err := os.ReadDir(w.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	old := now.Add(-cmp.Or(w.Keep, 30*24*time.Hour))
+	for _, f := range files {
+		if info, infoErr := f.Info(); infoErr == nil && info.Mode().IsRegular() && info.ModTime().Before(old) {
+			err = errors.Join(err, os.Remove(filepath.Join(w.Dir, f.Name())))
+		}
+	}
+	return err
 }

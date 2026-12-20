@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/adegoodyer/save-my-mornings/internal/cli"
+	"github.com/adegoodyer/save-my-mornings/internal/doctor"
 	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
 
@@ -30,7 +31,7 @@ func run() int {
 	}
 	out := terminal(os.Stdout)
 	return cli.Run(ctx, &cli.App{
-		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Version: version, Engine: triage.New,
+		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Version: version, Engine: triage.New, Outside: doctor.ThisMachine(),
 		Colour: out && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb",
 		Ask:    out && terminal(os.Stdin),
 	}, os.Args[1:])

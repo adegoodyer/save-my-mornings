@@ -7,7 +7,7 @@
   - [What You Can't Change](#what-you-cant-change)
 
 ## Local CLI
-`~/.config/smm/config.yaml`. `smm config init` asks a few questions and writes it:
+`smm config init` asks a few questions and writes `~/.config/smm/config.yaml`:
 
 ```yaml
 default_profile: personal
@@ -25,30 +25,42 @@ profiles:
       - { name: shop, image: "registry.example.com/shop:latest" }
 
 defaults:
-  fresh_for: { facts: 1d }
+  keep: { runs: 30d }
 ```
 
-- **a profile** has its own Claude login, systems, sources and history. A run uses one: `-p work`
-- **the order**: flag, environment variable (`SMM_...`), profile, `defaults`, built-in
-- `smm config list` shows every setting, its value and where it came from
-- a misspelt setting is an error
+- **a profile** has its own Claude login, systems and history. A run uses one: `-p work`
+- **the order**: environment variable, profile, `defaults`, built in
+- a misspelt setting is an error that suggests the right one
 - **no secrets in the file**: it only says where they are, so it's safe in your dotfiles
+
+| Command | Does |
+| --- | --- |
+| `smm config list` | shows every setting, its value and where it came from |
+| `smm config set claude.model opus` | changes one. `--defaults` does it for every profile |
+| `smm config unset claude.model` | goes back to the default |
+| `smm config add web ssh:web1` | adds a system. With `-p` and a new name it makes that profile |
+| `smm config remove web` | stops checking one |
+| `smm doctor` | sees that it all works: the settings, the Claude login, each system and the public sources |
+
+- editing by hand is fine too. These commands leave the rest of the file as it was, with its comments
+- `smm doctor` costs no Claude calls. `--redact` hides names, hosts and folders for a bug report
 
 ## Settings
 | Setting | Default | Means |
 | --- | --- | --- |
-| `fresh_for.sources` | `1h` | how long a download counts as current. Can be set for each source |
-| `fresh_for.facts` | `7d` | after this, status says "out of date" |
-| `keep.verdicts` | `forever` | with their evidence |
-| `keep.runs` | `90d` | what `smm` did and when |
-| `keep.facts` | `10` | older copies for each system, to see what changed |
-| `keep.advisories` | `30d` | downloaded copies |
-| `claude.model` | `sonnet` | |
-| `claude.daily_limit` | `500` | calls that `smm check` may make in 24 hours, for each profile. It's there to stop a runaway. `smm explain` doesn't count |
-| `claude.parallel` | `8` | calls at once, up to 16 |
+| `claude.config_dir` | - | which Claude login to use, as a folder. Empty for the usual one |
+| `claude.model` | `sonnet` | the model that weighs the evidence |
+| `claude.parallel` | `8` | Claude calls at once, up to 16 |
 | `claude.timeout` | `2m` | for each call |
-| `claude.read_source` | `false` | for each repo: lets Claude see code that uses the affected package |
+| `claude.daily_limit` | `500` | calls that `smm check` may make in 24 hours, for each profile. It's there to stop a runaway. `smm explain` doesn't count |
 | `find.catch_up` | `2d` | how far back the first check looks. A large setup takes about 10 minutes for two days. `--since` goes further. After that it carries on from the last one, up to 60 days |
+| `fresh_for.sources` | `1h` | how long a download counts as current |
+| `fresh_for.checks` | `25h` | after this, `smm status` says that it's out of date |
+| `keep.runs` | `90d` | what each check did and when |
+| `keep.downloads` | `30d` | copies of public pages |
+
+- each has a variable for a single run: `SMM_CLAUDE_MODEL` for `claude.model`. `SMM_PROFILE` picks the profile and `SMM_CONFIG` the file
+- verdicts are kept for good, with their evidence
 
 ## Every Morning
 `~/.config/systemd/user/smm-check.service`:

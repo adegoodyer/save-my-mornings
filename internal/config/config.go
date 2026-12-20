@@ -6,49 +6,58 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 
 	"go.yaml.in/yaml/v4"
 )
 
-// Config is the settings file.
-type Config struct {
+// File is the settings file.
+type File struct {
 	DefaultProfile string             `yaml:"default_profile"`
-	Profiles       map[string]Profile `yaml:"profiles"`
-	Defaults       Settings           `yaml:"defaults"`
+	Profiles       map[string]section `yaml:"profiles"`
+	Defaults       section            `yaml:"defaults"`
+}
+
+// section is a profile or the defaults: groups of settings and, in a profile, the systems.
+type section struct {
+	Systems []System             `yaml:"systems"`
+	Groups  map[string]yaml.Node `yaml:",inline"`
+}
+
+// flat gives the settings by their full names. One that doesn't exist is an error.
+func (s section) flat(where string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, group := range slices.Sorted(maps.Keys(s.Groups)) {
+		var values map[string]string
+		if n := s.Groups[group]; n.Kind != yaml.MappingNode || n.Decode(&values) != nil {
+			if apart(group, "systems") < 3 {
+				return nil, fmt.Errorf("in %s: %s isn't a setting. Did you mean systems?", where, group)
+			}
+			return nil, fmt.Errorf("in %s: %s should be a group of settings, such as claude: { model: sonnet }", where, group)
+		}
+		for _, name := range slices.Sorted(maps.Keys(values)) {
+			key := group + "." + name
+			if _, err := Find(key); err != nil {
+				return nil, fmt.Errorf("in %s: %w", where, err)
+			}
+			out[key] = values[name]
+		}
+	}
+	return out, nil
 }
 
 // Profile keeps one set of systems and one Claude login apart from the others.
 type Profile struct {
-	Name     string   `yaml:"-"`
-	Systems  []System `yaml:"systems"`
-	Settings `yaml:",inline"`
-}
-
-// Settings can be in a profile or in defaults.
-type Settings struct {
-	Claude Claude `yaml:"claude"`
-	// what nothing uses yet is accepted all the same, as it's documented
-	FreshFor map[string]any    `yaml:"fresh_for"`
-	Keep     map[string]string `yaml:"keep"`
-	Find     map[string]string `yaml:"find"`
-}
-
-// Claude is how to run it.
-type Claude struct {
-	ConfigDir  string        `yaml:"config_dir"`
-	Model      string        `yaml:"model"`
-	Parallel   int           `yaml:"parallel"`
-	Timeout    time.Duration `yaml:"timeout"`
-	DailyLimit int           `yaml:"daily_limit"` // calls that checks may make
-	ReadSource bool          `yaml:"read_source"` // for later
+	Name    string
+	Systems []System
+	Values  []Value // every setting, resolved
 }
 
 // System is one thing to check. One of the others is set beside its name.
@@ -69,82 +78,114 @@ func Path() (string, error) {
 	return filepath.Join(dir, "smm", "config.yaml"), err
 }
 
-// Load reads one profile. With no file there's one empty profile, called default.
-func Load(file, profile string) (Profile, error) {
+// Read reads the file. Without one it's empty, which isn't an error.
+func Read(file string) (File, error) {
+	var f File
 	b, err := os.ReadFile(file)
 	if errors.Is(err, fs.ErrNotExist) {
-		if profile != "" {
-			return Profile{}, fmt.Errorf("there's no profile %q, as there's no %s", profile, file)
-		}
-		return Profile{Name: "default"}.filled(Settings{})
+		return f, nil
 	} else if err != nil {
-		return Profile{}, err
+		return f, err
 	}
-	var c Config
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
-	if err := dec.Decode(&c); err != nil {
-		return Profile{}, fmt.Errorf("%s: %w", file, err)
+	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
+		return f, fmt.Errorf("%s: %w", file, err)
 	}
-	name := profile
-	if name == "" {
-		name = c.DefaultProfile
-	}
-	if name == "" && len(c.Profiles) == 1 {
-		for name = range c.Profiles {
-		}
-	}
-	p, ok := c.Profiles[name]
-	switch {
-	case name == "":
-		return Profile{}, fmt.Errorf("%s: say which profile with -p, or set default_profile", file)
-	case !ok:
-		return Profile{}, fmt.Errorf("%s has no profile %q. It has %s", file, name, strings.Join(slices.Sorted(maps.Keys(c.Profiles)), ", "))
-	}
-	p.Name = name
-	seen := map[string]bool{}
-	for i, s := range p.Systems {
-		kinds := 0
-		for _, v := range []string{s.Cluster, s.Machine, s.Repo, s.Image} {
-			if v != "" {
-				kinds++
-			}
-		}
-		if s.Name == "" || kinds != 1 || seen[s.Name] {
-			return Profile{}, fmt.Errorf("%s: system %d (%q) in %s needs a name of its own and one of cluster, machine, repo or image", file, i+1, s.Name, name)
-		}
-		seen[s.Name] = true
-		p.Systems[i].Repo = home(s.Repo)
-	}
-	return p.filled(c.Defaults)
+	return f, nil
 }
 
-// filled takes what a profile doesn't set from the defaults, then from what's built in.
-func (p Profile) filled(d Settings) (Profile, error) {
-	c := &p.Claude
-	c.ConfigDir = home(first(c.ConfigDir, d.Claude.ConfigDir))
-	c.Model = first(c.Model, d.Claude.Model, "sonnet")
-	c.Parallel = first(c.Parallel, d.Claude.Parallel, 8)
-	c.Timeout = first(c.Timeout, d.Claude.Timeout, 2*time.Minute)
-	c.DailyLimit = first(c.DailyLimit, d.Claude.DailyLimit, 500)
-	for k, v := range d.Keep {
-		p.Keep = with(p.Keep, k, v)
+// Load reads one profile. With no file there's one empty profile, called default.
+func Load(file, profile string) (Profile, error) {
+	f, err := Read(file)
+	if err != nil {
+		return Profile{}, err
 	}
-	for k, v := range d.Find {
-		p.Find = with(p.Find, k, v)
-	}
-	for _, v := range []string{p.Find["catch_up"], p.Keep["runs"]} {
-		if _, err := Duration(v); v != "" && err != nil {
-			return p, err
+	profile = first(profile, os.Getenv("SMM_PROFILE"))
+	if len(f.Profiles) == 0 {
+		if profile != "" {
+			return Profile{}, fmt.Errorf("there's no profile %q, as %s has none", profile, file)
 		}
+		f.Profiles = map[string]section{"default": {}}
 	}
-	if c.Parallel < 1 || c.Parallel > 16 {
-		return p, fmt.Errorf("claude.parallel is %d. It has to be from 1 to 16", c.Parallel)
-	}
-	if c.Timeout < 10*time.Second {
-		return p, fmt.Errorf("claude.timeout is %s, which is too short for an answer", c.Timeout)
+	p, err := f.profile(profile)
+	if err != nil {
+		return p, fmt.Errorf("%s: %w", file, err)
 	}
 	return p, nil
+}
+
+var profileName = regexp.MustCompile(`^[A-Za-z0-9][\w.-]{0,40}$`)
+
+func (f File) profile(name string) (Profile, error) {
+	names := strings.Join(slices.Sorted(maps.Keys(f.Profiles)), ", ")
+	name = first(name, f.DefaultProfile)
+	if name == "" && len(f.Profiles) == 1 {
+		name = names
+	}
+	s, ok := f.Profiles[name]
+	switch {
+	case name == "":
+		return Profile{}, fmt.Errorf("say which profile with -p or set default_profile. It has %s", names)
+	case !ok:
+		return Profile{}, fmt.Errorf("there's no profile %q. It has %s", name, names)
+	case !profileName.MatchString(name):
+		return Profile{}, fmt.Errorf("%q can't be a profile's name, as it's also the name of a folder", name)
+	}
+	p := Profile{Name: name}
+	seen := map[string]bool{}
+	for i, s := range s.Systems {
+		if err := s.valid(); err != nil {
+			return p, fmt.Errorf("system %d of profile %s: %w", i+1, name, err)
+		}
+		if seen[s.Name] {
+			return p, fmt.Errorf("profile %s has two systems called %s", name, s.Name)
+		}
+		seen[s.Name] = true
+		s.Repo = Home(s.Repo)
+		p.Systems = append(p.Systems, s)
+	}
+	if len(f.Defaults.Systems) > 0 {
+		return p, errors.New("defaults has systems. They belong to a profile")
+	}
+	own, err := s.flat("profile " + name)
+	if err != nil {
+		return p, err
+	}
+	defaults, err := f.Defaults.flat("defaults")
+	if err != nil {
+		return p, err
+	}
+	for _, setting := range Settings {
+		v, err := resolve(setting, name, own, defaults)
+		if err != nil {
+			return p, err
+		}
+		if setting.Key == "claude.config_dir" {
+			v.Value = Home(v.Value)
+		}
+		p.Values = append(p.Values, v)
+	}
+	p.Values = sorted(p.Values)
+	return p, nil
+}
+
+func (s System) valid() error {
+	kinds := 0
+	for _, v := range []string{s.Cluster, s.Machine, s.Repo, s.Image} {
+		if v != "" {
+			kinds++
+		}
+	}
+	switch {
+	case s.Name == "":
+		return errors.New("it needs a name")
+	case strings.Contains(s.Name, ": "):
+		return fmt.Errorf("%q has a colon and a space in it, which smm uses for what's on a cluster", s.Name)
+	case kinds != 1:
+		return fmt.Errorf("%s needs one of cluster, machine, repo or image", s.Name)
+	}
+	return nil
 }
 
 func first[T comparable](vs ...T) T {
@@ -157,7 +198,8 @@ func first[T comparable](vs ...T) T {
 	return zero
 }
 
-func home(path string) string {
+// Home fills in the ~ at the start of a path.
+func Home(path string) string {
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
 		if dir, err := os.UserHomeDir(); err == nil {
 			return filepath.Join(dir, rest)
@@ -191,7 +233,11 @@ func (p Profile) Pick(args []string) ([]System, error) {
 		case strings.ContainsAny(a, ":/"):
 			out = append(out, System{Name: a, Image: a})
 		default:
-			return nil, fmt.Errorf("%q isn't a system in profile %s. To name one directly use local, ssh:<host>, k8s:<context>, a folder such as ./%s or an image with its tag", a, p.Name, a)
+			known := "isn't a system"
+			if p.Name != "" {
+				known = "isn't a system in profile " + p.Name
+			}
+			return nil, fmt.Errorf("%q %s. Use local, ssh:<host>, k8s:<context>, a folder such as ./%s or an image with its tag", a, known, a)
 		}
 	}
 	return out, nil
@@ -200,40 +246,4 @@ func (p Profile) Pick(args []string) ([]System, error) {
 func isFolder(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
-}
-
-func with(m map[string]string, k, v string) map[string]string {
-	if m == nil {
-		m = map[string]string{}
-	}
-	if _, set := m[k]; !set {
-		m[k] = v
-	}
-	return m
-}
-
-// CatchUp is how far back the first check looks.
-func (p Profile) CatchUp() time.Duration { return p.lasting(p.Find["catch_up"], 2*24*time.Hour) }
-
-// KeepRuns is how long to remember what each check did.
-func (p Profile) KeepRuns() time.Duration { return p.lasting(p.Keep["runs"], 90*24*time.Hour) }
-
-func (p Profile) lasting(s string, fallback time.Duration) time.Duration {
-	if d, err := Duration(s); err == nil {
-		return d
-	}
-	return fallback
-}
-
-// Duration reads a time such as 7d or 12h.
-func Duration(s string) (time.Duration, error) {
-	if days, ok := strings.CutSuffix(s, "d"); ok {
-		n, err := strconv.Atoi(days)
-		if err == nil && n > 0 && n < 10_000 {
-			return time.Duration(n) * 24 * time.Hour, nil
-		}
-	} else if d, err := time.ParseDuration(s); err == nil && d > 0 {
-		return d, nil
-	}
-	return 0, fmt.Errorf("%q isn't a length of time, such as 7d or 12h", s)
 }

@@ -25,17 +25,20 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 		return Engine{}, err
 	}
 	dir := filepath.Join(cache, "smm")
-	c := claude.Code{ConfigDir: p.Claude.ConfigDir, Model: p.Claude.Model, Timeout: p.Claude.Timeout}
+	c := claude.Code{ConfigDir: p.Get("claude.config_dir"), Model: p.Get("claude.model"), Timeout: p.Lasting("claude.timeout")}
 	searching := c
 	searching.Search = true
-	gate := NewGate(p.Claude.Parallel)
+	web := investigate.NewWeb(filepath.Join(dir, "web"), p.Lasting("fresh_for.sources"))
+	web.Keep = p.Lasting("keep.downloads")
+	gate := NewGate(p.Int("claude.parallel"))
 	return Engine{
-		Sources:  public{investigate.Builder{Web: investigate.NewWeb(filepath.Join(dir, "web"), 0), Search: gate.Through(searching), Read: gate.Through(c)}},
+		Sources:  public{investigate.Builder{Web: web, Search: gate.Through(searching), Read: gate.Through(c)}},
 		Reader:   logins{},
 		Model:    gate.Through(c),
 		Gate:     gate,
+		Tidy:     web.Tidy,
 		Names:    file(filepath.Join(dir, "profiles", p.Name, "names.json")), // what one profile runs stays out of the others
-		Parallel: p.Claude.Parallel,
+		Parallel: p.Int("claude.parallel"),
 		Say:      say,
 	}, nil
 }

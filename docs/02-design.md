@@ -65,7 +65,7 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm history [CVE]` | shows past ones or the story of one |
 | `smm sources` | shows where the news comes from. `suggest` finds more |
 | `smm config` | shows and changes [settings](configuration.md) |
-| `smm doctor` | finds out what's wrong with your setup. `--redact` hides names, for bug reports |
+| `smm doctor` | finds out what's wrong with your setup and says how to fix it. `--redact` hides names, for bug reports |
 | `smm login <server>` | connects the CLI to a server |
 | `smm mute <CVE>` | stops the server's alerts about a CVE until a date you choose |
 | `smm upload <file>` | sends the server a package list |

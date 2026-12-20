@@ -39,7 +39,7 @@ func open(profile string) (config.Profile, *store.Store, error) {
 		return p, nil, err
 	}
 	if len(p.Systems) == 0 {
-		return p, nil, fmt.Errorf("there's nothing to check yet. List your systems in %s. See https://github.com/adegoodyer/save-my-mornings/blob/master/docs/configuration.md", path)
+		return p, nil, fmt.Errorf("there's nothing to check yet, as %s has no systems. To set it up: smm config init", path)
 	}
 	dir, err := store.Dir(p.Name)
 	if err != nil {
@@ -72,7 +72,7 @@ Exit codes: 0 nothing needs you, 1 something does, 2 something couldn't be check
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			o := triage.Options{CatchUp: p.CatchUp(), DailyLimit: p.Claude.DailyLimit, KeepRuns: p.KeepRuns(), Now: app.now()}
+			o := triage.Options{CatchUp: p.Lasting("find.catch_up"), DailyLimit: p.Int("claude.daily_limit"), KeepRuns: p.Lasting("keep.runs"), Now: app.now()}
 			if since != "" {
 				d, err := config.Duration(since)
 				if err != nil {
@@ -124,7 +124,7 @@ checked or the last check is over a day old.`,
 }
 
 func status(ctx context.Context, app *App, profile string, s shape, all bool) error {
-	_, st, err := open(profile)
+	p, st, err := open(profile)
 	if err != nil {
 		return err
 	}
@@ -145,7 +145,7 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 		return err
 	}
 	r := summary(runs[0], now, pending)
-	r.Old = app.now().Sub(runs[0].Finished) > 25*time.Hour
+	r.Old = app.now().Sub(runs[0].Finished) > p.Lasting("fresh_for.checks")
 	if err := app.show(r, s, all); err != nil {
 		return err
 	}

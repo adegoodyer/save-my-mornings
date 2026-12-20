@@ -85,6 +85,9 @@ func (e Engine) Check(ctx context.Context, st *store.Store, systems []config.Sys
 	defer func() { e.Gate.Count = nil }()
 
 	err = k.run(ctx, systems)
+	if k.Tidy != nil {
+		err = errors.Join(err, k.Tidy(o.Now))
+	}
 	k.out.Finished = time.Now()
 	if err != nil {
 		k.out.Error = err.Error()

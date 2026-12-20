@@ -31,6 +31,7 @@ type Engine struct {
 	Parallel int
 	Say      func(format string, a ...any) // progress, for a person waiting
 	Gate     *Gate                         // what every Claude call goes through
+	Tidy     func(time.Time) error         // forgets old downloads
 }
 
 // Sources are the public ones. They're asked by CVE number and never learn what's here.
