@@ -14,8 +14,9 @@ internal/
   cli/               the commands
   collect/           what a repo, image, Linux machine or cluster runs
     show/            prints it, for trying things out
-  config/            the settings file
+  config/            the settings file: every setting is in settings.go
   cve/               reads CVE records
+  doctor/            sees that everything smm needs works
   investigate/       builds case files: distributions' fixes, exploit status, web pages
     show/            prints one, for trying things out
   lookback/          checks smm against answers that are known by now: old CVEs and what daily checks said

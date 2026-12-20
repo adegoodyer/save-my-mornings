@@ -114,6 +114,10 @@ func TestStatusWithNothingOpen(t *testing.T) {
 	if code, out, _ := typed(t, noon.Add(72*time.Hour), "status"); code != ExitError || !strings.Contains(out, "out of date") {
 		t.Errorf("old: exit %d:\n%s", code, out)
 	}
+	t.Setenv("SMM_FRESH_FOR_CHECKS", "100h")
+	if code, out, _ := typed(t, noon.Add(72*time.Hour), "status"); code != ExitOK || strings.Contains(out, "out of date") {
+		t.Errorf("with a longer fresh_for.checks: exit %d:\n%s", code, out)
+	}
 	kept(t, quiet(true))
 	if code, out, _ := typed(t, noon.Add(time.Hour), "status"); code != ExitError || !strings.Contains(out, "1 may affect you but weren't assessed") || !strings.Contains(out, "CVE-2031-1009") {
 		t.Errorf("waiting: exit %d:\n%s", code, out)

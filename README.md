@@ -12,7 +12,7 @@
 `smm` compares every newly published vulnerability with the software you run, investigates the ones that match and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
 
 > [!IMPORTANT]
-> This project is in early development. `smm check`, `status`, `history` and `explain` work, with no release to download yet. The other commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
+> This project is in early development. The local CLI works, with no release to download yet. `smm sources` and the server and collector commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -103,13 +103,11 @@ There's no release yet, but it can be tried. It needs Go, [Claude Code](https://
 ```bash
 go install github.com/adegoodyer/save-my-mornings/cmd/smm@latest
 
-smm explain CVE-2021-44228 local             # this machine
-smm explain CVE-2021-44228 ssh:web1 nginx:1.29   # a server and an image
-smm explain CVE-2021-44228 k8s:homelab       # a cluster with Trivy Operator
-
-# list your systems in ~/.config/smm/config.yaml, then every day:
-smm check
-smm status
+smm config init                              # choose the systems to check
+smm doctor                                   # confirm everything is reachable
+smm check                                    # every day: what's new that affects them
+smm status                                   # what still needs you
+smm explain CVE-2021-44228 ssh:web1 nginx:1.29   # one CVE, on anything
 ```
 
 ## Limits

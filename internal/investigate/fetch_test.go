@@ -3,8 +3,11 @@ package investigate
 import (
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnlyPublicAddresses(t *testing.T) {
@@ -37,5 +40,28 @@ func TestOnlyOrdinaryAddresses(t *testing.T) {
 		if got := checkURL(u) == nil; got != want {
 			t.Errorf("%s: got %v", s, got)
 		}
+	}
+}
+
+func TestTidyForgetsWhatNothingUses(t *testing.T) {
+	w := NewWeb(t.TempDir(), 0)
+	now := time.Now()
+	for name, age := range map[string]time.Duration{"old": 31 * 24 * time.Hour, "new": 29 * 24 * time.Hour} {
+		f := filepath.Join(w.Dir, name)
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(f, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Tidy(now); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(w.Dir); len(left) != 1 || left[0].Name() != "new" {
+		t.Errorf("left %v", left)
+	}
+	if err := NewWeb(filepath.Join(t.TempDir(), "none"), 0).Tidy(now); err != nil {
+		t.Errorf("before anything was fetched: %v", err)
 	}
 }

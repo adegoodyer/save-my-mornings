@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/doctor"
 	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
 
@@ -29,6 +30,7 @@ type App struct {
 	Colour   bool             // the output is a terminal that shows it
 	Ask      bool             // somebody is there to answer
 	Now      func() time.Time // default time.Now
+	Outside  doctor.Outside   // other programs and the web, for setting up
 	// Engine does the work for a profile. It tells say how it's getting on.
 	Engine func(p config.Profile, say func(string, ...any)) (triage.Engine, error)
 }
@@ -63,7 +65,7 @@ https://github.com/adegoodyer/save-my-mornings/blob/master/docs/04-roadmap.md`,
 		SilenceUsage:  true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.AddCommand(newStatus(app), newCheck(app), newExplain(app), newHistory(app))
+	root.AddCommand(newStatus(app), newCheck(app), newExplain(app), newHistory(app), newConfig(app), newDoctor(app))
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetOut(app.Out)
 	root.SetErr(app.Err)
