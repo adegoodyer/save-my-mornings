@@ -187,6 +187,7 @@ func (m *Machine) readPackages(sections map[string][]string) {
 		}
 	}
 	for _, l := range sections["snap"] {
+		m.SawSnaps = m.SawSnaps || l == "looked"
 		if f := strings.Split(l, "\t"); len(f) == 3 {
 			add("snap", f, "", strings.TrimRight(f[2], "*✓"))
 		}

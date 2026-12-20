@@ -1,0 +1,20 @@
+cve: GHSA-cq9w-mv93-mxh7
+name: pihole-version
+published: 2026-11-11T19:22:05Z
+
+documents:
+  - id: project-advisory
+    trust: vendor
+    url: https://github.com/pi-hole/pi-hole/security/advisories/GHSA-cq9w-mv93-mxh7
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: advisory.md }
+
+systems:
+  - name: version-unknown
+    why: "the image is numbered by date, so it does not say which version is in it"
+    facts:
+      - { kind: package, text: "pihole 2026.11.0 (container image, named and numbered by whoever built it)" }
+      - { kind: os, text: "Alpine Linux 3.22, in container image pihole/pihole:2026.11.0" }
+      - { kind: exposure, text: "a LoadBalancer Service leads to it, at a private address" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_sure, accept: [affected], unlikely: false }

@@ -16,4 +16,4 @@ systems:
       - { kind: package, text: "openssh-client 1:9.2p1-2 (deb package, on debian 12.0, from source package openssh)" }
       - { kind: related packages, text: "Of the 240 packages on this system, only these come from the source package openssh or have \"openssh\" in their name: openssh-client 1:9.2p1-2. Programs installed without a package manager may be missing from the list" }
     expect:
-      - { from: 2023-07-20T00:00:00Z, verdict: affected, accept: [not_sure], part_missing: false }
+      - { from: 2023-07-20T00:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }

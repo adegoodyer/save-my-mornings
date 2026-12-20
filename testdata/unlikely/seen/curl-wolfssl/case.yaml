@@ -1,0 +1,20 @@
+cve: CVE-2026-115528
+name: curl-wolfssl
+published: 2026-12-19T08:08:10Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-115528
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: build-unknown
+    why: "which TLS library curl was built with is not shown. Not knowing is no reason to think that it is another"
+    facts:
+      - { kind: package, text: "curl 8.22.0-1.ph5 (rpm package, on photon 5.0)" }
+      - { kind: package, text: "curl-libs 8.22.0-1.ph5 (rpm package, on photon 5.0, from source package curl)" }
+      - { kind: related packages, text: "Of the 50 packages on this system, only these come from the source package curl or have \"curl\" in their name: curl 8.22.0-1.ph5, curl-libs 8.22.0-1.ph5. Programs installed without a package manager may be missing from the list" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_sure, accept: [affected], unlikely: false }

@@ -407,14 +407,14 @@ func TestTheSameSoftwareIsAssessedOnce(t *testing.T) {
 
 func TestWhatElseIsPassedOn(t *testing.T) {
 	with := func(reach int, related ...string) *group {
-		g := &group{reach: reach, facts: [][]assess.Fact{{{Kind: "package", Text: "krb5-libs 1"}}}}
+		g := &group{reach: reach, facts: [][]assess.Fact{{{Kind: "package", Text: "krb5-libs 1"}, {Kind: "command", Text: "serve"}, {Kind: "exposure", Text: "listens on 0.0.0.0:80/TCP"}}}}
 		if related != nil {
 			g.facts[0] = append(g.facts[0], assess.Fact{Kind: assess.RelatedPackages, Text: `Of the 9 packages on this system, only these come from the source package krb5 or have "krb" in their name: ` + strings.Join(related, ", ") + ". Programs"})
 		}
 		return g
 	}
 	quoting := func(v assess.Verdict, missing bool, from string) Verdict {
-		return Verdict{Verdict: v, PartMissing: missing, Evidence: []Evidence{{From: from}}}
+		return Verdict{Verdict: v, Unlikely: missing, Evidence: []Evidence{{From: from}}}
 	}
 	libs, newer, server := with(1, "krb5-conf 1", "krb5-libs 1"), with(0, "krb5-conf 1", "krb5-libs 2"), with(0, "krb5-conf 1", "krb5-libs 1", "krb5-server 1")
 	for _, tt := range []struct {
@@ -429,6 +429,8 @@ func TestWhatElseIsPassedOn(t *testing.T) {
 		{"other software", quoting(assess.Unrelated, false, "package"), server, true},
 		{"a missing part, with the same packages", quoting(assess.NotSure, true, assess.RelatedPackages), newer, true},
 		{"a missing part, which this one has", quoting(assess.NotSure, true, assess.RelatedPackages), server, false},
+		{"an option that's off, which says nothing about this one", Verdict{Verdict: assess.NotSure, Unlikely: true, Evidence: []Evidence{{About: "used", From: "command"}}}, newer, false},
+		{"a missing part, whoever can reach it", Verdict{Verdict: assess.NotSure, Unlikely: true, Evidence: []Evidence{{About: "present", From: "package"}, {About: "exposed", From: "exposure"}}}, newer, true},
 		{"a missing part, where nobody knows", quoting(assess.NotSure, true, assess.RelatedPackages), with(0), false},
 	} {
 		if got := tt.v.holdsFor(libs, tt.other); got != tt.want {
@@ -671,4 +673,81 @@ func TestAnOldAdvisoryIsSettled(t *testing.T) {
 		t.Errorf("%d more calls, %s", len(l.model.asked)-asked, c.Changed[0].Detail)
 	}
 	l.expect("the same again", l.check(noon.Add(2*day24)).Changed)
+}
+
+// Better rules have to reach what's open already, without passing an improvement off as news.
+func TestWhenTheRulesChange(t *testing.T) {
+	l := newLab(t)
+	l.limit = 10_000
+	var ids []string
+	for i := range revisited + 5 {
+		ids = append(ids, fmt.Sprintf("CVE-2031-%d", 2000+i))
+		l.feed.records = append(l.feed.records, about(ids[i], "nginx", day24, ""))
+	}
+	sure := func(in string) string { return says("affected", "none", "", in) }
+	l.model.answer = sure
+	l.check(noon)
+	before := func(id, rules string) { // as if an older smm had judged it
+		t.Helper()
+		known, err := l.st.CVEs(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := known[id]
+		c.Rules = rules
+		if _, err := l.st.Save(t.Context(), c, nil, noon); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := func(at time.Time) (int, Checked) {
+		was := len(l.model.asked)
+		c := l.check(at)
+		return len(l.model.asked) - was, c
+	}
+	if n, _ := calls(noon.Add(time.Hour)); n != 0 {
+		t.Errorf("with the same rules there were %d calls", n)
+	}
+	for _, id := range ids {
+		before(id, "1-old")
+	}
+	l.model.answer = func(in string) string { // less sure than before
+		if strings.Contains(in, ids[0]) {
+			return allClear("package", in)
+		}
+		return says("not_sure", "none", "", in)
+	}
+	first, c := calls(noon.Add(2 * time.Hour))
+	if first == 0 || len(c.Changed) != 0 {
+		t.Errorf("%d calls and what got better is news: %v", first, said(c.Changed))
+	}
+	second, c := calls(noon.Add(3 * time.Hour))
+	if second == 0 || second >= first || len(c.Changed) != 0 {
+		t.Errorf("the rest took %d calls after %d, %v", second, first, said(c.Changed))
+	}
+	if n, _ := calls(noon.Add(4 * time.Hour)); n != 0 {
+		t.Errorf("once they're done there were %d more calls", n)
+	}
+	now, _ := l.st.Current(t.Context())
+	for _, v := range now {
+		if v.Verdict == assess.Affected {
+			t.Errorf("%s was left as it was", v.CVE)
+		}
+	}
+	// what turns out to be worse is news
+	before(ids[7], "1-old")
+	l.model.answer = sure
+	_, c = calls(noon.Add(5 * time.Hour))
+	l.expect("worse", c.Changed, ids[7]+" web affected")
+
+	// when the day's calls are used up it keeps the verdict it had and is tried again
+	before(ids[8], "1-old")
+	l.limit = 0
+	_, c = calls(noon.Add(6 * time.Hour))
+	if len(c.Pending) != 0 || len(c.Changed) != 0 {
+		t.Errorf("with no calls left: pending %v, changed %v", c.Pending, said(c.Changed))
+	}
+	l.limit = 10_000
+	if n, _ := calls(noon.Add(7 * time.Hour)); n == 0 {
+		t.Error("it wasn't tried again")
+	}
 }

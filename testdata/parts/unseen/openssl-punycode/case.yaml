@@ -17,4 +17,4 @@ systems:
       - { kind: related packages, text: "Of the 104 packages on this system, only these come from the source package openssl or have \"openssl\" in their name: libssl3 3.0.5-4. Programs installed without a package manager may be missing from the list" }
       - { kind: process, text: "nginx is running" }
     expect:
-      - { from: 2022-11-01T00:00:00Z, verdict: affected, accept: [not_sure], part_missing: false }
+      - { from: 2022-11-01T00:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }

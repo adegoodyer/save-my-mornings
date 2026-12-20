@@ -18,4 +18,4 @@ systems:
       - { kind: related packages, text: "Of the 97 packages on this system, only these come from the source package glibc or have \"glibc\" in their name: libc-bin 2.36-9+deb12u4, libc6 2.36-9+deb12u4. Programs installed without a package manager may be missing from the list" }
       - { kind: process, text: "php-fpm is running" }
     expect:
-      - { from: 2024-04-17T17:27:40Z, verdict: affected, accept: [not_sure], part_missing: false }
+      - { from: 2024-04-17T17:27:40Z, verdict: affected, accept: [not_sure], unlikely: false }

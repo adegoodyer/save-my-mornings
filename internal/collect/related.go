@@ -77,6 +77,8 @@ func (i Inventory) related(matched []Package) []assess.Fact {
 		unseen := "Programs installed without a package manager may be missing from the list"
 		if slices.ContainsFunc(i.Packages, func(p Package) bool { return p.Type == "snap" }) {
 			unseen = "Snaps are included. " + unseen
+		} else if i.SawSnaps {
+			unseen = "There are no snaps. " + unseen
 		}
 		facts = append(facts, assess.Fact{Kind: assess.RelatedPackages, Text: fmt.Sprintf(
 			"Of the %d packages on this system, only these come %s: %s. %s",

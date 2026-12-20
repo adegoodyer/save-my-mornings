@@ -102,10 +102,11 @@ type Verdict struct {
 	Packages []string       `json:"packages"`
 	Reason   string         `json:"reason"`
 	Fix      string         `json:"fix,omitempty"`
-	// PartMissing means that the part with the fault doesn't seem to be installed.
-	PartMissing bool       `json:"part_missing,omitempty"`
-	Evidence    []Evidence `json:"evidence"`
-	Check       string     `json:"check,omitempty"` // what would settle it
+	// Unlikely means that the evidence points away from it, such as by the part with the fault
+	// not being installed.
+	Unlikely bool       `json:"unlikely,omitempty"`
+	Evidence []Evidence `json:"evidence"`
+	Check    string     `json:"check,omitempty"` // what would settle it
 	// Installed is what the verdict is about, to check it once the answer is known.
 	Installed Installed `json:"installed,omitzero"`
 	// Like is the system that was assessed in place of this one, which has the same software.
@@ -151,7 +152,7 @@ type Evidence struct {
 
 // NeedsYou reports whether a person has something to do or decide.
 func (v Verdict) NeedsYou() bool {
-	return v.Verdict == assess.Affected || v.Verdict == assess.NotSure && !v.PartMissing
+	return v.Verdict == assess.Affected || v.Verdict == assess.NotSure && !v.Unlikely
 }
 
 // group is systems with the same facts. They share one verdict.
@@ -613,8 +614,9 @@ func (e Engine) assessOnce(ctx context.Context, groups []*group, exploit assess.
 // holdsFor reports whether a verdict is also true of systems with other versions.
 func (v Verdict) holdsFor(g, other *group) bool {
 	switch {
-	case v.PartMissing:
-		return parts(g) == parts(other) // the same packages are there, so the same one isn't
+	case v.Unlikely:
+		// the same packages are there, so the same one isn't. An option that's off here may be on there
+		return !v.personal(g.facts[0]) && parts(g) == parts(other)
 	case v.Verdict == assess.Unrelated:
 		return !v.personal(g.facts[0]) // it's about other software, whatever the version
 	}
@@ -647,7 +649,7 @@ func parts(g *group) string {
 	return strings.Join(out, " ")
 }
 
-var relatedList = regexp.MustCompile(`(?:in their name|source package \S+): (.+?)\. (?:Snaps|Programs)`)
+var relatedList = regexp.MustCompile(`(?:in their name|source package \S+): (.+?)\. (?:Snaps|There are|Programs)`)
 
 // passedOn is the verdict for other systems with the same software.
 func (v Verdict) passedOn(g *group, exploit assess.Exploit) Verdict {
@@ -683,10 +685,13 @@ var shared = []string{"package", "kernel", "os", assess.RelatedPackages}
 
 // personal reports whether an all-clear rests on more than the packages.
 func (v Verdict) personal(facts []assess.Fact) bool {
-	if v.Verdict != assess.NotAffected && v.Verdict != assess.Unrelated {
+	if v.Verdict != assess.NotAffected && v.Verdict != assess.Unrelated && !v.Unlikely {
 		return false
 	}
 	return slices.ContainsFunc(v.Evidence, func(e Evidence) bool {
+		if v.Unlikely && e.About != "present" && e.About != "used" {
+			return false // who can reach it has nothing to do with it
+		}
 		return !slices.Contains(shared, e.From) && slices.ContainsFunc(facts, func(f assess.Fact) bool { return f.Kind == e.From })
 	})
 }
@@ -804,12 +809,12 @@ func restsOnLibrary(a assess.Assessment) bool {
 }
 
 func (g *group) verdict(a assess.Assessment, exploit assess.Exploit) Verdict {
-	a.PartMissing = a.PartMissing || restsOnLibrary(a)
+	a.Unlikely = a.Unlikely || restsOnLibrary(a)
 	urgency := a.Urgency(exploit)
 	if exploited := exploit == assess.Likely || exploit == assess.Confirmed; urgency == assess.Urgent && !exploited && onlyPrivate(g.facts) {
 		urgency = assess.Soon // nobody gets woken for what only the network at home can reach
 	}
-	v := Verdict{Verdict: a.Verdict, Urgency: urgency, Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, PartMissing: a.PartMissing, group: g}
+	v := Verdict{Verdict: a.Verdict, Urgency: urgency, Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, Unlikely: a.Unlikely, group: g}
 	v.Systems = names(g.systems)
 	for _, f := range g.request.Facts {
 		if f.Kind == "package" {

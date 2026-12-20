@@ -1,0 +1,20 @@
+cve: CVE-2020-1938
+name: tomcat-ajp
+published: 2020-02-24T21:19:18Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2020-1938
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: option-off
+    why: "the connector was taken out of server.xml, which the setting shows"
+    facts:
+      - { kind: package, text: "tomcat 9.0.30 (container image, named and numbered by whoever built it)" }
+      - { kind: setting, text: "tomcat's server.xml has one Connector and no others: port=8080 protocol=HTTP/1.1 connectionTimeout=20000 redirectPort=8443" }
+      - { kind: exposure, text: "listens on 0.0.0.0:8080/TCP. A firewall may still be in the way" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, setting] }

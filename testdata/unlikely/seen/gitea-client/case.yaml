@@ -1,0 +1,21 @@
+cve: CVE-2026-154985
+name: gitea-client
+published: 2026-12-18T22:12:59Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2026-154985
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "a library that talks to a Gitea server. The fault is in the server"
+    facts:
+      - { kind: package, text: "code.gitea.io/sdk/gitea v0.25.1 (golang, in usr/local/bin/deployer)" }
+      - { kind: os, text: "Debian GNU/Linux 13 (trixie), in container image acme/deployer:1.4" }
+      - { kind: command, text: "the container is started with: deployer serve" }
+      - { kind: exposure, text: "routes into the cluster lead to it (1), at a private address, so it can be reached from its own network. A tunnel could still lead to it from the internet" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

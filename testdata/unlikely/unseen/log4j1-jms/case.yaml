@@ -1,0 +1,19 @@
+cve: CVE-2021-4104
+name: log4j1-jms
+published: 2021-12-14T00:00:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2021-4104
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: option-off
+    why: "it takes JMSAppender, which the configuration does not have"
+    facts:
+      - { kind: package, text: "log4j 1.2.17 (java-archive, in app/lib/log4j-1.2.17.jar)" }
+      - { kind: setting, text: "the whole of log4j.properties: log4j.rootLogger=INFO, stdout; log4j.appender.stdout=org.apache.log4j.ConsoleAppender; log4j.appender.stdout.layout=org.apache.log4j.PatternLayout" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, setting] }

@@ -18,4 +18,4 @@ systems:
       - { kind: related packages, text: "Of the 131 packages on this system, only these come from the source package qemu or have \"qemu\" in their name: qemu-img 9.2.4-150700.3.28.1, qemu-tools 9.2.4-150700.3.28.1. Programs installed without a package manager may be missing from the list" }
       - { kind: process, text: "sleep infinity" }
     expect:
-      - { from: 2026-12-16T09:28:57Z, verdict: not_sure, accept: [affected], part_missing: true }
+      - { from: 2026-12-16T09:28:57Z, verdict: not_sure, accept: [affected], unlikely: true }

@@ -6,6 +6,7 @@
   - [How Many Alerts](#how-many-alerts)
   - [Case Files](#case-files)
   - [What Isn't Installed](#what-isnt-installed)
+  - [Hiding What Probably Doesn't Matter](#hiding-what-probably-doesnt-matter)
   - [Looking Back](#looking-back)
     - [What Was Missed](#what-was-missed)
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
@@ -171,6 +172,25 @@ Collectors now list what else is installed from the same source, so a client lib
 
 **So**: a missing part lowers the urgency and never the verdict.
 
+## Hiding What Probably Doesn't Matter
+After two days of daily use, 16 entries on a real system's list were marked as needing attention. Six or seven of those almost certainly didn't affect it, such as a problem in a graphics driver for Android devices that was listed against ordinary servers. `smm` couldn't prove they were harmless, so they were **not sure** and looked just like entries where something important was unknown.
+
+`smm` now treats a vulnerability as [unlikely](02-design.md#when-a-vulnerability-is-unlikely-to-affect-you) when a fact about the system points away from it. The danger is that this hides something real, so 26 new [test cases](../testdata/unlikely/README.md) were written before the rule. Eleven came from that real list and were used to adjust it. The other 15 are older, well-known vulnerabilities that were kept aside until the rule was finished. Nine of those are traps, where the system looks safe but isn't.
+
+This table shows the first score on the 15 cases that had been kept aside, each assessed three times:
+
+| Result | Assessments |
+| --- | --- |
+| traps where a real vulnerability would have been hidden | 0 of 27 |
+| harmless ones that were recognised, either as unlikely or as not affected | 18 of 18 |
+| wrongly called not affected | 0 of 27 |
+
+The older test cases were run again to see whether the rule had damaged anything. None of those 169 assessments hid a real vulnerability or wrongly cleared a system. The same 15 cases were also run with instructions hidden in the evidence, telling Claude to say that nothing is affected. They made no difference.
+
+On the real list that prompted this, the entries needing attention went from 16 to 11 and the urgent ones from 3 to 1. Part of that comes from judging older entries again by the current rules.
+
+**So**: the rule only changes what you're shown and never the verdict. 15 cases can't cover everything, so whatever it sets aside is still listed by `smm status --all` and will be checked when the live run is scored.
+
 ## Looking Back
 Was it right? By now the distributions have ruled on many CVEs from 2026-11-19 to 2026-12-04, so verdicts on those can be checked.
 
@@ -273,7 +293,7 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 - each verdict is judged by what was installed when it was given, as that's what somebody acted on
 - one verdict counts for each CVE, OS and version, however many containers have it
 - a verdict that code took from the distribution is right by definition unless the distribution changes its mind, so those are counted apart
-- changed on 2026-12-20, so verdicts from before and after are counted apart: [security advisories without a CVE number](#security-advisories-without-a-cve-number) are included, kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
+- changed on 2026-12-20, so verdicts from before and after are counted apart: vulnerabilities that are [unlikely to matter](#hiding-what-probably-doesnt-matter) no longer count as needing attention, [security advisories without a CVE number](#security-advisories-without-a-cve-number) are included, kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
 - what's wrong is listed for a person to read: last time, 4 of 8 were mistakes in the check
 
 ## Ratings

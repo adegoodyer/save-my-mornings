@@ -88,7 +88,7 @@ func judge(ctx context.Context, web *investigate.Web, systems []collect.Inventor
 				count["failed"]++
 				return
 			}
-			verdict, reason, quiet = a.Verdict, a.Reason, a.PartMissing
+			verdict, reason, quiet = a.Verdict, a.Reason, a.Unlikely
 		}
 		result := score(q.ruling, verdict)
 		mu.Lock()

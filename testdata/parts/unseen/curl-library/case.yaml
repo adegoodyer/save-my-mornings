@@ -17,4 +17,4 @@ systems:
       - { kind: related packages, text: "Of the 158 packages on this system, only these come from the source package curl or have \"curl\" in their name: libcurl4 7.88.1-10+deb12u3. Programs installed without a package manager may be missing from the list" }
       - { kind: process, text: "php-fpm is running" }
     expect:
-      - { from: 2023-10-18T03:52:00Z, verdict: affected, accept: [not_sure], part_missing: false }
+      - { from: 2023-10-18T03:52:00Z, verdict: affected, accept: [not_sure], unlikely: false }

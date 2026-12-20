@@ -62,6 +62,9 @@ const (
 	againLibraries = 7 * 24 * time.Hour
 	// longest is as far back as one check goes
 	longest = 60 * 24 * time.Hour
+	// revisited is how many open ones are judged again at a time when the rules have changed, as
+	// each takes a few Claude calls
+	revisited = 40
 	// refreshed is how many older ones are asked about again each time, to see if there's a fix
 	refreshed = 60
 )
@@ -254,6 +257,7 @@ type candidate struct {
 	record cve.Record
 	hits   [][]collect.Package // by position in found
 	only   []int
+	again  bool // only because the rules changed
 	forced bool // a system is looked at again whatever was said before
 }
 
@@ -336,8 +340,12 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 			}
 		}
 	}
-	out = append(out, k.refresh(ctx, k.oldest(have))...)
-	return out, ctx.Err()
+	for _, c := range k.refresh(ctx, k.oldest(have)) {
+		have[c.record.CVEMetadata.CVEID] = true
+		out = append(out, c)
+	}
+	// last, so that what's new goes first if the day's calls run out
+	return append(out, k.revisit(ctx, have)...), ctx.Err()
 }
 
 // sort keeps what followed projects say about CVEs and gives the advisories that have none.
@@ -572,6 +580,62 @@ func (k *checking) changed() []string {
 	return out
 }
 
+// ownRules changes when code judges in another way: who can reach a system, how urgent that makes
+// it or what's said about the system. Raise it with any such change.
+const ownRules = 2
+
+func rules() string { return fmt.Sprintf("%d-%s", ownRules, assess.Rules()) }
+
+// revisit gives open verdicts that were reached by other rules, the most urgent first.
+func (k *checking) revisit(ctx context.Context, already map[string]bool) []candidate {
+	rank := []assess.Urgency{assess.Urgent, assess.Soon, assess.Later}
+	worst := map[string]int{}
+	var ids []string
+	for id, systems := range k.current {
+		if already[id] || k.known[id].Rules == rules() {
+			continue
+		}
+		for _, v := range systems {
+			if !v.Open() || k.down[v.Source] {
+				continue
+			}
+			if _, seen := worst[id]; !seen {
+				ids, worst[id] = append(ids, id), len(rank)
+			}
+			if i := slices.Index(rank, v.Urgency); i >= 0 {
+				worst[id] = min(worst[id], i)
+			}
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int { return cmp.Or(worst[a]-worst[b], strings.Compare(b, a)) })
+	if len(ids) > revisited {
+		ids = ids[:revisited]
+	}
+	var out []candidate
+	var mu sync.Mutex
+	each(ids, 8, func(id string) {
+		r, err := k.Sources.Record(ctx, id)
+		if err != nil {
+			return // next time
+		}
+		c := candidate{record: r, hits: perSystem(len(k.found), k.about(r)), again: true}
+		for i, f := range k.found {
+			if v, ok := k.current[id][f.Name]; ok && v.Open() && (len(c.hits[i]) > 0 || match.IsKernel(r) && f.Kernel != nil) {
+				c.only = append(c.only, i)
+			}
+		}
+		if len(c.only) > 0 {
+			mu.Lock()
+			defer mu.Unlock()
+			out = append(out, c)
+		}
+	})
+	if len(out) > 0 {
+		k.Say("judging %s again, as the rules have changed", count(len(out), "open one"))
+	}
+	return out
+}
+
 // oldest gives open CVEs that nobody has asked the distributions about for the longest, at
 // least a day.
 func (k *checking) oldest(already map[string]bool) []string {
@@ -769,19 +833,36 @@ func (k *checking) keep(ctx context.Context, c candidate, r Report, file investi
 			why = w
 		}
 	}
-	changed, err := k.st.Save(ctx, store.CVE{ID: id, Title: r.Title, Published: r.Published, Exploit: r.Exploit, Record: fingerprint(c.record)}, out, time.Now())
+	says := store.CVE{ID: id, Title: r.Title, Published: r.Published, Exploit: r.Exploit, Record: fingerprint(c.record), Again: c.again}
+	if why == "" && k.all(id, out) {
+		says.Rules = rules()
+	}
+	changed, err := k.st.Save(ctx, says, out, time.Now())
 	if err != nil {
 		return err
+	}
+	if c.again { // better rules are only news when something turns out to be worse
+		changed = slices.DeleteFunc(changed, func(v store.Verdict) bool { return !v.WorseThan(k.current[id][v.System]) })
 	}
 	k.mu.Lock()
 	k.out.Changed = append(k.out.Changed, changed...)
 	k.out.Matched++
 	k.out.Assessed += len(r.Verdicts)
 	k.mu.Unlock()
-	if why != "" && ctx.Err() == nil {
+	if why != "" && ctx.Err() == nil && !c.again { // there's a verdict already
 		return k.st.Pend(ctx, id, why, k.o.Now)
 	}
 	return nil
+}
+
+// all reports whether every open verdict on a CVE is among the new ones.
+func (k *checking) all(id string, now []store.Verdict) bool {
+	for name, v := range k.current[id] {
+		if v.Open() && !k.down[v.Source] && !slices.ContainsFunc(now, func(n store.Verdict) bool { return n.System == name }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (k *checking) gap(s string) {

@@ -279,7 +279,7 @@ func (p *page) verdict(v triage.Verdict) {
 	case assess.Unrelated:
 		mark, colour, what = "✓", green, "other software"
 	case assess.NotSure:
-		if v.PartMissing {
+		if v.Unlikely {
 			what = "unlikely"
 		}
 	}

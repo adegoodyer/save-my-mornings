@@ -17,4 +17,4 @@ systems:
       - { kind: package, text: "samba-libs 2:4.13.13+dfsg-1~deb11u2 (deb package, on debian 11.2, from source package samba)" }
       - { kind: related packages, text: "Of the 305 packages on this system, only these come from the source package samba or have \"samba\" in their name: libwbclient0 2:4.13.13+dfsg-1~deb11u2, samba-libs 2:4.13.13+dfsg-1~deb11u2. Programs installed without a package manager may be missing from the list" }
     expect:
-      - { from: 2022-02-21T14:30:12Z, verdict: not_sure, accept: [affected], part_missing: true }
+      - { from: 2022-02-21T14:30:12Z, verdict: not_sure, accept: [affected], unlikely: true }

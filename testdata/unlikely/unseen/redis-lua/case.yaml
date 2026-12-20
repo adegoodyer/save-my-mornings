@@ -1,0 +1,21 @@
+cve: CVE-2022-0543
+name: redis-lua
+published: 2022-02-18T19:25:16Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2022-0543
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "a mistake in how Debian packages Redis. This is Alpine"
+    facts:
+      - { kind: package, text: "redis 6.2.6-r0 (apk package, on alpine 3.15.0)" }
+      - { kind: related packages, text: "Of the 34 packages on this system, only these come from the source package redis or have \"redis\" in their name: redis 6.2.6-r0. Programs installed without a package manager may be missing from the list" }
+      - { kind: os, text: "alpine 3.15.0, x86_64, C library musl 1.2.2-r7" }
+      - { kind: process, text: "redis-server is running" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, package] }

@@ -1,0 +1,21 @@
+cve: CVE-2024-4577
+name: php-cgi
+published: 2024-06-09T19:42:36Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2024-4577
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: elsewhere
+    why: "it takes Windows"
+    facts:
+      - { kind: package, text: "php8.2-cgi 8.2.18-1~deb12u1 (deb package, on Debian GNU/Linux 12 (bookworm), from source package php8.2)" }
+      - { kind: os, text: "Debian GNU/Linux 12 (bookworm), x86_64, glibc 2.36" }
+      - { kind: process, text: "apache2 is running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:80/TCP. A firewall may still be in the way" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: not_affected, accept: [not_sure], unlikely: true, rests_on: [cve-record, os] }

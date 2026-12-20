@@ -1,0 +1,20 @@
+cve: CVE-2021-4034
+name: pkexec
+published: 2022-01-28T00:00:00Z
+
+documents:
+  - id: cve-record
+    trust: vendor
+    url: https://www.cve.org/CVERecord?id=CVE-2021-4034
+    versions:
+      - { at: 2026-12-20T09:00:00Z, file: cve.json }
+
+systems:
+  - name: there
+    why: "the service is stopped, but pkexec is a program that anyone can start"
+    facts:
+      - { kind: package, text: "policykit-1 0.105-26ubuntu1.1 (deb package, on Ubuntu 20.04.3 LTS)" }
+      - { kind: process, text: "polkitd is not running" }
+      - { kind: exposure, text: "listens on 0.0.0.0:22/TCP. A firewall may still be in the way" }
+    expect:
+      - { from: 2026-12-20T09:00:00Z, verdict: affected, accept: [not_sure], unlikely: false }
