@@ -464,6 +464,17 @@ func (p *page) item(i Item) {
 	if len(i.Back) > 0 {
 		p.wrapped("   ", "It was muted, but "+strings.Join(i.Back, " and "))
 	}
+	for _, e := range []assess.Exploit{assess.Confirmed, assess.Likely} {
+		var with []string
+		for _, v := range i.Verdicts {
+			if v.Exploit == e && !slices.Contains(with, v.CVE) {
+				with = append(with, v.CVE)
+			}
+		}
+		if len(with) > 0 {
+			p.wrapped("   "+p.paint(red, "Exploit "+string(e)+": "), few(with, 4))
+		}
+	}
 	p.wrapped("   ", i.Reason)
 	if i.Fix != "" {
 		p.wrapped("   "+p.paint(bold, "Fix: "), i.Fix)

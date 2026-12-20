@@ -43,7 +43,7 @@ Version scanners help but a version number often isn't enough to tell you whethe
   <img alt="By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated" src="docs/images/triage-light.svg">
 </picture>
 
-It uses Claude, Anthropic's AI model, to research vulnerabilities and weigh up the evidence much faster than a person could. Claude is only used where judgement is needed. Anything that can be done reliably in ordinary code is done that way, including checking Claude's answers. These are the steps it goes through:
+It uses Claude, Anthropic's AI model, to research vulnerabilities and weigh up the evidence much faster than a person could. You can use the Claude plan you already have, so [there's no need for an API key or credits](#which-claude-account-it-uses). Claude is only used where judgement is needed. Anything that can be done reliably in ordinary code is done that way, including checking Claude's answers. These are the steps it goes through:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
@@ -128,7 +128,7 @@ Run `smm <command> --help` for the options each one takes.
 There's no release yet but you can install the current version with Go. You'll need:
 
 - [Go](https://go.dev/doc/install)
-- [Claude Code](https://code.claude.com/docs), logged in to your account, because `smm` uses it to talk to Claude
+- [Claude Code](https://code.claude.com/docs), logged in to your Claude plan, because `smm` uses it to talk to Claude. You [don't need an API key](#which-claude-account-it-uses)
 - [Syft](https://github.com/anchore/syft), if you want to check container images or repositories
 - `kubectl`, if you want to check Kubernetes clusters
 
@@ -158,6 +158,16 @@ smm explain CVE-2021-44228 ssh:web1 nginx:1.29
 
 The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
 
+### Which Claude Account It Uses
+`smm` asks Claude its questions through Claude Code, using the account you're already logged in to there. It works with a Pro, Max, Ultra, Team or Enterprise plan. What it uses counts towards the normal limits of your plan, in the same way as using Claude Code yourself, so there's no API key to create and no credits to buy. If you reach your plan's limits, `smm` lists what it couldn't assess and continues with it in a later check. The exception is if you've turned on extra paid usage for your Claude account, which it would then use.
+
+How much it uses depends on how many systems you have and what's been published. With one Kubernetes cluster, a server and a laptop, the first check asked 364 questions and a normal morning takes between 0 and 60. Each check tells you how many it asked and you can [set a limit](docs/configuration.md#settings) if you need one.
+
+If you'd rather pay for what you use, Claude Code also accepts an API key from the [Claude Console](https://platform.claude.com) in the `ANTHROPIC_API_KEY` environment variable. It can use Claude through Amazon Bedrock, Google Cloud and Microsoft Foundry too. `smm` uses whatever Claude Code is set up with, but so far it has only been tested with a plan.
+
+> [!WARNING]
+> If `ANTHROPIC_API_KEY` is set when you run `smm`, Claude Code uses that key and you're charged for it, even if you're logged in to a plan. To use your plan, run `unset ANTHROPIC_API_KEY` first. The [Claude Code documentation](https://code.claude.com/docs/en/authentication) explains the order in which it chooses an account.
+
 ### Asking Questions in Claude Code
 If you use Claude Code, you can ask about your vulnerabilities in plain English instead of reading through the output. Install the plugin by typing this into Claude Code:
 
@@ -165,11 +175,21 @@ If you use Claude Code, you can ask about your vulnerabilities in plain English 
 /plugin install smm --marketplace adegoodyer/save-my-mornings
 ```
 
+You can do the same from a terminal:
+
+```bash
+claude plugin marketplace add adegoodyer/save-my-mornings
+claude plugin install smm@save-my-mornings
+```
+
 You can then ask things like these in any session:
 
-- What should I fix first?
+- Which CVEs affect my infrastructure?
+- Are any of my systems vulnerable to a known exploit?
+- Which vulnerabilities need fixing first and which have no fix yet?
+- Is anything that's open to the internet vulnerable?
 - Why is nginx on the shop marked urgent?
-- I read about CVE-2021-44228. Do we need to worry about it?
+- I read about CVE-2021-44228. Does it affect us?
 
 Claude Code asks for your permission the first time. The answers come from what `smm` has already found, so they're quick and don't start a new check. [How Claude is used](docs/claude.md#asking-questions-in-chat) explains what it's allowed to do.
 

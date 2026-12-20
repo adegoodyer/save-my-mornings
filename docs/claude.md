@@ -128,7 +128,7 @@ The answers were tested on made-up systems with questions people are likely to a
 | investigating | a CVE number, its record and public pages about it | - | anything about your systems |
 | assessing | the case file, the matched package and version, facts that bear on it, including a few [named settings](02-design.md#settings-of-programs-in-a-cluster) | code around where the package is used | logins, passwords, your other systems, other profiles |
 
-- it goes to your Claude account, under that account's terms
+- it goes to your Claude account, under that account's terms. That's [the plan you're logged in to](../README.md#which-claude-account-it-uses), unless you've given Claude Code an API key
 - **on a personal plan**, look at the "help improve Claude" setting. When it's on, what you send can be used for training and kept for 5 years, not 30 days ([data usage](https://code.claude.com/docs/en/data-usage))
 - for an employer's systems, use their account and get their approval
 - `smm sources suggest` sends Claude the names of the public container images and programs you run so that it can find the GitHub project behind each one. It never sends the names of your systems or of images from a private registry
