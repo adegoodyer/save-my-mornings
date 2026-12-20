@@ -38,11 +38,17 @@ Version scanners help but a version number often isn't enough to tell you whethe
 ## The Solution
 `smm` does the investigation for you and leaves the fix in your hands. This diagram compares dealing with a vulnerability by hand with using `smm`:
 
-![By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated](docs/images/triage.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/triage-dark.svg">
+  <img alt="By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated" src="docs/images/triage-light.svg">
+</picture>
 
 It uses Claude, Anthropic's AI model, to research vulnerabilities and weigh up the evidence much faster than a person could. Claude is only used where judgement is needed. Anything that can be done reliably in ordinary code is done that way, including checking Claude's answers. These are the steps it goes through:
 
-![Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you](docs/images/how-it-works.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img alt="Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you" src="docs/images/how-it-works-light.svg">
+</picture>
 
 Each system ends up with one of three verdicts:
 
@@ -57,7 +63,10 @@ A system is never reported as safe just because nothing was found.
 ## Architecture
 You can use `smm` by itself from your own machine, where the command-line tool does everything in one go. For continuous monitoring, the plan is to split the same work between a server and a set of collectors:
 
-![Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI](docs/images/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img alt="Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI" src="docs/images/architecture-light.svg">
+</picture>
 
 | Component | Purpose | Installed with |
 | --- | --- | --- |
@@ -78,11 +87,17 @@ Alerts are sent as soon as a system is affected, without waiting for an exploit 
 ## Workflows
 There are three ways to use `smm`, depending on whether you want to check for anything new, look into one vulnerability or be told when something needs your attention. The third needs the server, so it isn't available yet.
 
-![Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack](docs/images/workflows.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
+  <img alt="Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack" src="docs/images/workflows-light.svg">
+</picture>
 
 This is what it looks like to check a single vulnerability on three systems:
 
-![smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog's PHP version](docs/images/explain.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/explain-dark.svg">
+  <img alt="smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog's PHP version" src="docs/images/explain-light.svg">
+</picture>
 
 The shop needs upgrading and the monitor doesn't have PHP, so there's nothing to do there. `smm` can't tell which PHP version the blog uses, so it offers to look inside the blog's container image to find out.
 

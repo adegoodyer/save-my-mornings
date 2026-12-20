@@ -56,7 +56,10 @@ Claude is only used where judgement is needed. Everything that can be done relia
 ## Timeline
 This timeline shows the whole example, with the colours showing who or what carried out each step. The sections after it go through the steps in the same order.
 
-![Timeline of the example. Overnight, between 02:10 and 03:02, the vulnerability is published, matched, researched, assessed and an alert is sent. The next morning the wiki is checked at 07:30 and the shop is upgraded at 08:15. Two days later attacks begin, but nothing is affected any more](images/walkthrough.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/walkthrough-dark.svg">
+  <img alt="Timeline of the example. Overnight, between 02:10 and 03:02, the vulnerability is published, matched, researched, assessed and an alert is sent. Later that morning the wiki is checked at 07:30 and the shop is upgraded at 08:15. Two days later attacks begin, but nothing is affected any more" src="images/walkthrough-light.svg">
+</picture>
 
 The alert goes out 52 minutes after the vulnerability is published, without anyone having to be awake. Most of that time is spent waiting for the next hourly run and the work itself takes about two minutes.
 

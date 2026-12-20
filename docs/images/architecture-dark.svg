@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="480" viewBox="0 0 880 480" role="img" aria-label="Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI"><title>Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI</title><style>
+  .bg{fill:#151b23;stroke:#3d444d} .card{fill:#232a33;stroke:#4b545f} .box{fill:#171d25;stroke:#3d444d} .hi{fill:#123a66;stroke:#4493f8}
+  .t{fill:#f0f6fc} .m{fill:#b1bac4} .ln{stroke:#8b949e;fill:none} .ah{fill:#8b949e}
+  .ok{fill:#56d364} .warn{fill:#e3b341} .bad{fill:#ff8e86} .acc{fill:#79c0ff} .neu{fill:#b1bac4}
+  .okb{fill:#16381f} .warnb{fill:#3d2e0a} .badb{fill:#4a1c1f} .neub{fill:#343d48} .accb{fill:#0b2748}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="479" rx="10"/>
+<text class="t xl" x="24" y="36" text-anchor="start">How the parts of smm fit together</text>
+<g transform="translate(0 34)">
+<rect class="card" x="24" y="24" width="226" height="268" rx="8"/>
+<text class="t xl" x="40" y="54" text-anchor="start">Collectors</text>
+<text class="m s" x="40" y="75" text-anchor="start">report what you run</text>
+<rect class="box" x="40" y="94" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="115" text-anchor="start">Servers and VMs</text>
+<text class="m s" x="52" y="134" text-anchor="start">packages, kernel, modules</text>
+<rect class="box" x="40" y="156" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="177" text-anchor="start">Clusters</text>
+<text class="m s" x="52" y="196" text-anchor="start">images, what&#x27;s public</text>
+<rect class="box" x="40" y="218" width="194" height="52" rx="6"/>
+<text class="t h" x="52" y="239" text-anchor="start">Cluster nodes</text>
+<text class="m s" x="52" y="258" text-anchor="start">kernel, modules, CPU</text>
+<rect class="card" x="24" y="324" width="226" height="64" rx="8"/>
+<text class="t h" x="40" y="351" text-anchor="start">Package lists</text>
+<text class="m s" x="40" y="371" text-anchor="start">for systems with no collector</text>
+<path class="ln" d="M250 112 L322 112" stroke-width="1.5"/>
+<polygon class="ah" points="322,112 314,107 314,117"/>
+<text class="m s" x="286" y="102" text-anchor="middle">facts</text>
+<path class="ln" d="M322 192 L250 192" stroke-width="1.5"/>
+<polygon class="ah" points="250,192 258,187 258,197"/>
+<text class="m s" x="286" y="182" text-anchor="middle">check this</text>
+<path class="ln" d="M250 356 L286 356 L286 262 L322 262" stroke-width="1.5"/>
+<polygon class="ah" points="322,262 314,257 314,267"/>
+<rect class="card" x="322" y="24" width="226" height="268" rx="8"/>
+<text class="t xl" x="338" y="54" text-anchor="start">Server</text>
+<text class="m s" x="338" y="75" text-anchor="start">connects everything</text>
+<rect class="box" x="338" y="94" width="194" height="52" rx="6"/>
+<text class="t h" x="350" y="115" text-anchor="start">Matches</text>
+<text class="m s" x="350" y="134" text-anchor="start">new CVEs to what you run</text>
+<rect class="box" x="338" y="156" width="194" height="52" rx="6"/>
+<text class="t h" x="350" y="177" text-anchor="start">Checks</text>
+<text class="m s" x="350" y="196" text-anchor="start">what Claude says</text>
+<rect class="box" x="338" y="218" width="194" height="52" rx="6"/>
+<text class="t h" x="350" y="239" text-anchor="start">Alerts</text>
+<text class="m s" x="350" y="258" text-anchor="start">when you need to act</text>
+<rect class="hi" x="322" y="324" width="226" height="64" rx="8"/>
+<text class="t h" x="435" y="351" text-anchor="middle">Assessor</text>
+<text class="m s" x="435" y="371" text-anchor="middle">Claude, gives the verdict</text>
+<path class="ln" d="M417 292 L417 324" stroke-width="1.5"/>
+<polygon class="ah" points="417,324 412,316 422,316"/>
+<path class="ln" d="M453 324 L453 292" stroke-width="1.5"/>
+<polygon class="ah" points="453,292 448,300 458,300"/>
+<rect class="hi" x="632" y="24" width="224" height="80" rx="8"/>
+<text class="t h" x="744" y="56" text-anchor="middle">Investigator</text>
+<text class="m s" x="744" y="77" text-anchor="middle">code and Claude</text>
+<path class="ln" d="M548 52 L632 52" stroke-width="1.5"/>
+<polygon class="ah" points="632,52 624,47 624,57"/>
+<text class="m s" x="590" y="43" text-anchor="middle">CVE</text>
+<path class="ln" d="M632 84 L548 84" stroke-width="1.5"/>
+<polygon class="ah" points="548,84 556,79 556,89"/>
+<text class="m s" x="590" y="101" text-anchor="middle">case file</text>
+<rect class="card" x="632" y="136" width="224" height="56" rx="8"/>
+<text class="t h" x="744" y="160" text-anchor="middle">Public sources</text>
+<text class="m s" x="744" y="179" text-anchor="middle">vendors, CISA, GitHub, research</text>
+<path class="ln" d="M744 136 L744 104" stroke-width="1.5"/>
+<polygon class="ah" points="744,104 739,112 749,112"/>
+<rect class="card" x="632" y="226" width="224" height="64" rx="8"/>
+<text class="t h" x="744" y="253" text-anchor="middle">Slack</text>
+<text class="m s" x="744" y="273" text-anchor="middle">only when you need to act</text>
+<rect class="card" x="632" y="324" width="224" height="64" rx="8"/>
+<text class="t h" x="744" y="351" text-anchor="middle">CLI on your machine</text>
+<text class="m s" x="744" y="371" text-anchor="middle">shows why. Works alone too</text>
+<path class="ln" d="M548 258 L632 258" stroke-width="1.5"/>
+<polygon class="ah" points="632,258 624,253 624,263"/>
+<path class="ln" d="M548 278 L590 278 L590 356" stroke-width="1.5"/>
+<path class="ln" d="M590 356 L632 356" stroke-width="1.5"/>
+<polygon class="ah" points="632,356 624,351 624,361"/>
+<path class="ln" d="M590 300 L590 278 L548 278" stroke-width="1.5"/>
+<polygon class="ah" points="548,278 556,273 556,283"/>
+</g>
+<rect class="card" x="24" y="447" width="14" height="14" rx="4"/>
+<text class="m s" x="46" y="458.5" text-anchor="start">ordinary code and other services</text>
+<rect class="hi" x="283.2" y="447" width="14" height="14" rx="4"/>
+<text class="m s" x="305.2" y="458.5" text-anchor="start">uses Claude</text>
+</svg>

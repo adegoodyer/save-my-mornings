@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="338" viewBox="0 0 880 338" role="img" aria-label="Evidence goes to the assessor: Claude, with no tools. Code checks the quotes in its answer. The verdict is affected, not affected or not sure"><title>Evidence goes to the assessor: Claude, with no tools. Code checks the quotes in its answer. The verdict is affected, not affected or not sure</title><style>
+  .bg{fill:#eef2f6;stroke:#c4cdd6} .card{fill:#ffffff;stroke:#afb8c1} .box{fill:#f3f6f9;stroke:#d0d7de} .hi{fill:#d3ecff;stroke:#2f81d6}
+  .t{fill:#1f2328} .m{fill:#4a535d} .ln{stroke:#6e7781;fill:none} .ah{fill:#6e7781}
+  .ok{fill:#116329} .warn{fill:#7d4e00} .bad{fill:#b3141f} .acc{fill:#0757ba} .neu{fill:#4a535d}
+  .okb{fill:#c5f2d0} .warnb{fill:#ffeba3} .badb{fill:#ffd5d2} .neub{fill:#e0e6ec} .accb{fill:#ffffff}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="337" rx="10"/>
+<text class="t xl" x="24" y="36" text-anchor="start">How Claude&#x27;s answers are checked</text>
+<g transform="translate(0 34)">
+<rect class="card" x="24" y="24" width="214" height="222" rx="8"/>
+<text class="t xl" x="40" y="52" text-anchor="start">Evidence</text>
+<text class="acc mono" x="40" y="85" text-anchor="start">E1</text>
+<text class="t" x="72" y="85" text-anchor="start">advisory</text>
+<text class="acc mono" x="40" y="117" text-anchor="start">E2</text>
+<text class="t" x="72" y="117" text-anchor="start">exploit status</text>
+<text class="acc mono" x="40" y="149" text-anchor="start">E3</text>
+<text class="t" x="72" y="149" text-anchor="start">installed version</text>
+<text class="acc mono" x="40" y="181" text-anchor="start">E4</text>
+<text class="t" x="72" y="181" text-anchor="start">settings</text>
+<text class="acc mono" x="40" y="213" text-anchor="start">E5</text>
+<text class="t" x="72" y="213" text-anchor="start">who can reach it</text>
+<path class="ln" d="M238 135 L274 135" stroke-width="1.5"/>
+<polygon class="ah" points="274,135 266,130 266,140"/>
+<rect class="hi" x="274" y="60" width="176" height="150" rx="8"/>
+<text class="t xl" x="362" y="92" text-anchor="middle">Assessor</text>
+<text class="m s" x="362" y="124" text-anchor="middle">Claude, with no tools,</text>
+<text class="m s" x="362" y="146" text-anchor="middle">answers four questions,</text>
+<text class="m s" x="362" y="168" text-anchor="middle">with a quote for each</text>
+<path class="ln" d="M450 135 L486 135" stroke-width="1.5"/>
+<polygon class="ah" points="486,135 478,130 478,140"/>
+<rect class="card" x="486" y="60" width="176" height="150" rx="8"/>
+<text class="t xl" x="574" y="92" text-anchor="middle">Code checks</text>
+<text class="m s" x="574" y="124" text-anchor="middle">is the quote real?</text>
+<text class="m s" x="574" y="146" text-anchor="middle">right kind of evidence?</text>
+<text class="m s" x="574" y="168" text-anchor="middle">trusted source?</text>
+<path class="ln" d="M662 135 L684 135" stroke-width="1.5"/>
+<path class="ln" d="M684 69 L684 201" stroke-width="1.5"/>
+<path class="ln" d="M684 69 L706 69" stroke-width="1.5"/>
+<polygon class="ah" points="706,69 698,64 698,74"/>
+<rect class="badb" x="706" y="54" width="150" height="30" rx="15"/>
+<text class="bad h s" x="781.0" y="73.5" text-anchor="middle">affected</text>
+<path class="ln" d="M684 135 L706 135" stroke-width="1.5"/>
+<polygon class="ah" points="706,135 698,130 698,140"/>
+<rect class="okb" x="706" y="120" width="150" height="30" rx="15"/>
+<text class="ok h s" x="781.0" y="139.5" text-anchor="middle">not affected</text>
+<path class="ln" d="M684 201 L706 201" stroke-width="1.5"/>
+<polygon class="ah" points="706,201 698,196 698,206"/>
+<rect class="warnb" x="706" y="186" width="150" height="30" rx="15"/>
+<text class="warn h s" x="781.0" y="205.5" text-anchor="middle">not sure</text>
+<text class="m s" x="781" y="234" text-anchor="middle">also if a check fails</text>
+</g>
+<rect class="card" x="24" y="305" width="14" height="14" rx="4"/>
+<text class="m s" x="46" y="316.5" text-anchor="start">ordinary code and data</text>
+<rect class="hi" x="217.2" y="305" width="14" height="14" rx="4"/>
+<text class="m s" x="239.2" y="316.5" text-anchor="start">uses Claude</text>
+</svg>

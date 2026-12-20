@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="274" viewBox="0 0 880 274" role="img" aria-label="By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated"><title>By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated</title><style>
+  .bg{fill:#151b23;stroke:#3d444d} .card{fill:#232a33;stroke:#4b545f} .box{fill:#171d25;stroke:#3d444d} .hi{fill:#123a66;stroke:#4493f8}
+  .t{fill:#f0f6fc} .m{fill:#b1bac4} .ln{stroke:#8b949e;fill:none} .ah{fill:#8b949e}
+  .ok{fill:#56d364} .warn{fill:#e3b341} .bad{fill:#ff8e86} .acc{fill:#79c0ff} .neu{fill:#b1bac4}
+  .okb{fill:#16381f} .warnb{fill:#3d2e0a} .badb{fill:#4a1c1f} .neub{fill:#343d48} .accb{fill:#0b2748}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="273" rx="10"/>
+<text class="t xl" x="24" y="36" text-anchor="start">Dealing with a new vulnerability</text>
+<g transform="translate(0 34)">
+<text class="t h" x="24" y="66" text-anchor="start">By hand</text>
+<text class="m s" x="24" y="84" text-anchor="start">for each one</text>
+<text class="t h" x="24" y="150" text-anchor="start">With smm</text>
+<text class="m s" x="24" y="168" text-anchor="start">for each one</text>
+<rect class="card" x="130" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="195" y="62" text-anchor="middle">Read</text>
+<text class="m s" x="195" y="81" text-anchor="middle">the advisory</text>
+<rect class="card" x="279" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="344" y="62" text-anchor="middle">Find</text>
+<text class="m s" x="344" y="81" text-anchor="middle">where it runs</text>
+<path class="ln" d="M260 66 L279 66" stroke-width="1.5"/>
+<polygon class="ah" points="279,66 271,61 271,71"/>
+<rect class="card" x="428" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="493" y="62" text-anchor="middle">Check</text>
+<text class="m s" x="493" y="81" text-anchor="middle">version, settings</text>
+<path class="ln" d="M409 66 L428 66" stroke-width="1.5"/>
+<polygon class="ah" points="428,66 420,61 420,71"/>
+<rect class="card" x="577" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="642" y="62" text-anchor="middle">Decide</text>
+<text class="m s" x="642" y="81" text-anchor="middle">is it exposed?</text>
+<path class="ln" d="M558 66 L577 66" stroke-width="1.5"/>
+<polygon class="ah" points="577,66 569,61 569,71"/>
+<rect class="card" x="726" y="38" width="130" height="56" rx="8"/>
+<text class="t h" x="791" y="62" text-anchor="middle">Fix</text>
+<text class="m s" x="791" y="81" text-anchor="middle">patch or mitigate</text>
+<path class="ln" d="M707 66 L726 66" stroke-width="1.5"/>
+<polygon class="ah" points="726,66 718,61 718,71"/>
+<rect class="hi" x="130" y="122" width="577" height="56" rx="8"/>
+<text class="t h" x="418.5" y="146" text-anchor="middle">Automated</text>
+<text class="m s" x="418.5" y="165" text-anchor="middle">a verdict for every system, with the evidence and the fix</text>
+<path class="ln" d="M707 150 L726 150" stroke-width="1.5"/>
+<polygon class="ah" points="726,150 718,145 718,155"/>
+<rect class="card" x="726" y="122" width="130" height="56" rx="8"/>
+<text class="t h" x="791" y="146" text-anchor="middle">Fix</text>
+<text class="m s" x="791" y="165" text-anchor="middle">patch or mitigate</text>
+</g>
+<rect class="card" x="24" y="241" width="14" height="14" rx="4"/>
+<text class="m s" x="46" y="252.5" text-anchor="start">done by you</text>
+<rect class="hi" x="144.6" y="241" width="14" height="14" rx="4"/>
+<text class="m s" x="166.6" y="252.5" text-anchor="start">done by smm</text>
+</svg>

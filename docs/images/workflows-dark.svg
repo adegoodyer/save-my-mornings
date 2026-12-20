@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="344" viewBox="0 0 880 344" role="img" aria-label="Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack"><title>Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack</title><style>
+  .bg{fill:#151b23;stroke:#3d444d} .card{fill:#232a33;stroke:#4b545f} .box{fill:#171d25;stroke:#3d444d} .hi{fill:#123a66;stroke:#4493f8}
+  .t{fill:#f0f6fc} .m{fill:#b1bac4} .ln{stroke:#8b949e;fill:none} .ah{fill:#8b949e}
+  .ok{fill:#56d364} .warn{fill:#e3b341} .bad{fill:#ff8e86} .acc{fill:#79c0ff} .neu{fill:#b1bac4}
+  .okb{fill:#16381f} .warnb{fill:#3d2e0a} .badb{fill:#4a1c1f} .neub{fill:#343d48} .accb{fill:#0b2748}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="343" rx="10"/>
+<text class="t xl" x="24" y="36" text-anchor="start">Three ways to use smm</text>
+<g transform="translate(0 34)">
+<text class="t h" x="24" y="55" text-anchor="start">Daily check</text>
+<text class="m s" x="24" y="74" text-anchor="start">local CLI</text>
+<rect class="hi" x="150" y="24" width="163" height="68" rx="8"/>
+<text class="t mono h" x="231.5" y="55" text-anchor="middle">smm check</text>
+<text class="m s" x="231.5" y="74" text-anchor="middle">finds what&#x27;s new</text>
+<rect class="card" x="331" y="24" width="163" height="68" rx="8"/>
+<text class="t h" x="412.5" y="55" text-anchor="middle">Verdicts</text>
+<text class="m s" x="412.5" y="74" text-anchor="middle">for each system</text>
+<path class="ln" d="M313 58 L331 58" stroke-width="1.5"/>
+<polygon class="ah" points="331,58 323,53 323,63"/>
+<rect class="card" x="512" y="24" width="163" height="68" rx="8"/>
+<text class="t h" x="593.5" y="55" text-anchor="middle">Fix</text>
+<text class="m s" x="593.5" y="74" text-anchor="middle">patch or mitigate</text>
+<path class="ln" d="M494 58 L512 58" stroke-width="1.5"/>
+<polygon class="ah" points="512,58 504,53 504,63"/>
+<rect class="hi" x="693" y="24" width="163" height="68" rx="8"/>
+<text class="t mono h" x="774.5" y="55" text-anchor="middle">smm explain CVE</text>
+<text class="m s" x="774.5" y="74" text-anchor="middle">confirms the fix</text>
+<path class="ln" d="M675 58 L693 58" stroke-width="1.5"/>
+<polygon class="ah" points="693,58 685,53 685,63"/>
+<text class="t h" x="24" y="135" text-anchor="start">One CVE</text>
+<text class="m s" x="24" y="154" text-anchor="start">CLI or server</text>
+<rect class="hi" x="150" y="104" width="163" height="68" rx="8"/>
+<text class="t mono h" x="231.5" y="135" text-anchor="middle">smm explain CVE</text>
+<text class="m s" x="231.5" y="154" text-anchor="middle">any published CVE</text>
+<rect class="card" x="331" y="104" width="163" height="68" rx="8"/>
+<text class="t h" x="412.5" y="135" text-anchor="middle">Not sure?</text>
+<text class="m s" x="412.5" y="154" text-anchor="middle">smm offers to look</text>
+<path class="ln" d="M313 138 L331 138" stroke-width="1.5"/>
+<polygon class="ah" points="331,138 323,133 323,143"/>
+<rect class="card" x="512" y="104" width="163" height="68" rx="8"/>
+<text class="t h" x="593.5" y="135" text-anchor="middle">Verdict</text>
+<text class="m s" x="593.5" y="154" text-anchor="middle">evidence and fix</text>
+<path class="ln" d="M494 138 L512 138" stroke-width="1.5"/>
+<polygon class="ah" points="512,138 504,133 504,143"/>
+<rect class="card" x="693" y="104" width="163" height="68" rx="8"/>
+<text class="t h" x="774.5" y="135" text-anchor="middle">Fix</text>
+<text class="m s" x="774.5" y="154" text-anchor="middle">patch or mitigate</text>
+<path class="ln" d="M675 138 L693 138" stroke-width="1.5"/>
+<polygon class="ah" points="693,138 685,133 685,143"/>
+<text class="t h" x="24" y="215" text-anchor="start">Continuous</text>
+<text class="m s" x="24" y="234" text-anchor="start">server, collectors</text>
+<rect class="card" x="150" y="184" width="163" height="68" rx="8"/>
+<text class="t h" x="231.5" y="215" text-anchor="middle">Match found</text>
+<text class="m s" x="231.5" y="234" text-anchor="middle">server checks hourly</text>
+<rect class="card" x="331" y="184" width="163" height="68" rx="8"/>
+<text class="t h" x="412.5" y="215" text-anchor="middle">Slack alert</text>
+<text class="m s" x="412.5" y="234" text-anchor="middle">if action is needed</text>
+<path class="ln" d="M313 218 L331 218" stroke-width="1.5"/>
+<polygon class="ah" points="331,218 323,213 323,223"/>
+<rect class="hi" x="512" y="184" width="163" height="68" rx="8"/>
+<text class="t mono h" x="593.5" y="215" text-anchor="middle">smm explain CVE</text>
+<text class="m s" x="593.5" y="234" text-anchor="middle">shows the evidence</text>
+<path class="ln" d="M494 218 L512 218" stroke-width="1.5"/>
+<polygon class="ah" points="512,218 504,213 504,223"/>
+<rect class="card" x="693" y="184" width="163" height="68" rx="8"/>
+<text class="t h" x="774.5" y="215" text-anchor="middle">Fix</text>
+<text class="m s" x="774.5" y="234" text-anchor="middle">a collector confirms it</text>
+<path class="ln" d="M675 218 L693 218" stroke-width="1.5"/>
+<polygon class="ah" points="693,218 685,213 685,223"/>
+</g>
+<rect class="hi" x="24" y="311" width="14" height="14" rx="4"/>
+<text class="m s" x="46" y="322.5" text-anchor="start">a command you run</text>
+<rect class="card" x="184.2" y="311" width="14" height="14" rx="4"/>
+<text class="m s" x="206.2" y="322.5" text-anchor="start">what happens next</text>
+</svg>

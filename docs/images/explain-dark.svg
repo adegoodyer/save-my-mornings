@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="394" viewBox="0 0 880 394" role="img" aria-label="smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image"><title>smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP version isn&#x27;t known. The monitor doesn&#x27;t have PHP. It offers to look inside the blog&#x27;s image</title><style>
+  .bg{fill:#151b23;stroke:#3d444d} .card{fill:#232a33;stroke:#4b545f} .box{fill:#171d25;stroke:#3d444d} .hi{fill:#123a66;stroke:#4493f8}
+  .t{fill:#f0f6fc} .m{fill:#b1bac4} .ln{stroke:#8b949e;fill:none} .ah{fill:#8b949e}
+  .ok{fill:#56d364} .warn{fill:#e3b341} .bad{fill:#ff8e86} .acc{fill:#79c0ff} .neu{fill:#b1bac4}
+  .okb{fill:#16381f} .warnb{fill:#3d2e0a} .badb{fill:#4a1c1f} .neub{fill:#343d48} .accb{fill:#0b2748}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
+  .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
+  .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
+</style><rect class="bg" x="0.5" y="0.5" width="879" height="393" rx="10"/>
+<text class="t xl" x="24" y="36" text-anchor="start">Checking one vulnerability on three systems</text>
+<g transform="translate(0 34)">
+<rect class="card" x="16" y="18" width="848" height="326" rx="8"/>
+<text class="m mono" x="36" y="50" text-anchor="start">$</text>
+<text class="t mono h" x="54" y="50" text-anchor="start">smm explain CVE-2026-109618</text>
+<text class="t mono h" x="36" y="82" text-anchor="start">CVE-2026-109618: RCE via OOM corruption</text>
+<text class="t mono" x="36" y="102" text-anchor="start">Published 2026-10-21. Exploit confirmed</text>
+<text class="bad mono h" x="36" y="138" text-anchor="start">✗</text>
+<text class="t mono" x="60" y="138" text-anchor="start">shop</text>
+<text class="bad mono h" x="112.8" y="138" text-anchor="start">affected, urgent</text>
+<text class="m mono" x="60" y="158" text-anchor="start">PHP 7.3.33-34 is installed. The fix is in 7.3.33-35.</text>
+<text class="m mono" x="60" y="178" text-anchor="start">Fix: upgrade php7.3-fpm to 7.3.33-35, then rebuild the image.</text>
+<text class="warn mono h" x="36" y="204" text-anchor="start">?</text>
+<text class="t mono" x="60" y="204" text-anchor="start">blog</text>
+<text class="warn mono h" x="112.8" y="204" text-anchor="start">not sure</text>
+<text class="m mono" x="60" y="224" text-anchor="start">Its Dockerfile doesn&#x27;t say which PHP version gets installed.</text>
+<text class="ok mono h" x="36" y="250" text-anchor="start">✓</text>
+<text class="t mono" x="60" y="250" text-anchor="start">monitor</text>
+<text class="ok mono h" x="137.39999999999998" y="250" text-anchor="start">not installed</text>
+<text class="m mono" x="36" y="286" text-anchor="start">Checked 3 of 3 systems</text>
+<text class="acc mono" x="36" y="322" text-anchor="start">Which image is built from blog? smm can look inside it. [name:tag or Enter to skip]</text>
+</g>
+</svg>
