@@ -12,6 +12,7 @@
     - [What Was Missed](#what-was-missed)
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
     - [What the Assessor Said](#what-the-assessor-said)
+  - [Vulnerabilities in Libraries](#vulnerabilities-in-libraries)
   - [What a Check Costs](#what-a-check-costs)
   - [The Live Run](#the-live-run)
   - [Ratings](#ratings)
@@ -265,6 +266,26 @@ With the record only, as first published:
 - three more looked like false all-clears in the first score, but the check was wrong: it used Debian's ruling on PyPI's `pydantic`
 
 What this doesn't show: only 109 verdicts could be checked, as a distribution has to have ruled. Case files weren't tested. Other scanners miss things too, so what they all miss isn't counted.
+
+## Vulnerabilities in Libraries
+While running the [acceptance tests](03-user-acceptance-tests.md#what-the-tests-found), `smm` said that Log4Shell, a well-known vulnerability in the Java library Log4j, wasn't installed on an image that contains it. To find out how common that was, 1,153 vulnerabilities in libraries were checked on 2026-12-20. They come from GitHub's reviewed advisories, which give the exact name of each library affected. For each one, code pretended that the library was installed and asked whether `smm` would have connected the two.
+
+This table shows how many it recognised **before the fix**. "Recent" is from 2026-11-01 to 2026-12-18 and "older" is from November 2021 to April 2022. Each has two columns because `smm` uses Syft to list the software in images and repositories but uses Trivy's lists for clusters.
+
+| Language | Recent, images and repositories | Recent, clusters | Older, images and repositories | Older, clusters |
+| --- | --- | --- | --- | --- |
+| Go | 100% | 100% | 56% | 56% |
+| Java | 39% | 98% | 8% | 17% |
+| JavaScript | 94% | 94% | 56% | 56% |
+| .NET | 62% | 62% | 43% | 40% |
+| PHP | 100% | 100% | 36% | 36% |
+| Python | 100% | 100% | 38% | 39% |
+| Ruby | 100% | 100% | 64% | 64% |
+| Rust | 88% | 88% | 12% | 85% |
+
+The older ones were much worse because their CVE records rarely link to GitHub's advisory, which was the only way that `smm` found one. That mostly affected `smm explain`, as `smm check` concentrates on what's new. Java and .NET were also poor for recent ones, because Syft writes their names differently from the advisories.
+
+**So**: `smm` now looks up the advisory for every CVE you ask about and allows for the different ways of writing a name. `smm check` uses GitHub's whole list of advisories, which it was already downloading. All 1,153 are recognised after the fix. That's less impressive than it sounds, because the test takes the library's name from the same advisories that `smm` now reads. A library that Syft or Trivy doesn't recognise would still be missed.
 
 ## What a Check Costs
 `smm check` on one real setup: a cluster of 225 containers, its nodes, a server and a laptop.

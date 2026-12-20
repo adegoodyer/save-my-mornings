@@ -41,7 +41,7 @@ type Hit struct {
 }
 
 // libraries are kinds with a registry of their own. CVE records use the registry's names.
-var libraries = []string{"cargo", "composer", "gem", "go-module", "golang", "java-archive", "maven", "npm", "nuget", "php-composer", "pypi", "python", "rust-crate"}
+var libraries = []string{"cargo", "composer", "gem", "go-module", "golang", "java-archive", "maven", "npm", "nuget", "dotnet", "php-composer", "pypi", "python", "rust-crate"}
 
 // NewIndex indexes what runs on the systems. The book has the other names.
 func NewIndex(systems []collect.Inventory, book Book) *Index {
@@ -57,8 +57,8 @@ func NewIndex(systems []collect.Inventory, book Book) *Index {
 			case pkg.Type == "deb" || pkg.Type == "rpm" || pkg.Type == "apk":
 				k := strings.ToLower(cmp.Or(pkg.Source, pkg.Name))
 				ix.bySource[k] = append(ix.bySource[k], e)
-			case e.library:
-				k := pkg.Type + " " + strings.ToLower(pkg.Name)
+			case slices.Contains(libraries, pkg.Type): // .NET's runtime too, as advisories list it
+				k := libraryKey(pkg.Type, pkg.Name)
 				ix.byLib[k] = append(ix.byLib[k], e)
 			}
 			for _, n := range Own(*pkg) {
@@ -137,9 +137,10 @@ func ownNames(p collect.Package) []string {
 			names = append(names, strings.TrimPrefix(p.Name, "@"))
 		}
 	case "maven", "java-archive":
-		names = append(names, path.Base(strings.ReplaceAll(p.Name, ":", "/")))
+		artifact := path.Base(strings.ReplaceAll(p.Name, ":", "/"))
+		names = append(names, artifact)
 		for _, jar := range jars {
-			if strings.HasPrefix(p.Name, jar.prefix) {
+			if strings.HasPrefix(artifact, jar.prefix) {
 				names = append(names, jar.products...)
 				break
 			}
@@ -155,7 +156,7 @@ var jars = []struct {
 	products []string
 }{
 	{"spring-security-", []string{"Spring Security"}}, {"spring-boot", []string{"Spring Boot"}}, {"spring-", []string{"Spring Framework", "Spring"}},
-	{"tomcat-", []string{"Apache Tomcat"}}, {"jetty-", []string{"Eclipse Jetty", "Jetty", "jetty.project"}}, {"netty-", []string{"Netty"}}, {"log4j-", []string{"Apache Log4j"}},
+	{"tomcat-", []string{"Apache Tomcat"}}, {"jetty-", []string{"Eclipse Jetty", "Jetty", "jetty.project"}}, {"netty-", []string{"Netty"}}, {"log4j-", []string{"Apache Log4j", "Apache Log4j2"}},
 	{"jenkins-core", []string{"Jenkins"}}, {"bcprov", []string{"Bouncy Castle", "BC-JAVA", "bc-java"}}, {"bcpkix", []string{"Bouncy Castle", "BC-JAVA", "bc-java"}},
 	{"sshd-", []string{"Apache MINA SSHD"}}, {"jackson-", []string{"jackson-databind"}},
 }

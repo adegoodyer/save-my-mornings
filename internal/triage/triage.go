@@ -184,6 +184,10 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 	}
 	r := Report{CVE: id, Link: link(record), Title: title(record), Published: day(record.CVEMetadata.DatePublished), Kernel: match.IsKernel(record)}
 
+	if match.IsWindows(record) {
+		r.Gaps = append(r.Gaps, "this is about Windows, which smm can't check, so it says nothing about any Windows machines that you have")
+	}
+
 	// Reading the systems and the web both take a while, so they go side by side. Nothing
 	// about one reaches the other.
 	e.Say("reading %s and what's known about %s", count(len(systems), "system"), id)

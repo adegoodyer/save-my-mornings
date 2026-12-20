@@ -118,6 +118,8 @@ func TestMatch(t *testing.T) {
 		{"another product of the same makers", pkg("java-archive", "spring-web", ""), product("Spring", "Spring Security"), false},
 		{"Jenkins itself", pkg("java-archive", "jenkins-core", ""), product("Jenkins Project", "Jenkins"), true},
 		{"a jar of a server", pkg("java-archive", "tomcat-coyote", ""), product("Apache Software Foundation", "Apache Tomcat"), true},
+		{"a jar with its group", pkg("maven", "org.apache.tomcat:tomcat-coyote", ""), product("Apache Software Foundation", "Apache Tomcat"), true},
+		{"Log4Shell's record", pkg("java-archive", "log4j-core", ""), product("Apache Software Foundation", "Apache Log4j2"), true},
 		{"a library in a description", pkg("npm", "got", ""), described1("The got package before 12.1.0 for Node.js allows a redirect"), true},
 		{"the same words about something else", pkg("npm", "got", ""), described1("Attackers got 12.1.0 to crash"), false},
 		{"Go, in a description", pkg("golang", "stdlib", ""), described1("archive/zip in Go before 1.17.8 allows"), true},
@@ -158,6 +160,32 @@ func TestListed(t *testing.T) {
 	}
 	if want := []string{"python3-pip", "@sigstore/core", "helm.sh/helm/v3"}; !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Each collector and each registry writes some of these its own way.
+func TestListedHoweverItsWritten(t *testing.T) {
+	const log4j = "org.apache.logging.log4j:log4j-core"
+	for _, tt := range []struct {
+		kind, name string
+		library    Library
+		want       bool
+	}{
+		{"maven", log4j, Library{"Maven", log4j}, true},
+		{"java-archive", log4j, Library{"Maven", log4j}, true},
+		{"java-archive", "log4j-core", Library{"Maven", log4j}, true}, // it doesn't say whose it is
+		{"java-archive", "com.example:log4j-core", Library{"Maven", log4j}, false},
+		{"java-archive", "log4j-api", Library{"Maven", log4j}, false},
+		{"dotnet", "Newtonsoft.Json", Library{"NuGet", "newtonsoft.json"}, true},
+		{"nuget", "Microsoft.NETCore.App.Runtime.linux-x64", Library{"NuGet", "Microsoft.NETCore.App.Runtime.linux-x64"}, true},
+		{"python", "ruamel.yaml", Library{"PyPI", "ruamel-yaml"}, true},
+		{"pypi", "typing_extensions", Library{"PyPI", "typing-extensions"}, true},
+		{"npm", "left.pad", Library{"npm", "left-pad"}, false}, // two different ones there
+	} {
+		ix := NewIndex([]collect.Inventory{{Packages: []collect.Package{{Type: tt.kind, Name: tt.name}}}}, Book{})
+		if got := len(ix.Listed(nil, []Library{tt.library})) > 0; got != tt.want {
+			t.Errorf("%s %s for %s: got %t", tt.kind, tt.name, tt.library.Name, got)
+		}
 	}
 }
 

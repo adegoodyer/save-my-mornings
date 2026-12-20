@@ -60,19 +60,11 @@ var ghsa = regexp.MustCompile(`GHSA(-[23456789cfghjmpqrvwx]{4}){3}`)
 // advisories reads the reviewed advisories for libraries, which give ranges for each package
 // with the fault. The CVE record often names only the project.
 func (b Builder) advisories(ctx context.Context, id string, r cve.Record) ([]Item, error) {
-	var ids []string
-	for _, l := range r.Containers.CNA.References {
-		ids = append(ids, ghsa.FindAllString(l.URL, -1)...)
-	}
-	raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+id)
-	if notThere(err) != nil {
+	ids, err := b.aliases(ctx, id)
+	if err != nil {
 		return nil, err
 	}
-	var v struct{ Aliases []string }
-	_ = json.Unmarshal(raw, &v)
-	for _, a := range v.Aliases {
-		ids = append(ids, ghsa.FindAllString(a, -1)...)
-	}
+	ids = append(linked(r), ids...)
 	slices.Sort(ids)
 	var items []Item
 	for _, g := range slices.Compact(ids) {
@@ -88,7 +80,7 @@ func (b Builder) advisories(ctx context.Context, id string, r cve.Record) ([]Ite
 	if len(items) > 0 || !library {
 		return items, nil
 	}
-	raw, err = b.Web.Get(ctx, "https://api.github.com/advisories?type=reviewed&cve_id="+id)
+	raw, err := b.Web.Get(ctx, "https://api.github.com/advisories?type=reviewed&cve_id="+id)
 	if err != nil {
 		return nil, notThere(err)
 	}
@@ -111,11 +103,44 @@ func (b Builder) advisories(ctx context.Context, id string, r cve.Record) ([]Ite
 // Libraries gives the packages that a CVE's reviewed advisories name. The record often names
 // only the project.
 func (b Builder) Libraries(ctx context.Context, r cve.Record) ([]match.Library, error) {
-	var out []match.Library
+	return b.librariesIn(ctx, r, linked(r))
+}
+
+// EveryLibrary also reads the advisories that the record doesn't link to, as most older ones
+// don't. That's a request more for each CVE, so it's for those that somebody asked about or
+// that were found here before.
+func (b Builder) EveryLibrary(ctx context.Context, r cve.Record) ([]match.Library, error) {
+	ids, err := b.aliases(ctx, r.CVEMetadata.CVEID)
+	out, readErr := b.librariesIn(ctx, r, append(linked(r), ids...))
+	return out, errors.Join(err, readErr)
+}
+
+// linked are the advisories that a record links to.
+func linked(r cve.Record) []string {
 	var ids []string
 	for _, l := range r.Containers.CNA.References {
 		ids = append(ids, ghsa.FindAllString(l.URL, -1)...)
 	}
+	return ids
+}
+
+// aliases are the advisories that OSV knows for a CVE.
+func (b Builder) aliases(ctx context.Context, id string) ([]string, error) {
+	raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+id)
+	if notThere(err) != nil {
+		return nil, err
+	}
+	var v struct{ Aliases []string }
+	_ = json.Unmarshal(raw, &v)
+	var ids []string
+	for _, a := range v.Aliases {
+		ids = append(ids, ghsa.FindAllString(a, -1)...)
+	}
+	return ids, nil
+}
+
+func (b Builder) librariesIn(ctx context.Context, r cve.Record, ids []string) ([]match.Library, error) {
+	var out []match.Library
 	slices.Sort(ids)
 	for _, g := range slices.Compact(ids) {
 		raw, err := b.Web.Get(ctx, "https://api.osv.dev/v1/vulns/"+g)

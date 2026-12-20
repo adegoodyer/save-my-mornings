@@ -24,6 +24,16 @@ type Kernel struct {
 // IsKernel reports whether a record is about the Linux kernel.
 func IsKernel(r cve.Record) bool { return r.CVEMetadata.AssignerShortName == "Linux" }
 
+var windows = regexp.MustCompile(`(?i)^(microsoft )?windows\b`)
+
+// IsWindows reports whether a record is about nothing but Windows itself, which no collector reads.
+func IsWindows(r cve.Record) bool {
+	a := r.Containers.CNA.Affected
+	return len(a) > 0 && !slices.ContainsFunc(a, func(a cve.Affected) bool {
+		return !strings.HasPrefix(strings.ToLower(a.Vendor), "microsoft") || !windows.MatchString(a.Product)
+	})
+}
+
 // Add sorts one record.
 func (k *Kernel) Add(r cve.Record, on collect.Kernel) {
 	k.Version = on.Version

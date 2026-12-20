@@ -89,6 +89,27 @@ func TestLibraries(t *testing.T) {
 	}
 }
 
+// Log4Shell's record, like most older ones, links to no advisory.
+func TestEveryLibrary(t *testing.T) {
+	const advisory, log4j = "GHSA-2222-3333-4444", "org.apache.logging.log4j:log4j-core"
+	pages := map[string]string{
+		"https://api.osv.dev/v1/vulns/CVE-2031-1000": `{"aliases":["` + advisory + `"]}`,
+		"https://api.osv.dev/v1/vulns/" + advisory:   `{"aliases":["CVE-2031-1000"],"affected":[{"package":{"ecosystem":"Maven","name":"` + log4j + `"}}]}`,
+	}
+	b, _ := builder(t, pages)
+	var r cve.Record
+	r.CVEMetadata.CVEID = "CVE-2031-1000"
+	got, err := b.EveryLibrary(context.Background(), r)
+	if err != nil || !slices.Equal(got, []match.Library{{Ecosystem: "Maven", Name: log4j}}) {
+		t.Errorf("got %v, %v", got, err)
+	}
+	pages["https://api.osv.dev/v1/vulns/CVE-2031-1000"] = "down"
+	b, _ = builder(t, pages)
+	if _, err := b.EveryLibrary(context.Background(), r); err == nil {
+		t.Error("nobody's told that it couldn't look")
+	}
+}
+
 func TestNumber(t *testing.T) {
 	b, _ := builder(t, map[string]string{
 		"https://api.osv.dev/v1/vulns/GHSA-jfh8-c2jp-5v3q":      `{"aliases":["CVE-2021-44228"]}`,

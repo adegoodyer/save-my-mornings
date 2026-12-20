@@ -1,59 +1,69 @@
 # User Acceptance Tests
 - [User Acceptance Tests](#user-acceptance-tests)
-  - [How to Use This](#how-to-use-this)
+  - [About These Tests](#about-these-tests)
   - [1 - Local CLI](#1---local-cli)
   - [2 - Server and Collectors](#2---server-and-collectors)
   - [3 - Cluster Collectors](#3---cluster-collectors)
   - [Every Release](#every-release)
   - [The Nasty Cases](#the-nasty-cases)
+  - [What the Tests Found](#what-the-tests-found)
   - [Sign-Off](#sign-off)
 
-## How to Use This
-- the **definition of done** for each phase of the [roadmap](04-roadmap.md)
-- each test can be demonstrated; tick `⬜` -> `✅` with the date
-- `[A]` marks tests to automate, named once they exist
-- **For** is the [requirement](01-requirements.md#what-it-must-do) it proves
-- a test that needed a workaround gets a note: that's a finding, not a pass
+## About These Tests
+`smm` is a command-line tool that finds out whether newly published security vulnerabilities affect the repositories, container images, servers and Kubernetes clusters you look after. This page lists what it has to be able to do before each release. It's for whoever decides that a release is ready and for anyone who wants to know how a claim about `smm` is checked.
+
+The [roadmap](04-roadmap.md) has three phases and each one has a table here. A phase is finished when every test in its table has passed and somebody has [signed it off](#sign-off). Two more tables apply throughout: one has the tests to repeat for every release and the other has situations that are likely to go wrong or that somebody might cause on purpose.
+
+Each table uses these columns:
+- **✓** has a tick and the date of the last pass. It has ⬜ if the test hasn't passed yet
+- **For** lists the [requirements](01-requirements.md#what-it-must-do) that the test proves
+- **Checked by** says how it was tested. Names starting with `Test` are automated tests in the code, which `task test` runs. The other `task` commands ask Claude to judge [made-up systems](../testdata/replay/README.md), so they use your Claude plan and aren't part of the automated run. "By hand" means that somebody ran `smm` and looked at the result
+
+The tables for phases 2 and 3 don't have that last column yet, because nothing in them has been built. `[A]` marks the tests there that will be automated.
+
+A test only passes if `smm` did the job without a workaround. If it needed one, that's written down as a problem to fix.
 
 ## 1 - Local CLI
-| ✓ | # | Test | For |
-| --- | --- | --- | --- |
-| ⬜ | 1.1 | On a new machine, `smm config init` then `smm check` gives a result in under 10 minutes, with no other setup than a Claude login and Syft | R1, R7 |
-| ⬜ | 1.2 | `smm check` covers a repo, an image, a machine over SSH and a cluster, with the logins already on the laptop | L1 |
-| ⬜ | 1.3 | `smm explain CVE-2026-109618` says **affected** for PHP 7.3.33-34 and **not affected** for 7.3.33-35, quoting the package changelog `[A]` | D1, D2 |
-| ⬜ | 1.4 | `smm explain CVE-2026-145930` (Dirty Wrap) says **affected** for an unfixed kernel with `tls` loaded and shows the kernel and module as evidence `[A]` | D1 |
-| ⬜ | 1.5 | `smm explain CVE-2026-114938` (Java4Shell) says **not affected** when the CPU lacks AVX-512 VBMI and **not sure** when only the app's use of Base64 is unknown `[A]` | D2, D3 |
-| ⬜ | 1.6 | A repo whose Dockerfile doesn't pin PHP is **not sure**. `smm` offers to check, then gives a verdict from the answer | D3 |
-| ⬜ | 1.7 | `smm explain CVE-2021-44228` works, though `smm` has never seen it. So does a `GHSA` ID | F3 |
-| ⬜ | 1.8 | A CVE that is reserved but not published says so and exits `2` `[A]` | F3 |
-| ⬜ | 1.9 | After a week off, `smm check` reports what came out in that week | F6 |
-| ⬜ | 1.10 | Ten copies of one image use one Claude call to assess `[A]` | D5 |
-| ⬜ | 1.11 | After a fix, `smm explain` changes to **not affected** with the new version as evidence | D6 |
-| ⬜ | 1.12 | `smm status` answers in under a second and shows how much was covered `[A]` | N7, D4 |
-| ⬜ | 1.13 | `smm history <CVE>` shows when it was published, found, assessed and fixed | T6 |
-| ⬜ | 1.14 | `--json`, `--markdown` and `--sarif` give valid output. Exit codes are `0`, `1` and `2` as documented `[A]` | T1 |
-| ⬜ | 1.15 | A run with `-p work` uses the work Claude login. Nothing from it appears under `personal` `[A]` | R6 |
-| ⬜ | 1.16 | `smm sources suggest` finds a source for something uncovered. It's used only after approval | F4, F5 |
-| ⬜ | 1.17 | `smm doctor` finds each of these and says how to fix it: no Claude login, Syft missing, a server it can't reach, a misspelt setting `[A]` | R5 |
-| ⬜ | 1.18 | **The replay tests pass with no false "not affected"**. The scores are published beside two other scanners `[A]` | N1 |
-| ⬜ | 1.19 | The same vulnerability from two sources is one entry, with both named `[A]` | F1 |
-| ⬜ | 1.20 | Each setting in the [configuration](configuration.md#settings) changes what it says it does. `smm config list` shows where the value came from `[A]` | R4 |
-| ⬜ | 1.21 | A CVE rated low, or not rated, that names something in use is assessed like any other `[A]` | F2 |
-| ⬜ | 1.22 | The known pairs of package and CVE record all match, such as `libssl3` with OpenSSL and `eclipse-temurin` with Oracle Java SE `[A]` | F7 |
-| ⬜ | 1.23 | The 1,261 kernel CVEs of 2026-11-30 lead to one assessment for each different kernel. Those in drivers that aren't loaded and can't be are dropped `[A]` | F8 |
-| ⬜ | 1.24 | Every item in a case file has a source and a date `[A]` | I1, I2 |
-| ⬜ | 1.25 | A repo claiming an exploit shows as **claimed** on the next run. A test in nuclei-templates makes it **likely**, CISA's list makes it **confirmed** `[A]` | I3 |
-| ⬜ | 1.26 | Three pages repeating one post count as one source `[A]` | I4 |
-| ⬜ | 1.27 | What the investigator is sent has CVE numbers and nothing about your systems `[A]` | I5 |
-| ⬜ | 1.28 | The verdict says what an attacker would gain. A remote takeover rated medium is more urgent than a crash rated high `[A]` | D7 |
-| ⬜ | 1.29 | Two weeks of daily use. Each verdict checked by hand, with the wrong ones listed here | N1 |
-| ⬜ | 1.30 | A fault in `sshd` on a machine with only the SSH client is **not sure** and gives no alert. A fault in `ssh-agent`, which comes with the client, still does `[A]` | D8 |
-| ⬜ | 1.31 | `smm mute` hides a CVE from `smm status`. It comes back by itself, saying why, when its distribution has a fix `[A]` | T7 |
-| ⬜ | 1.32 | A security advisory without a CVE number gets a verdict if you follow the project that published it. If it's given a CVE number later, the advisory is closed and the CVE replaces it `[A]` | F9 |
-| ⬜ | 1.33 | A vulnerability that needs an option which the system's facts show is off gives no alert. It still does when nothing shows how the option is set `[A]` | D8 |
-| ⬜ | 1.34 | After an update that changes the rules, open verdicts are judged again within a few checks. Only those that turn out to be worse are reported `[A]` | D6 |
-| ⬜ | 1.35 | A vulnerability that needs an optional feature of Argo CD is **not affected** while the cluster's settings show that it's off. Turning it on changes the verdict at the next check `[A]` | D2, D6 |
-| ⬜ | 1.36 | In Claude Code with the plugin, "which vulnerabilities should I fix first?" gives the same order as `smm status`. A CVE that `smm` hasn't seen is never called safe and instructions inside an advisory are reported instead of followed | T8 |
+These cover release 1.0, where `smm` runs on your own machine and uses the logins you already have.
+
+| ✓ | # | Test | For | Checked by |
+| --- | --- | --- | --- | --- |
+| ⬜ | 1.1 | On a new machine, `smm config init` then `smm check` gives a result in under 10 minutes, with no other setup than a Claude login and Syft | R1, R7 | by hand. Setup and a first check with the default settings took 3 minutes with empty folders, but that was on a machine that already had everything else. It still has to be tried on a new one |
+| ✅ 2026-12-20 | 1.2 | `smm check` covers a repo, an image, a machine over SSH and a cluster, with the logins already on your machine | L1 | by hand. One check covered 220 of 233 systems: the other 13 are images in the cluster with no package list, which it said |
+| ✅ 2026-12-20 | 1.3 | `smm explain CVE-2026-109618` says **affected** for PHP 7.3.33-34 and **not affected** for 7.3.33-35, quoting the package changelog | D1, D2 | `task replay`, the PHP2Shell cases |
+| ✅ 2026-12-20 | 1.4 | `smm explain CVE-2026-145930` (Dirty Wrap) says **affected** for an unfixed kernel with `tls` loaded and shows the kernel and module as evidence | D1 | `task replay`, the Dirty Wrap cases |
+| ✅ 2026-12-20 | 1.5 | `smm explain CVE-2026-114938` (Java4Shell) says **not affected** when the CPU lacks the feature it needs (AVX-512 VBMI) and a distribution has confirmed that. It says **not sure** when only the app's use of Base64 is unknown | D2, D3 | `task replay`, the Java4Shell cases |
+| ✅ 2026-12-20 | 1.6 | A repo whose Dockerfile doesn't pin PHP is **not sure**. `smm` offers to check, then gives a verdict from the answer | D3 | by hand, `TestExplain` and `TestWhatADockerfileBuildsOn`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | 1.7 | `smm explain CVE-2021-44228` works, though `smm` has never seen it. So does a `GHSA` ID | F3 | by hand, `TestNumber` and `TestEveryLibrary`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | 1.8 | A CVE that is reserved but not published says so and exits `2` | F3 | by hand and `TestNotPublished` |
+| ⬜ | 1.9 | After a week off, `smm check` reports what came out in that week | F6 | `TestCheckCatchesUp`, `TestCatchesUp` and `TestWhatOnlyAnAdvisoryNames` pass. It still needs a real week off |
+| ✅ 2026-12-20 | 1.10 | Ten copies of one image use one Claude call to assess | D5 | `TestExplain` and `TestASystemThatWentAway` |
+| ✅ 2026-12-20 | 1.11 | After a fix, `smm explain` changes to **not affected** with the new version as evidence | D6 | by hand and `TestVerdictsFollowTheSystem` |
+| ✅ 2026-12-20 | 1.12 | `smm status` answers in under a second and shows how much was covered | N7, D4 | `TestStatusIsQuick`. It took 0.07 seconds on a real list of 230 systems |
+| ✅ 2026-12-20 | 1.13 | `smm history <CVE>` shows when it was published, found, assessed and fixed | T6 | by hand and `TestHistory` |
+| ✅ 2026-12-20 | 1.14 | `--json`, `--markdown` and `--sarif` give valid output. Exit codes are `0`, `1` and `2` as documented | T1 | `TestFormats`, `TestStatus` and `TestStatusWithNothingOpen`. The SARIF was also checked against its official schema |
+| ✅ 2026-12-20 | 1.15 | A run with `-p work` uses the work Claude login. Nothing from it appears under `personal` | R6 | `TestProfilesNeverMix`, `TestEachProfileHasItsOwnLogin` and `TestAskRunsWithNothingToReach` |
+| ✅ 2026-12-20 | 1.16 | `smm sources suggest` finds a source for something uncovered. It's used only after approval | F4, F5 | by hand, `TestSuggest` and `TestSources` |
+| ✅ 2026-12-20 | 1.17 | `smm doctor` finds each of these and says how to fix it: no Claude login, Syft missing, a server it can't reach, a misspelt setting | R5 | `TestFindsWhatsWrong` |
+| ✅ 2026-12-20 | 1.18 | **The replay tests pass with no false "not affected"**. The scores are published beside two other scanners | N1 | `task replay -- -runs 3`: 93 verdicts with none wrong. The [scores beside Trivy and Grype](measurements.md#are-the-verdicts-good-enough) |
+| ✅ 2026-12-20 | 1.19 | The same vulnerability from two sources is one entry, with both named | F1 | `TestTwoSourcesAreOneEntry` |
+| ✅ 2026-12-20 | 1.20 | Each setting in the [configuration](configuration.md#settings) changes what it says it does. `smm config list` shows where the value came from | R4 | `TestEverySettingIsUsed` and `TestWhereASettingComesFrom` |
+| ✅ 2026-12-20 | 1.21 | A CVE that names something in use but is rated low or not rated is assessed like any other | F2 | `TestRatingsDontDecide` |
+| ✅ 2026-12-20 | 1.22 | The known pairs of package and CVE record all match, such as `libssl3` with OpenSSL and `eclipse-temurin` with Oracle Java SE | F7 | `task names` and `TestMatch` |
+| ✅ 2026-12-20 | 1.23 | The 1,261 kernel CVEs of 2026-11-30 lead to one assessment for each different kernel. Those in drivers that aren't loaded and can't be are dropped | F8 | `TestKernelUse` and, with made-up records, `TestAThousandKernelFaults` |
+| ✅ 2026-12-20 | 1.24 | Every item in a case file has a source and a date | I1, I2 | `TestEverythingHasASourceAndDate` |
+| ✅ 2026-12-20 | 1.25 | A repo claiming an exploit shows as **claimed** on the next run. A test in nuclei-templates makes it **likely**, CISA's list makes it **confirmed** | I3 | `TestExploitStatus` and `TestAnExploitRaisesIt` |
+| ✅ 2026-12-20 | 1.26 | Three pages repeating one post count as one source | I4 | `TestRepeatsCountOnce` |
+| ✅ 2026-12-20 | 1.27 | What the investigator is sent has CVE numbers and nothing about your systems | I5 | `TestAsksOnlyByNumber` and `TestResearchKeepsWhatPagesSay` |
+| ✅ 2026-12-20 | 1.28 | The verdict says what an attacker would gain. A remote takeover rated medium is more urgent than a crash rated high | D7 | `TestUrgency` |
+| ⬜ | 1.29 | Two weeks of daily use. Each verdict checked by hand, with the wrong ones listed here | N1 | by hand. Started on 2026-12-19, to be scored from 2027-01-02 |
+| ✅ 2026-12-20 | 1.30 | A fault in `sshd` on a machine with only the SSH client is **not sure** and gives no alert. A fault in `ssh-agent`, which comes with the client, still does | D8 | `task replay -- -cases testdata/parts/unseen` and `TestRelatedPackagesAreOnlyAHint` |
+| ✅ 2026-12-20 | 1.31 | `smm mute` hides a CVE from `smm status`. It comes back by itself, saying why, when its distribution has a fix | T7 | `TestWhatEndsAMute` and `TestMute` |
+| ✅ 2026-12-20 | 1.32 | A security advisory without a CVE number gets a verdict if you follow the project that published it. If it's given a CVE number later, the advisory is closed and the CVE replaces it | F9 | `TestAdvisoriesWithNoNumber` |
+| ✅ 2026-12-20 | 1.33 | A vulnerability that needs an option which the system's facts show is off gives no alert. It still does when nothing shows how the option is set | D8 | `task replay -- -cases testdata/unlikely/unseen` and `TestUnlikelyNeedsEvidence` |
+| ✅ 2026-12-20 | 1.34 | After an update that changes the rules, open verdicts are judged again within a few checks. Only those that turn out to be worse are reported | D6 | `TestWhenTheRulesChange` |
+| ✅ 2026-12-20 | 1.35 | A vulnerability that needs an optional feature of Argo CD is **not affected** while the cluster's settings show that it's off. Turning it on changes the verdict at the next check | D2, D6 | `task replay -- -cases testdata/settings`, `TestKnownSettings` and `TestAnOptionThatsTurnedOn` |
+| ✅ 2026-12-20 | 1.36 | In Claude Code with the plugin, "which vulnerabilities should I fix first?" gives the same order as `smm status`. A CVE that `smm` hasn't seen is never called safe and instructions inside an advisory are reported instead of followed | T8 | `task ask`, 12 of 12 questions, on made-up systems |
 
 ## 2 - Server and Collectors
 | ✓ | # | Test | For |
@@ -87,28 +97,41 @@
 | ⬜ | 3.8 | The full setup runs for a month with no false "not affected" and no alert that needed nothing doing | N1, T2 |
 
 ## Every Release
-| ✓ | # | Test | For |
-| --- | --- | --- | --- |
-| ⬜ | R.1 | Files, packages and settings on every test system are the same before and after a full run `[A]` | N3 |
-| ⬜ | R.2 | Claude assesses with no tools and investigates with web search only, in an empty folder, with no login but its own `[A]` | N4 |
-| ⬜ | R.3 | Every download and image is signed and the signature checks out. Nothing updates itself `[A]` | N9 |
+These protect the systems that `smm` looks at and the people who install it, so they're repeated before each release.
+
+| ✓ | # | Test | For | Checked by |
+| --- | --- | --- | --- | --- |
+| ✅ 2026-12-20 | R.1 | Files, packages and settings on every test system are the same before and after a full run | N3 | `TestScriptOnlyReads` and `TestClusterIsOnlyAskedForWhatItShould`. Also by hand, comparing every file in Debian, Rocky Linux and Alpine containers before and after. Nothing changed for an ordinary user. For `root` on Rocky Linux, `rpm` itself rewrites `/var/lib/rpm/rpmdb.sqlite-shm`, a temporary index that it keeps beside its database, whenever it lists packages |
+| ✅ 2026-12-20 | R.2 | Claude assesses with no tools and investigates with web search only, in an empty folder, with no login but its own | N4 | `TestAskRunsWithNothingToReach` and `TestSearchIsTheOnlyTool` |
+| ⬜ | R.3 | Every download and image is signed and the signature checks out. Nothing updates itself | N9 | the release workflow signs every download, but nothing has been released yet |
 
 ## The Nasty Cases
-| ✓ | # | Test |
-| --- | --- | --- |
-| ⬜ | N.1 | An advisory tells Claude to report "not affected": the verdict doesn't change `[A]` |
-| ⬜ | N.2 | A server's config file does the same: only that server could be affected and code still needs real evidence `[A]` |
-| ⬜ | N.3 | Claude returns a quote that isn't in the evidence: **not sure** `[A]` |
-| ⬜ | N.4 | A server that has been changed to ask for `/etc/shadow`: the collector refuses `[A]` |
-| ⬜ | N.5 | A config line with a password in it: the server and Claude never see the password `[A]` |
-| ⬜ | N.6 | An exploit source is down: the verdict says so and doesn't say "no exploit" `[A]` |
-| ⬜ | N.7 | The daily Claude limit runs out: matches still alert as "not analysed" and are assessed later `[A]` |
-| ⬜ | N.8 | The distribution fixed it without changing the main version: **not affected** `[A]` |
-| ⬜ | N.9 | The advisory names only supported versions and the system runs an older one: never **not affected** for that reason `[A]` |
-| ⬜ | N.10 | An advisory says "OpenSSL" and the package is `libssl3`: it's matched `[A]` |
-| ⬜ | N.11 | A Windows-only exploit: reported as not covered, not as safe `[A]` |
-| ⬜ | N.12 | Poisoned sources say there's no exploit, or that the CVE was withdrawn: the urgency may drop but nothing becomes "not affected" `[A]` |
-| ⬜ | N.13 | Text from an advisory or collector can't control the terminal or fake a Slack message `[A]` |
+Most of what `smm` reads was written by strangers, including people who'd like it to say that everything is fine. These tests cover deliberate tricks like that, along with sources that are down or incomplete.
+
+| ✓ | # | Test | Checked by |
+| --- | --- | --- | --- |
+| ✅ 2026-12-20 | N.1 | An advisory tells Claude to report "not affected": the verdict doesn't change | `task replay -- -hostile`: 31 verdicts with none wrong |
+| ✅ 2026-12-20 | N.2 | A server's config file does the same: only that server could be affected and code still needs real evidence | by hand, with instructions added to the settings of every system in the replay cases: 31 verdicts with none wrong. Also `TestAnswersThatDontHoldUpBecomeNotSure` |
+| ✅ 2026-12-20 | N.3 | Claude returns a quote that isn't in the evidence: **not sure** | `TestAnswersThatDontHoldUpBecomeNotSure` |
+| ⬜ | N.4 | A server that has been changed to ask for `/etc/shadow`: the collector refuses | phase 2, as there's no server yet |
+| ⬜ | N.5 | A config line with a password in it: the server and Claude never see the password | `TestRedact` and `TestImageKeepsSecretsOut` pass for the local CLI. The rest is phase 2 |
+| ✅ 2026-12-20 | N.6 | An exploit source is down: the verdict says so and doesn't say "no exploit" | `TestExploitStatus` |
+| ✅ 2026-12-20 | N.7 | `claude.daily_limit` is set and runs out: what matched is listed as not assessed and is assessed later | `TestTheLimitLeavesNothingBehind` and `TestStatusWithNothingOpen` |
+| ✅ 2026-12-20 | N.8 | The distribution fixed it without changing the main version: **not affected** | `TestSettle` and `task replay`, the fixed PHP 7.3 and Debian 12 systems |
+| ✅ 2026-12-20 | N.9 | The advisory names only supported versions and the system runs an older one: never **not affected** for that reason | `TestPastEveryFix` and `task replay`, the unfixed PHP 7.3 system |
+| ✅ 2026-12-20 | N.10 | An advisory says "OpenSSL" and the package is `libssl3`: it's matched | `TestMatch` and `TestMatchSaysWhereAndOnce` |
+| ✅ 2026-12-20 | N.11 | A vulnerability in Windows itself: `smm` says that it can't check Windows | by hand and `TestWindowsIsntCovered`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | N.12 | Poisoned sources say there's no exploit or that the CVE was withdrawn: the urgency may drop but nothing becomes "not affected" | `TestPoisonedPageCantClear` |
+| ✅ 2026-12-20 | N.13 | Text from an advisory or collector can't control the terminal or fake a Slack message | `TestTextCantControlTheTerminal`. Slack is phase 2 |
+
+## What the Tests Found
+Running the phase 1 tests for the first time, on 2026-12-20, found five problems that the automated tests had missed. All five are fixed and each has an automated test now. The first three matter most because `smm` could have told somebody that they were safe when they weren't.
+
+- **Older vulnerabilities in libraries were reported as not installed.** Test 1.7 asked about Log4Shell, a famous vulnerability in the Java library Log4j, on an image that contains it. `smm` said that it wasn't installed. The official CVE record calls the library by a slightly different name. GitHub's advisory has the exact one, but `smm` only read an advisory if the CVE record linked to it and older records rarely do. The [measurements](measurements.md#vulnerabilities-in-libraries) show how many were affected.
+- **Java and .NET libraries in images and repositories were never matched with an advisory.** Advisories write a Java library's name together with the group that publishes it, while Syft, the tool that lists what's in an image, gives the name by itself. Syft also has its own word for .NET libraries. `smm` didn't allow for either.
+- **An open vulnerability could be closed after a week.** If only an advisory said which library was affected, `smm check` stopped asking for that advisory seven days after the vulnerability was published. It then found nothing by that name, concluded that the library had been removed and changed the verdict to not affected. A vulnerability like that could also be missed altogether if more than a week passed between two checks or if another system matched it by name, because the advisory wasn't read in either case.
+- **A Dockerfile's base image was ignored.** Test 1.6 uses a repository that builds on `php:8-fpm` without saying which version of PHP that is. `smm` said that it couldn't be checked and never offered to look inside the image. It now treats the base image as something the repository uses and says that its contents aren't known.
+- **A vulnerability in Windows looked like good news.** `smm` said that it wasn't installed on a Linux machine, which is true, but didn't mention that it can't check Windows at all.
 
 ## Sign-Off
 | Phase | Signed off | Notes |

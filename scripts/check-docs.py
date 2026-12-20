@@ -50,7 +50,7 @@ wanted = set(re.findall(rf"^\| ({code}) \|", (ROOT / "docs/01-requirements.md").
 tested = set()
 for row in (ROOT / "docs/03-user-acceptance-tests.md").read_text(encoding="utf-8").splitlines():
     cells = [c.strip() for c in row.strip().strip("|").split("|")]
-    if row.startswith("|") and len(cells) == 4:
+    if row.startswith("|") and len(cells) in (4, 5):
         tested |= set(re.findall(rf"\b{code}\b", cells[3]))
 problems += [f"requirement {r} has no acceptance test" for r in sorted(wanted - tested)]
 problems += [f"acceptance tests name {r}, which isn't a requirement" for r in sorted(tested - wanted)]

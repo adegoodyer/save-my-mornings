@@ -2,6 +2,7 @@ package collect
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -80,6 +81,7 @@ func (r report) packages() []Package {
 		var m struct {
 			Source, SourceVersion, Maintainer, OriginPackage, SourceRpm, Vendor string
 			Release                                                             json.RawMessage // a word for an rpm, an object for Java
+			PomProperties, PomProject                                           struct{ GroupID string }
 		}
 		if json.Unmarshal(a.Metadata, &m) == nil { // some kinds have another shape, or none
 			switch a.Type {
@@ -89,6 +91,10 @@ func (r report) packages() []Package {
 				p.Source, p.Packager = m.OriginPackage, person(m.Maintainer)
 			case "rpm":
 				p.Source, p.Packager = sourceRPM.ReplaceAllString(m.SourceRpm, ""), m.Vendor
+			case "java-archive": // only what the jar says itself, as Syft guesses the rest
+				if group := cmp.Or(m.PomProperties.GroupID, m.PomProject.GroupID); group != "" {
+					p.Name = group + ":" + a.Name
+				}
 			case "binary":
 				var r struct{ Implementor string }
 				_ = json.Unmarshal(m.Release, &r)

@@ -2,6 +2,7 @@ package triage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -71,8 +72,9 @@ func (f feed) Standing(_ context.Context, id string) (string, bool, error) {
 	}
 	return s, false, nil
 }
-func (f feed) Lists(context.Context, cve.Record) ([]string, []match.Library, error) {
-	return nil, nil, nil
+func (f feed) Lists(_ context.Context, r cve.Record) ([]string, []match.Library, error) {
+	id := r.CVEMetadata.CVEID
+	return f.sources[id], f.libraries[id], nil
 }
 func (f feed) Changes(_ context.Context, since, now time.Time, use func(cve.Record)) error {
 	for _, r := range f.records {
@@ -295,6 +297,48 @@ func TestLateNews(t *testing.T) {
 	l.expect("an old one is used in attacks", l.check(noon.Add(5*day24)).Changed, "CVE-2029-7 web affected")
 }
 
+// Only the advisory says which library it's in. That has to hold for as long as it's installed and
+// however long ago the last check was.
+func TestWhatOnlyAnAdvisoryNames(t *testing.T) {
+	const id = "CVE-2031-1001"
+	with := func() *lab {
+		l := newLab(t)
+		l.sys["web"][0].Packages = append(l.sys["web"][0].Packages, collect.Package{Type: "npm", Name: "@sigstore/core", Version: "3.0.0"})
+		l.feed.records = []cve.Record{about(id, "sigstore-js", day24, "")}
+		l.feed.libraries = map[string][]match.Library{id: {{Ecosystem: "npm", Name: "@sigstore/core"}}}
+		return l
+	}
+	l := with()
+	l.expect("at first", l.check(noon).Changed, id+" web affected")
+	for _, days := range []time.Duration{3, 8, 12, 20, 40} {
+		l.expect(fmt.Sprintf("%d days later", days), l.check(noon.Add(days*day24)).Changed)
+	}
+	l.sys["web"][0].Packages = l.sys["web"][0].Packages[:1]
+	l.expect("once it's removed", l.check(noon.Add(41*day24)).Changed, id+" web not_affected")
+
+	l = with()
+	l.check(noon.Add(-30 * day24))
+	l.expect("published 12 days before the next check", l.check(noon.Add(11*day24)).Changed, id+" web affected")
+
+	// GitHub's own list names it too, though the record doesn't link to that
+	// one system has it by name and the other doesn't
+	l = with()
+	l.sys["named"] = []Found{{Inventory: collect.Inventory{Name: "named", Packages: []collect.Package{{Type: "deb", Name: "sigstore-js", Version: "3"}}}}}
+	l.expect("both at first", l.check(noon, "web", "named").Changed, id+" named affected", id+" web affected")
+	for _, days := range []time.Duration{8, 20} {
+		l.expect(fmt.Sprintf("both, %d days later", days), l.check(noon.Add(days*day24), "web", "named").Changed)
+	}
+	l.sys["web"][0].Packages[1].Version = "3.0.1"
+	l.expect("a newer version is judged again", l.check(noon.Add(21*day24), "web", "named").Changed, id+" web affected")
+
+	l = with()
+	l.feed.libraries = nil
+	n := notice("GHSA-2222-2222-2222", id, "", "9.0.0", day24)
+	n.Record.Containers.CNA.Affected[0].Product, n.Record.Containers.CNA.Affected[0].CollectionURL = "@sigstore/core", "npm"
+	l.feed.notices = []investigate.Notice{n}
+	l.expect("by GitHub's list", l.check(noon).Changed, id+" web affected")
+}
+
 func TestAnExploitRaisesIt(t *testing.T) {
 	l := newLab(t)
 	var searched []string
@@ -328,6 +372,73 @@ func TestKernelFaultsAreOneLine(t *testing.T) {
 	l.expect("the one with an exploit", c.Changed, "CVE-2031-2003 node affected")
 	if len(c.Kernels) != 1 || !strings.Contains(c.Kernels[0], "2 of 3 recent faults aren't known to be fixed. 6.18.63 has every fix") {
 		t.Errorf("kernels: %q", c.Kernels)
+	}
+}
+
+// UAT 1.23: as many as came out on 2026-11-30, on three nodes with two kernels between them.
+func TestAThousandKernelFaults(t *testing.T) {
+	const faults, inDrivers = 1261, 400
+	l := newLab(t)
+	for n := range faults {
+		r := about(fmt.Sprintf("CVE-2031-%d", 20000+n), "Linux", day24, "")
+		r.CVEMetadata.AssignerShortName = "Linux"
+		r.Containers.CNA.Affected[0].Versions = []cve.Version{{Version: "6.18.68", Status: "unaffected", LessThanOrEqual: "6.18.*", VersionType: "semver"}}
+		r.Containers.CNA.Affected[0].ProgramFiles = []string{"mm/slub.c"}
+		if n < inDrivers {
+			r.Containers.CNA.Affected[0].ProgramFiles = []string{"drivers/gpu/drm/amd/display/dc/core.c"}
+		}
+		l.feed.records = append(l.feed.records, r)
+	}
+	l.feed.known = map[string]assess.Exploit{"CVE-2031-20000": assess.Likely, "CVE-2031-21000": assess.Likely} // one in a driver
+	l.sys["web"] = nil
+	for name, version := range map[string]string{"one": "6.18.61", "two": "6.18.61", "three": "6.18.60"} {
+		node := inventory(name, "", "1")
+		node.Kernel = &collect.Kernel{Version: version, Modules: map[string]collect.Use{"drivers/gpu/drm/amd": collect.NoHardware}}
+		node.Packages = []collect.Package{{Type: "kernel", Name: "linux", Version: version}}
+		l.sys["web"] = append(l.sys["web"], Found{Inventory: node})
+	}
+	c := l.check(noon)
+	if len(c.Kernels) != 2 || !strings.Contains(strings.Join(c.Kernels, "\n"), fmt.Sprintf("%d of %d recent faults", faults-inDrivers, faults)) {
+		t.Errorf("kernels: %q", c.Kernels)
+	}
+	asked := map[string]int{}
+	for _, in := range l.model.asked {
+		for _, id := range []string{"CVE-2031-20000", "CVE-2031-21000"} {
+			if strings.Contains(in, id) {
+				asked[id]++
+			}
+		}
+	}
+	if len(l.model.asked) > 8 || asked["CVE-2031-21000"] == 0 {
+		t.Errorf("it took %d calls: %v", len(l.model.asked), asked)
+	}
+}
+
+// UAT 1.21: what others rate it isn't asked.
+func TestRatingsDontDecide(t *testing.T) {
+	l := newLab(t)
+	for id, score := range map[string]string{"CVE-2031-1001": `{"baseScore":2.1,"baseSeverity":"LOW"}`, "CVE-2031-1002": "", "CVE-2031-1003": `{"baseScore":9.8,"baseSeverity":"CRITICAL"}`} {
+		r := about(id, "nginx", day24, "")
+		if score != "" {
+			r.Containers.CNA.Metrics = []map[string]json.RawMessage{{"cvssV3_1": json.RawMessage(score)}}
+		}
+		l.feed.records = append(l.feed.records, r)
+	}
+	l.expect("all of them", l.check(noon).Changed, "CVE-2031-1001 web affected", "CVE-2031-1002 web affected", "CVE-2031-1003 web affected")
+}
+
+// UAT 1.19: the CVE list and the project both have it, so it's one entry that names each.
+func TestTwoSourcesAreOneEntry(t *testing.T) {
+	l := newLab(t)
+	l.projects = []match.Project{{Repo: "acme/shop", Names: []string{"nginx"}}}
+	l.feed.records = []cve.Record{about("CVE-2031-1001", "nginx", day24, "")}
+	l.feed.notices = []investigate.Notice{notice("GHSA-2222-2222-2222", "CVE-2031-1001", "acme/shop", "", day24)}
+	l.feed.fixes = map[string][]investigate.Fix{"CVE-2031-1001": {{Release: "debian 13", Package: "nginx", Status: investigate.Unfixed, From: investigate.Source{Name: "Debian", Trust: assess.Distribution}}}}
+	l.expect("once", l.check(noon).Changed, "CVE-2031-1001 web affected")
+	for _, from := range []string{"cve-record", "Debian"} {
+		if !strings.Contains(l.model.asked[0], from) {
+			t.Errorf("it wasn't told what %s says", from)
+		}
 	}
 }
 

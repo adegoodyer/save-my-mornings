@@ -190,7 +190,9 @@ func (i *Inventory) readDockerfiles(dir string, files map[string]bool) error {
 		if err != nil {
 			return err
 		}
-		for _, line := range dockerLines(b) {
+		lines := dockerLines(b)
+		i.builtOn(f, lines)
+		for _, line := range lines {
 			word, rest, _ := strings.Cut(line, " ")
 			switch strings.ToUpper(word) {
 			case "FROM", "CMD", "ENTRYPOINT":
@@ -201,6 +203,44 @@ func (i *Inventory) readDockerfiles(dir string, files map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+// builtOn adds the images that a Dockerfile starts from. What's inside them isn't in the repo,
+// so that's a gap.
+func (i *Inventory) builtOn(file string, lines []string) {
+	stages := map[string]bool{}
+	var unknown []string
+	for _, line := range lines {
+		words := slices.DeleteFunc(strings.Fields(line), func(w string) bool { return strings.HasPrefix(w, "--") })
+		if len(words) < 2 || !strings.EqualFold(words[0], "FROM") {
+			continue
+		}
+		ref := words[1]
+		earlier := stages[strings.ToLower(ref)]
+		if len(words) == 4 && strings.EqualFold(words[2], "AS") {
+			stages[strings.ToLower(words[3])] = true
+		}
+		if earlier || strings.EqualFold(ref, "scratch") {
+			continue
+		}
+		if !slices.Contains(unknown, ref) {
+			unknown = append(unknown, ref)
+		}
+		p := itself(ref)
+		if strings.Contains(p.Name, "$") {
+			continue // its name is only known when it's built
+		}
+		if strings.Contains(p.Version, "$") {
+			p.Version = ""
+		}
+		p.Note = "which " + file + " builds on. Its name doesn't say exactly which version is in it"
+		if !slices.ContainsFunc(i.Packages, func(q Package) bool { return q.Type == p.Type && q.Name == p.Name && q.Version == p.Version }) {
+			i.Packages = append(i.Packages, p)
+		}
+	}
+	if len(unknown) > 0 {
+		i.Gaps = append(i.Gaps, redact(fmt.Sprintf("%s builds on %s and a repository doesn't show what's in that. To find out, check the image that it builds", file, strings.Join(unknown, " and "))))
+	}
 }
 
 func (i *Inventory) installed(file, command string) {
