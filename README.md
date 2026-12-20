@@ -9,10 +9,10 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/adegoodyer/save-my-mornings.svg)](https://pkg.go.dev/github.com/adegoodyer/save-my-mornings)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-`smm` compares every newly published vulnerability with the software you run, investigates the ones that match and determines which systems are affected. Each verdict includes its evidence and a recommended fix.
+`smm` tells you whether a newly published vulnerability affects anything you run. It compares each one with your software, investigates those that match and gives you a verdict for every system, along with the evidence behind it and a recommended fix. It's for anyone who looks after servers, clusters or applications and has to work out which security news matters to them.
 
 > [!IMPORTANT]
-> This project is in early development. The local CLI works, with no release to download yet. The server and collector commands below show the intended behaviour. Progress is in the [roadmap](docs/04-roadmap.md).
+> This project is in early development. The local command-line tool works but there's no release to download yet, so you have to install it with Go. The server and the collectors are still planned, so anything below about them describes how they'll work. The [roadmap](docs/04-roadmap.md) shows the progress.
 
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
@@ -26,95 +26,128 @@
 - [Licence](#licence)
 
 ## The Problem
-Attackers now use AI to find and exploit vulnerabilities. Patching that could once be planned over days or weeks may now be needed within hours.
+Every published vulnerability gets a CVE number, which is a unique ID that lets everyone refer to the same one. About 700 of these are published each day and somebody has to work out which ones matter. That used to be something you could plan over days or weeks but attackers now use AI to find and exploit vulnerabilities, so it may need doing within hours.
 
 - **Speed**: in the first half of 2026, 23% of known exploited vulnerabilities were attacked on or before the day their CVE was published ([VulnCheck](https://www.vulncheck.com/blog/state-of-exploitation-1h-2026))
-- **Volume**: about 700 CVEs are published a day. In one real setup, about 33 of them named something it ran ([measurements](docs/measurements.md))
-- **Signal**: half of the CVEs that turned out to be exploited showed no public sign of it on the first day. A fifth weren't rated high or critical
-- **Toil**: each one needs the same manual work to find out. It's repetitive, it's never finished and it grows with every system
+- **Volume**: in one real setup, about 33 of each day's CVEs named something it ran ([measurements](docs/measurements.md#matching))
+- **Signal**: half of the CVEs that turned out to be exploited showed no public sign of it on the first day and a fifth weren't rated high or critical, so you can't rely on either to tell you what to look at first
+- **Toil**: each one needs the same manual work, which grows with every system you add
 
-Version scanners help, but a version number is often not enough. The answer can depend on a distribution's backported fix, a loaded kernel module or a single setting.
+Version scanners help but a version number often isn't enough to tell you whether you're at risk. For example, Linux distributions often add security fixes to older versions and some vulnerabilities only matter when a particular setting is turned on.
 
 ## The Solution
-`smm` automates the triage and leaves the fix to you.
+`smm` does the investigation for you and leaves the fix in your hands. This diagram compares dealing with a vulnerability by hand with using `smm`:
 
 ![By hand, each vulnerability means reading the advisory, finding where it runs, checking versions and settings, deciding, then fixing. With smm the first four are automated](docs/images/triage.svg)
 
-It uses AI for defence in the same way attackers use it for offence. Claude investigates vulnerabilities and weighs the evidence, at a speed and scale that isn't practical by hand. Everything that can be done reliably in code is done in code, including checking Claude's answers.
+It uses Claude, Anthropic's AI model, to research vulnerabilities and weigh up the evidence much faster than a person could. Claude is only used where judgement is needed. Anything that can be done reliably in ordinary code is done that way, including checking Claude's answers. These are the steps it goes through:
 
 ![Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you](docs/images/how-it-works.svg)
 
+Each system ends up with one of three verdicts:
+
 | Verdict | Meaning |
 | --- | --- |
-| **affected** | the vulnerable software is present and unfixed |
+| **affected** | the vulnerable software is present and hasn't been fixed |
 | **not affected** | there is evidence that the system is safe |
-| **not sure** | there isn't enough evidence. `smm` offers to collect what's missing |
+| **not sure** | there isn't enough evidence either way, so `smm` says what's missing and offers to check it where it can |
 
-A system is never reported as safe because nothing was found.
+A system is never reported as safe just because nothing was found.
 
 ## Architecture
+You can use `smm` by itself from your own machine, where the command-line tool does everything in one go. For continuous monitoring, the plan is to split the same work between a server and a set of collectors:
+
 ![Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI](docs/images/architecture.svg)
 
 | Component | Purpose | Installed with |
 | --- | --- | --- |
-| **Collectors** | report what each system runs | `.deb`, `.rpm`, container, Helm chart |
-| **Investigator** | builds a case file on each vulnerability: exploits, conditions, fixes and workarounds | Helm chart, with the server |
-| **Assessor** | compares a case file with a system and gives a verdict | Helm chart, with the server |
-| **Server** | connects them, keeps the records and sends alerts | Helm chart |
-| **CLI** | does all of this from your machine, or queries the server | Go, release archive |
+| **Collectors** | report what each system runs | `.deb`, `.rpm`, container or Helm chart |
+| **Investigator** | researches each vulnerability and writes a case file with its exploits, conditions, fixes and workarounds | the server's Helm chart |
+| **Assessor** | compares a case file with a system and gives a verdict | the server's Helm chart |
+| **Server** | connects the other parts, keeps the records and sends alerts | Helm chart |
+| **CLI** | does all of this from your machine or shows you the server's results | Go or a release archive |
 
-- the CLI works without a server
-- the investigator reads the internet but never learns what you run. The assessor sees one system's facts but has no internet access or tools
-- collectors connect out to the server, so they need no inbound access or shared credentials
-- collectors can only run a fixed set of read-only checks
-- alerts are sent when a system is affected, without waiting for an exploit to be confirmed
+The split also keeps your systems safe:
+
+- the investigator reads the internet but is never told what you run, while the assessor sees one system's details but has no internet access or tools. A malicious web page can't reach your systems through either of them
+- collectors connect out to the server, so they don't need any ports opened or passwords shared
+- collectors can only run a fixed set of read-only checks, so nobody can use them to run commands
+
+Alerts are sent as soon as a system is affected, without waiting for an exploit to be confirmed.
 
 ## Workflows
+There are three ways to use `smm`, depending on whether you want to check for anything new, look into one vulnerability or be told when something needs your attention. The third needs the server, so it isn't available yet.
+
 ![Three workflows: a daily check with smm check, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack](docs/images/workflows.svg)
 
-Example output:
+This is what it looks like to check a single vulnerability on three systems:
 
 ![smm explain CVE-2026-109618: the shop is affected, the blog is not sure, the monitor is not affected. It offers to check the blog's PHP version](docs/images/explain.svg)
 
-The [walkthrough](docs/walkthrough.md) follows one vulnerability from publication to fix.
+The shop needs upgrading and the monitor doesn't have PHP, so there's nothing to do there. `smm` can't tell which PHP version the blog uses, so it offers to look inside the blog's container image to find out.
+
+The [walkthrough](docs/walkthrough.md) explains the whole process step by step, following one vulnerability from the day it's published until it's fixed.
 
 ## Commands
+Run `smm <command> --help` for the options each one takes.
+
 | Command | Purpose |
 | --- | --- |
-| **Triage** | |
-| `smm status` | show current verdicts and anything that needs action |
+| **Checking for vulnerabilities** | |
+| `smm status` | show the current verdicts and anything you need to act on |
 | `smm check` | look for new vulnerabilities that affect your systems |
 | `smm explain <CVE>` | assess one CVE and show the evidence |
 | `smm history [CVE]` | show past vulnerabilities and how they were resolved |
-| `smm mute <CVE>` | hide something you've dealt with until there's a fix, it gets worse or a date you set |
+| `smm mute <CVE>` | hide something you've dealt with. It comes back if a fix is released, the risk increases or the date you set is reached |
 | **Setup** | |
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
-| `smm sources` | show the sources of vulnerability data and follow projects on GitHub |
-| **Server and collectors** | |
+| `smm sources` | choose which GitHub projects to follow, because many of their advisories never get a CVE number |
+| **Planned** | |
 | `smm login <server>` | connect the CLI to a server |
-| `smm upload <file>` | send a package list (SBOM) to the server |
+| `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM |
 | `smm server` | run the server and manage collectors |
-| `smm collector` | join a server and report to it |
+| `smm collector` | report on the system it runs on to a server |
 
 ## Installation
-There's no release yet, but it can be tried. It needs Go, [Claude Code](https://code.claude.com/docs) with a login and, for images and repositories, [Syft](https://github.com/anchore/syft). It uses your existing SSH, Kubernetes and registry credentials and only reads.
+There's no release yet but you can install the current version with Go. You'll need:
+
+- [Go](https://go.dev/doc/install)
+- [Claude Code](https://code.claude.com/docs), logged in to your account, because `smm` uses it to talk to Claude
+- [Syft](https://github.com/anchore/syft), if you want to check container images or repositories
+- `kubectl`, if you want to check Kubernetes clusters
+
+`smm` uses the SSH, Kubernetes and registry logins already set up on your machine. It only reads from your systems and never changes them.
+
+Install it, then choose which systems to check and confirm that it can reach them:
 
 ```bash
 go install github.com/adegoodyer/save-my-mornings/cmd/smm@latest
 
-smm config init                              # choose the systems to check
-smm doctor                                   # confirm everything is reachable
-smm check                                    # every day: what's new that affects them
-smm status                                   # what still needs you
-smm explain CVE-2021-44228 ssh:web1 nginx:1.29   # one CVE, on anything
+smm config init    # asks which systems to check
+smm doctor         # confirms that everything can be reached
 ```
 
+After that, look for new vulnerabilities each day and see what still needs your attention:
+
+```bash
+smm check
+smm status
+```
+
+You can also check one vulnerability at any time. This example looks for Log4Shell on a server called `web1` over SSH and in the `nginx:1.29` container image, neither of which has to be in your settings:
+
+```bash
+smm explain CVE-2021-44228 ssh:web1 nginx:1.29
+```
+
+The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
+
 ## Limits
-- **reports only**: it never changes a system
-- **published vulnerabilities only**: it can't detect an attack that uses an unknown one
-- **new vulnerabilities only**: scanners such as Trivy and Grype cover the existing backlog
-- **visible systems only**: anything without a collector or a package list isn't covered, which `smm status` shows
+- **It only reports**: `smm` never changes a system, so applying the fix is up to you
+- **It only knows about published vulnerabilities**: it can't detect an attack that uses one nobody has reported yet
+- **It looks for new vulnerabilities**: use a scanner such as Trivy or Grype to find older ones you already have
+- **It only covers what it can see**: a system that isn't in your settings isn't checked. With a server, the same goes for anything without a collector or a package list
 
 ## Documentation
 | Document | Contents |
@@ -123,8 +156,8 @@ smm explain CVE-2021-44228 ssh:web1 nginx:1.29   # one CVE, on anything
 | [Design](docs/02-design.md) | components, how verdicts are made, security, decisions |
 | [Acceptance tests](docs/03-user-acceptance-tests.md) | the definition of done for each phase |
 | [Roadmap](docs/04-roadmap.md) | what is built and in what order |
-| [Measurements](docs/measurements.md) | how many vulnerabilities there are, how soon exploits show |
-| [Walkthrough](docs/walkthrough.md) | one example vulnerability, from publication to fix |
+| [Measurements](docs/measurements.md) | the numbers behind the design and how accurate the verdicts are |
+| [Walkthrough](docs/walkthrough.md) | start here: one example vulnerability explained step by step |
 | [How Claude is used](docs/claude.md) | what is sent, what is returned, how it's checked |
 | [Configuration](docs/configuration.md) | settings and defaults |
 | [Development](DEVELOPMENT.md) | code layout, tasks, releases |
