@@ -17,6 +17,13 @@
 - [The Problem](#the-problem)
 - [The Solution](#the-solution)
 - [Architecture](#architecture)
+- [Adding Systems](#adding-systems)
+  - [The Machine You're Using](#the-machine-youre-using)
+  - [A Linux Server](#a-linux-server)
+  - [A Kubernetes Cluster](#a-kubernetes-cluster)
+  - [A Repository](#a-repository)
+  - [A Container Image](#a-container-image)
+  - [Checking What You've Added](#checking-what-youve-added)
 - [Workflows](#workflows)
   - [Every Day](#every-day)
   - [After Fixing Something](#after-fixing-something)
@@ -93,8 +100,97 @@ The split also keeps your systems safe:
 
 Alerts are sent as soon as a system is affected, without waiting for an exploit to be confirmed.
 
+## Adding Systems
+A system is anything you want `smm` to check. Before your first check, tell it which systems you look after. The easiest way is to let it ask you:
+
+```bash
+smm config init
+```
+
+You can also add systems one at a time. Each command has two parts after `smm config add`. The first is a name you choose, which is how the system appears in what `smm` prints. The second says where the system is, in one of the five ways below.
+
+### The Machine You're Using
+Use the word `local`. It isn't a host name: it always means the machine that runs `smm`.
+
+```bash
+smm config add my-desktop local
+```
+
+### A Linux Server
+Use `ssh:` followed by the name you'd type after `ssh` to log in. If you normally run `ssh web1` because your `~/.ssh/config` has an entry like this one:
+
+```text
+Host web1
+    HostName web1.example.com
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+then add it with the same name:
+
+```bash
+smm config add web-server ssh:web1
+```
+
+Without an entry in `~/.ssh/config` you can give the user and address instead, such as `ssh:deploy@203.0.113.10`. `smm` logs in with your existing SSH key and only runs commands that read. A key that needs a password won't work for a check that runs by itself every morning.
+
+### A Kubernetes Cluster
+Use `k8s:` followed by the name of the cluster's context in your kubeconfig, which is the file `kubectl` reads to know how to reach each cluster. This command lists them:
+
+```text
+$ kubectl config get-contexts
+CURRENT   NAME              CLUSTER           AUTHINFO
+*         admin@homelab     homelab           admin@homelab
+          prod-eu-west-1    prod-eu-west-1    ci-reader
+```
+
+The `NAME` column is what you need:
+
+```bash
+smm config add production k8s:prod-eu-west-1
+```
+
+`smm` reads the cluster with the access that context already has, so a context that can only read is enough. To see what's inside each container it also needs [Trivy Operator](https://aquasecurity.github.io/trivy-operator) in the cluster, which keeps a list of the software in every image.
+
+### A Repository
+Use the folder that holds the source code you've cloned:
+
+```bash
+smm config add online-shop ~/code/online-shop
+```
+
+`smm` uses [Syft](https://github.com/anchore/syft) to read the lockfiles in it, such as `package-lock.json`, `go.sum` or `poetry.lock`, along with any Dockerfiles. A repository shows what the code asks for but not what's running, so check the image that you build from it as well.
+
+### A Container Image
+Use the image's full name and tag, as you'd give it to `docker pull`:
+
+```bash
+smm config add shop-api ghcr.io/acme/shop-api:2.4.1
+smm config add proxy nginx:1.27.3
+```
+
+For an image in a private registry, `smm` uses the login you already have from `docker login`. Use the exact tag that you run, because a tag such as `latest` changes over time.
+
+### Checking What You've Added
+`smm config add` doesn't print anything when it works. To see your systems, use `smm config list`, which shows them followed by every setting:
+
+```text
+$ smm config list
+Profile default, from ~/.config/smm/config.yaml
+
+my-desktop           this machine
+web-server           machine web1
+production           cluster prod-eu-west-1
+online-shop          repo ~/code/online-shop
+shop-api             image ghcr.io/acme/shop-api:2.4.1
+proxy                image nginx:1.27.3
+...
+```
+
+Then run `smm doctor`, which checks that `smm` can log in to your servers and clusters and says how to fix anything that doesn't work. Images are only downloaded during a check, so a mistake in an image's name shows up then. To stop checking a system, use `smm config remove` with its name, such as `smm config remove proxy`. The [configuration](docs/configuration.md) page explains how to edit the settings file by hand and how to keep work and personal systems apart.
+
 ## Workflows
-These are the usual ways to use `smm`. The first is the one to do every day and the others are for when something comes up. They assume that you've [installed `smm`](#installing-smm) and told it which systems to check.
+These are the usual ways to use `smm`. The first is the one to do every day and the others are for when something comes up. They assume that you've [installed `smm`](#installing-smm) and [added your systems](#adding-systems). The samples below are real output from a test setup with three systems: a PHP image called `shop`, a WordPress image called `blog` and a Node.js repository called `mailer`.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
@@ -104,9 +200,47 @@ These are the usual ways to use `smm`. The first is the one to do every day and 
 ### Every Day
 Look for vulnerabilities published since the last check, then see everything that needs you:
 
-```bash
-smm check
-smm status
+```text
+$ smm check
+· reading 3 systems and what came out since 18 December, 20:37
+· learning what 186 new packages might be called. This is only done once
+· 30 CVEs may affect something here
+· 25 of 30 done
+new: 0 urgent, 1 soon
+
+?  curl  not sure
+   shop, blog
+   3 CVEs: CVE-2026-125701, CVE-2026-111950, CVE-2026-115528
+   The system has curl 7.74.0, far older than the listed affected 8.21–8.23, and the tracker says
+   the flaw was introduced in 8.21.0. That note is research, not a Debian bullseye advisory, and
+   the CVE record doesn't rule out versions it leaves out, so I can't call it not affected.
+
+·  26 more can wait: smm status --all
+Gap: mailer: Dockerfile builds on node:20.10 and a repository doesn't show what's in that. To find out, check the image that it builds
+
+Checked 3 of 3 systems against 659 CVEs since 18 December. It asked Claude 56 questions
+This was the first. To look further back: smm check --since 14d
+```
+
+The lines starting with `·` show its progress. This was the first check, so it looked back two days and asked Claude 56 questions. Later checks only cover what's come out since. It found one entry that needs looking at soon and 26 that can wait. `smm` isn't sure about curl here because the only source saying that this old version is safe is a research note, which isn't enough to prove it.
+
+Then see everything that still needs you:
+
+```text
+$ smm status
+0 urgent, 1 soon
+
+?  curl  not sure
+   shop, blog
+   3 CVEs: CVE-2026-125701, CVE-2026-111950, CVE-2026-115528
+   The system has curl 7.74.0, far older than the listed affected 8.21–8.23, and the tracker says
+   the flaw was introduced in 8.21.0. That note is research, not a Debian bullseye advisory, and
+   the CVE record doesn't rule out versions it leaves out, so I can't call it not affected.
+
+·  26 more can wait: smm status --all
+Gap: mailer: Dockerfile builds on node:20.10 and a repository doesn't show what's in that. To find out, check the image that it builds
+
+Checked just now: 3 of 3 systems
 ```
 
 `smm check` shows what's new and can take a few minutes. `smm status` lists everything that's still open, including anything left from earlier days, with the most urgent first and a suggested fix for each. It only reads the saved results, so it answers straight away.
@@ -115,37 +249,98 @@ If you've set up the check to [run by itself every morning](docs/configuration.m
 
 To see why something is on the list, ask for the evidence:
 
-```bash
-smm explain CVE-2021-44228 --evidence
+```text
+$ smm explain CVE-2021-23337 mailer --evidence
+· reading 1 system and what's known about CVE-2021-23337
+· learning what 1 new package might be called. This is only done once
+· searching the web
+· assessing 1 different system
+CVE-2021-23337: Command Injection
+Published 2021-02-15. Exploit likely
+  a repo on GitHub says it has an exploit. Nobody has checked it (GitHub, 2026-12-20) https://github.com/khayashi4337/lodash.template-fixed
+  a test that tries the exploit is in nuclei-templates (Nuclei templates, 2026-12-20) https://github.com/projectdiscovery/nuclei-templates/blob/main/http/cves/2021/CVE-2021-23337.yaml
+  var _ = require('lodash'); _.template('', { variable: '){console.log(process.env)}; with(obj' })() (security.snyk.io, 2026-12-20) https://security.snyk.io/vuln/SNYK-JS-LODASH-1040724
+
+✗  mailer  affected, urgent
+   package-lock.json pins lodash 4.17.20, which is below the fixed 4.17.21, and no fix was found.
+   Whether the app calls _.template with attacker-controlled options isn't shown.
+   Fix: Upgrade lodash to 4.17.21 or later and regenerate package-lock.json.
+   · package: “lodash 4.17.20 (npm, in package-lock.json)”
+   · cve-record (vendor): “Lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template
+   function.”
+   · repo: “these are the repository's files, not a running system. What's deployed may differ”
+   · repo: “these are the repository's files, not a running system.”
+
+Checked 1 of 1 systems
+Gap: mailer: Dockerfile builds on node:20.10 and a repository doesn't show what's in that. To find out, check the image that it builds
 ```
+
+The first part says what's known about attacks on the vulnerability. Below it is the verdict for each system, with the reason and the fix. The lines starting with `·` are the evidence behind the verdict, quoted word for word. The gap at the end means that `smm` can't see inside the image the repository builds on, so it isn't covered by this verdict.
 
 If you've been away, run the same two commands. `smm check` continues from where it stopped, up to 60 days back.
 
 ### After Fixing Something
 Once you've upgraded or changed a setting, check that it worked and then update the list:
 
+```text
+$ smm explain CVE-2021-23337 mailer
+· reading 1 system and what's known about CVE-2021-23337
+· searching the web
+· assessing 1 different system
+CVE-2021-23337: Command Injection
+Published 2021-02-15. Exploit likely
+
+✓  mailer  not affected
+   The installed lodash is 4.17.21, which is the upstream fixed version. The vendor CVE record
+   lists only versions prior to 4.17.21 as affected.
+
+Checked 1 of 1 systems
+Gap: mailer: Dockerfile builds on node:20.10 and a repository doesn't show what's in that. To find out, check the image that it builds
+```
+
+This is the same repository as above, after upgrading lodash to 4.17.21. Then update the list:
+
 ```bash
-smm explain CVE-2021-44228
 smm check
 smm status
 ```
 
-`smm explain` looks at your systems as they are now and should say **not affected**. It doesn't change the saved results, so `smm check` is what takes the entry off the list. `smm history CVE-2021-44228` shows when it was found and when it was fixed.
+`smm explain` looks at your systems as they are now and should say **not affected**. It doesn't change the saved results, so `smm check` is what takes the entry off the list. `smm history` shows when each one was found and how its verdict changed:
+
+```text
+$ smm history CVE-2026-125701
+CVE-2026-125701: HTTP/2 proxy CONNECT leaks auth to HTTP/3 origin
+
+2026-12-19        published
+2026-12-20 20:39  not affected  blog
+                  Debian security tracker says curl isn't affected in debian 12.
+2026-12-20 20:39  not sure  shop
+                  The system has curl 7.74.0, far older than the listed affected 8.21–8.23, and
+                  the tracker says the flaw was introduced in 8.21.0. That note is research, not a
+                  Debian bullseye advisory, and the CVE record doesn't rule out versions it leaves
+                  out, so I can't call it not affected.
+```
 
 A new container image in a cluster may show as "not checked" for a few minutes, until the cluster has listed what's inside it.
 
 ### When There's No Fix Yet
 Sometimes the fix hasn't been released or it can't be applied yet. If you've lowered the risk in another way, such as by turning off the faulty feature, you can hide the entry and say why:
 
-```bash
-smm mute CVE-2021-44228 --reason "waiting for the new image"
+```text
+$ smm mute CVE-2026-125701 --reason "no HTTP/3 here"
+✓  curl on shop: CVE-2026-125701
+Muted until 20 March 2027, unless a fix comes out or it gets worse
 ```
 
 It comes back by itself when a fix is released, when the risk increases or after 90 days. Use `--for 14d` to choose a shorter time. To see what's hidden or to show it again:
 
-```bash
-smm status --all
-smm unmute CVE-2021-44228
+```text
+$ smm status --all
+...
+·  Muted: curl on shop until 20 March 2027: CVE-2026-125701. no HTTP/3 here
+
+$ smm unmute CVE-2026-125701
+It's shown again. To see it: smm status
 ```
 
 ### When You Read About a Vulnerability
