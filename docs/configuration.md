@@ -56,6 +56,7 @@ defaults:
 | `find.catch_up` | `2d` | how far back the first check looks. A large setup takes about 10 minutes for two days. `--since` goes further. After that it carries on from the last one, up to 60 days |
 | `fresh_for.sources` | `1h` | how long a download counts as current |
 | `fresh_for.checks` | `25h` | after this, `smm status` says that it's out of date |
+| `mute.longest` | `90d` | the longest that `smm mute` can hide something, so nothing is silenced for good |
 | `keep.runs` | `90d` | what each check did and when |
 | `keep.downloads` | `30d` | copies of public pages |
 
@@ -115,7 +116,6 @@ Set in the Helm chart's values. The same settings, plus:
 | `alerts.quiet_hours` | `22:00-07:00` | the morning's message comes when they end |
 | `alerts.wake_for` | `urgent` | gets through quiet hours |
 | `alerts.remind_after` | `never` | asks again about anything unfixed |
-| `mute.longest` | `90d` | so nothing is silenced for good |
 | `collectors.silent_after` | `1d` | then it's an alert |
 | `heartbeat.url` | - | an outside monitor to ping after each run |
 

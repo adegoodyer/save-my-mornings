@@ -28,6 +28,12 @@ var upgrades = []string{
 	schema,
 	// what was installed, so that a drop can be judged once the answer is known
 	"ALTER TABLE dropped ADD COLUMN detail TEXT NOT NULL DEFAULT '{}';",
+	// what somebody has dealt with for now, with how things stood then
+	`CREATE TABLE mutes (
+		cve TEXT NOT NULL REFERENCES cves, system TEXT NOT NULL, software TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL, reason TEXT NOT NULL,
+		verdict TEXT NOT NULL, urgency TEXT NOT NULL, exploit TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
+		ended TEXT NOT NULL DEFAULT '', PRIMARY KEY (cve, system)
+	);`,
 }
 
 // Store is one profile's database.

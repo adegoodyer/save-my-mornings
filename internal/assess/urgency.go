@@ -1,5 +1,7 @@
 package assess
 
+import "slices"
+
 // Exploit is what's known about an exploit.
 type Exploit string
 
@@ -9,6 +11,12 @@ const (
 	Likely    Exploit = "likely"
 	Confirmed Exploit = "confirmed"
 )
+
+// Worse reports whether one is closer to an attack than another.
+func Worse(a, b Exploit) bool {
+	rank := []Exploit{NoneKnown, Claimed, Likely, Confirmed}
+	return slices.Index(rank, a) > max(0, slices.Index(rank, b))
+}
 
 // Urgency says when a person needs to know.
 type Urgency string

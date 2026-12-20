@@ -85,6 +85,7 @@ Phases are in the [roadmap](04-roadmap.md). Tests are in the [acceptance tests](
 | T4 | Urgent: one message for each piece of software, as one upgrade fixes it all. Everything else: one message a morning. Nothing is repeated unless it becomes more urgent or a fix arrives | 2 |
 | T5 | Quiet hours, which urgent ones ignore | 2 |
 | T6 | History shows every vulnerability assessed, what happened and when | 1 |
+| T7 | What you've dealt with can be muted. It comes back when there's a fix, when it gets worse or when the time is up | 1 |
 
 ### Run
 | # | Requirement | Phase |

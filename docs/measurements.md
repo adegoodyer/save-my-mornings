@@ -272,6 +272,7 @@ task lookback -- ~/.local/state/smm/<profile> findings.json
 - each verdict is judged by what was installed when it was given, as that's what somebody acted on
 - one verdict counts for each CVE, OS and version, however many containers have it
 - a verdict that code took from the distribution is right by definition unless the distribution changes its mind, so those are counted apart
+- changed on 2026-12-20, so verdicts from before and after are counted apart: kernel modules that are blocked on the kernel's command line count as not affected and routes into a cluster say whether they're from the internet
 - what's wrong is listed for a person to read: last time, 4 of 8 were mistakes in the check
 
 ## Ratings

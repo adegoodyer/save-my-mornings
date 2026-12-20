@@ -88,7 +88,11 @@ Exit codes: 0 nothing needs you, 1 something does, 2 something couldn't be check
 			if err != nil {
 				return err
 			}
-			r := summary(c.Run, c.Changed, c.Pending)
+			changed, mutes, err := unmuted(cmd.Context(), st, c.Changed, app.now())
+			if err != nil {
+				return err
+			}
+			r := summary(c.Run, changed, c.Pending, mutes)
 			r.New, r.Dropped, r.First = true, c.Dropped, c.First && since == ""
 			if err := app.show(r, s, false); err != nil {
 				return err
@@ -144,12 +148,40 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 	if err != nil {
 		return err
 	}
-	r := summary(runs[0], now, pending)
+	mutes, err := st.Mutes(ctx, app.now())
+	if err != nil {
+		return err
+	}
+	r := summary(runs[0], now, pending, mutes)
 	r.Old = app.now().Sub(runs[0].Finished) > p.Lasting("fresh_for.checks")
 	if err := app.show(r, s, all); err != nil {
 		return err
 	}
 	return r.outcome()
+}
+
+// unmuted adds what came back because its mute ended to what changed.
+func unmuted(ctx context.Context, st *store.Store, changed []store.Verdict, at time.Time) ([]store.Verdict, map[store.Spot]store.Mute, error) {
+	ended, err := st.EndMutes(ctx, at)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(ended) > 0 {
+		for _, v := range changed {
+			delete(ended, spot(v))
+		}
+		now, err := st.Current(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, v := range now {
+			if ended[spot(v)] {
+				changed = append(changed, v)
+			}
+		}
+	}
+	mutes, err := st.Mutes(ctx, at)
+	return changed, mutes, err
 }
 
 func newHistory(app *App) *cobra.Command {
@@ -186,6 +218,7 @@ type Item struct {
 	CVEs     []string        `json:"cves"`
 	Reason   string          `json:"reason"` // of the worst
 	Fix      string          `json:"fix"`
+	Back     []string        `json:"mute_ended,omitempty"` // why it's shown again
 	Verdicts []store.Verdict `json:"verdicts"`
 	passedOn bool            // the reason came from another system
 }
@@ -198,6 +231,7 @@ type Summary struct {
 	First     bool      `json:"-"` // there was no check before this one
 	Old       bool      `json:"out_of_date"`
 	Open      []Item    `json:"open"`
+	Muted     []Muted   `json:"muted,omitempty"`
 	Closed    int       `json:"closed"`
 	Systems   int       `json:"systems"`
 	Unseen    []string  `json:"unseen"`
@@ -217,12 +251,13 @@ func detail(v store.Verdict) (d triage.Verdict) {
 
 var rank = map[assess.Urgency]int{assess.Urgent: 0, assess.Soon: 1, assess.Later: 2, assess.Fine: 3}
 
-func summary(run store.Run, verdicts []store.Verdict, pending map[string]string) Summary {
+func summary(run store.Run, verdicts []store.Verdict, pending map[string]string, mutes map[store.Spot]store.Mute) Summary {
 	s := Summary{Checked: run.Finished, Since: run.Since, Systems: run.Systems, Unseen: run.Unseen, Kernels: run.Kernels, Gaps: run.Gaps, Published: run.Published, Open: []Item{}}
+	verdicts, s.Muted = setAside(verdicts, mutes)
 	by := map[string]*Item{}
 	var order []*Item
 	for _, v := range verdicts {
-		if v.Verdict != assess.Affected && v.Verdict != assess.NotSure {
+		if !v.Open() {
 			s.Closed++
 			continue
 		}
@@ -246,6 +281,9 @@ func summary(run store.Run, verdicts []store.Verdict, pending map[string]string)
 		}
 		if !slices.Contains(i.CVEs, v.CVE) {
 			i.CVEs = append(i.CVEs, v.CVE)
+		}
+		if why := mutes[spot(v)].Ended; why != "" && !slices.Contains(i.Back, why) {
+			i.Back = append(i.Back, why)
 		}
 		i.Verdicts = append(i.Verdicts, v)
 	}
@@ -351,6 +389,19 @@ func (p *page) summary(s Summary, all bool, now time.Time) {
 	if n := len(later); n > 0 && !all {
 		p.line("%s  %d more can wait: smm status --all", p.paint(faint, "·"), n)
 	}
+	if len(s.Muted) > 0 && all {
+		for _, m := range s.Muted {
+			p.wrapped("·  ", "Muted: "+m.String())
+		}
+	} else if len(s.Muted) > 0 {
+		quiet := map[string]bool{}
+		for _, m := range s.Muted {
+			for _, c := range m.CVEs {
+				quiet[c] = true
+			}
+		}
+		p.line("%s  %s", p.paint(faint, "·"), fmt.Sprintf("%d muted: smm status --all", len(quiet)))
+	}
 	for _, k := range s.Kernels {
 		p.wrapped("·  ", k)
 	}
@@ -394,6 +445,9 @@ func (p *page) item(i Item) {
 		p.wrapped("   ", i.CVEs[0]+": "+i.Verdicts[0].Title)
 	} else {
 		p.wrapped("   ", fmt.Sprintf("%d CVEs: %s", len(i.CVEs), few(i.CVEs, 4)))
+	}
+	if len(i.Back) > 0 {
+		p.wrapped("   ", "It was muted, but "+strings.Join(i.Back, " and "))
 	}
 	p.wrapped("   ", i.Reason)
 	if i.Fix != "" {
@@ -464,10 +518,14 @@ func (p *page) markdown(s Summary) {
 			p.line("| %s | %s | %s | %s | %s | %s |", plain(i.Software), strings.ReplaceAll(string(i.Verdict), "_", " "), i.Urgency, plain(short(i.Systems)), plain(strings.Join(i.CVEs, ", ")), plain(i.Fix))
 		}
 	}
+	var muted []string
+	for _, m := range s.Muted {
+		muted = append(muted, m.String())
+	}
 	for _, l := range []struct {
 		name string
 		all  []string
-	}{{"Kernels", s.Kernels}, {"Not Assessed", s.Pending}, {"Not Checked", s.Unseen}, {"Gaps", s.Gaps}} {
+	}{{"Muted", muted}, {"Kernels", s.Kernels}, {"Not Assessed", s.Pending}, {"Not Checked", s.Unseen}, {"Gaps", s.Gaps}} {
 		if len(l.all) > 0 {
 			p.line("\n## %s\n", l.name)
 			for _, x := range l.all {
@@ -482,19 +540,31 @@ type object = map[string]any
 func (p *page) sarif(s Summary, version string) error {
 	rules, results := []object{}, []object{}
 	seen := map[string]bool{}
-	for _, i := range s.Open {
-		level := map[assess.Urgency]string{assess.Urgent: "error", assess.Soon: "warning"}[i.Urgency]
+	add := func(v store.Verdict, u assess.Urgency, suppressed []object) {
+		level := map[assess.Urgency]string{assess.Urgent: "error", assess.Soon: "warning"}[u]
 		if level == "" {
 			level = "note"
 		}
+		if !seen[v.CVE] {
+			seen[v.CVE] = true
+			rules = append(rules, object{"id": v.CVE, "shortDescription": object{"text": clean(v.CVE + ": " + v.Title)}, "helpUri": "https://www.cve.org/CVERecord?id=" + v.CVE})
+		}
+		d := detail(v)
+		r := object{"ruleId": v.CVE, "level": level, "message": object{"text": clean(strings.TrimSpace(v.System + ": " + d.Reason + " " + d.Fix))},
+			"locations": []object{{"logicalLocations": []object{{"fullyQualifiedName": clean(v.System + "/" + v.Software), "kind": "module"}}}}}
+		if suppressed != nil {
+			r["suppressions"] = suppressed
+		}
+		results = append(results, r)
+	}
+	for _, i := range s.Open {
 		for _, v := range i.Verdicts {
-			if !seen[v.CVE] {
-				seen[v.CVE] = true
-				rules = append(rules, object{"id": v.CVE, "shortDescription": object{"text": clean(v.CVE + ": " + v.Title)}, "helpUri": "https://www.cve.org/CVERecord?id=" + v.CVE})
-			}
-			d := detail(v)
-			results = append(results, object{"ruleId": v.CVE, "level": level, "message": object{"text": clean(strings.TrimSpace(v.System + ": " + d.Reason + " " + d.Fix))},
-				"locations": []object{{"logicalLocations": []object{{"fullyQualifiedName": clean(v.System + "/" + v.Software), "kind": "module"}}}}})
+			add(v, i.Urgency, nil)
+		}
+	}
+	for _, m := range s.Muted { // if they were left out they'd be taken for fixed
+		for _, v := range m.verdicts {
+			add(v, v.Urgency, []object{{"kind": "external", "justification": clean(strings.TrimSpace("muted until " + day(m.Until) + ". " + m.Reason))}})
 		}
 	}
 	enc := json.NewEncoder(p.out)

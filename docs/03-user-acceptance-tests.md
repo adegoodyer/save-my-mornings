@@ -48,6 +48,7 @@
 | ⬜ | 1.28 | The verdict says what an attacker would gain. A remote takeover rated medium is more urgent than a crash rated high `[A]` | D7 |
 | ⬜ | 1.29 | Two weeks of daily use. Each verdict checked by hand, with the wrong ones listed here | N1 |
 | ⬜ | 1.30 | A fault in `sshd` on a machine with only the SSH client is **not sure** and gives no alert. A fault in `ssh-agent`, which comes with the client, still does `[A]` | D8 |
+| ⬜ | 1.31 | `smm mute` hides a CVE from `smm status`. It comes back by itself, saying why, when its distribution has a fix `[A]` | T7 |
 
 ## 2 - Server and Collectors
 | ✓ | # | Test | For |

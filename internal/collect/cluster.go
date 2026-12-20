@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/netip"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
@@ -18,6 +21,8 @@ import (
 // they do now. It never asks for Secrets, or for the values of environment variables.
 type Clusters struct {
 	Command string // default "kubectl"
+	// Lookup finds the addresses of a name. Default: the DNS server that this machine uses.
+	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 // Cluster is what runs in a cluster: one inventory for each different container, one for each
@@ -122,7 +127,7 @@ func (c Clusters) Read(ctx context.Context, kubeContext string) (Cluster, error)
 	} else if err := json.Unmarshal(b, &version); err != nil {
 		return Cluster{}, fmt.Errorf("%s: kubectl version: %w", kubeContext, err)
 	}
-	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion); err != nil {
+	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion, func(hosts map[string][]string) map[string]origin { return c.origins(ctx, hosts) }); err != nil {
 		return Cluster{}, fmt.Errorf("%s: %w", kubeContext, err)
 	}
 	return out, nil
@@ -161,12 +166,13 @@ func (c Clusters) run(ctx context.Context, kubeContext string, args ...string) (
 	return stdout.Bytes(), nil
 }
 
-func (c *Cluster) build(core, routes, reports []object, version string) error {
+func (c *Cluster) build(core, routes, reports []object, version string, origins func(map[string][]string) map[string]origin) error {
 	var pods []pod
 	var services []service
 	var policies []policy
 	var nodes []object
-	to := map[string][]string{} // namespace/service to the routes that lead to it
+	to := map[string][]string{}    // namespace/service to the routes that lead to it
+	hosts := map[string][]string{} // route to its names
 	for _, o := range slices.Concat(core, routes) {
 		var err error
 		switch o.Kind {
@@ -186,6 +192,7 @@ func (c *Cluster) build(core, routes, reports []object, version string) error {
 			policies = append(policies, p)
 		case "Ingress", "IngressRoute", "HTTPRoute":
 			err = readRoute(o, to)
+			hosts[routeID(o)] = routeHosts(o)
 		}
 		if err != nil {
 			return fmt.Errorf("%s %s/%s: %w", o.Kind, o.Metadata.Namespace, o.Metadata.Name, err)
@@ -195,6 +202,7 @@ func (c *Cluster) build(core, routes, reports []object, version string) error {
 	if err != nil {
 		return err
 	}
+	at := origins(hosts)
 
 	seen := map[string]bool{}
 	for _, p := range pods {
@@ -227,7 +235,7 @@ func (c *Cluster) build(core, routes, reports []object, version string) error {
 			if !ok && len(reports) > 0 {
 				inv.Gaps = []string{"there's no package list for image " + k.Image}
 			}
-			inv.Context = p.context(k, inv, services, policies, to)
+			inv.Context = p.context(k, inv, services, policies, to, at)
 			c.Systems = append(c.Systems, inv)
 		}
 	}
@@ -269,7 +277,7 @@ func (p pod) reported() string {
 	return p.OwnerReferences[0].Name
 }
 
-func (p pod) context(k container, inv Inventory, services []service, policies []policy, to map[string][]string) []assess.Fact {
+func (p pod) context(k container, inv Inventory, services []service, policies []policy, to map[string][]string, at map[string]origin) []assess.Fact {
 	var facts []assess.Fact
 	add := func(kind, format string, a ...any) {
 		facts = append(facts, assess.Fact{Kind: kind, Text: redact(fmt.Sprintf(format, a...))})
@@ -298,7 +306,7 @@ func (p pod) context(k container, inv Inventory, services []service, policies []
 		found = true
 		// how many, not which: addresses say nothing about a fault and may be private
 		if n := len(to[s.Namespace+"/"+s.Name]); n > 0 {
-			add("exposure", "routes into the cluster lead to it (%d), so it's reachable from outside", n)
+			add("exposure", "routes into the cluster lead to it (%d), %s", n, from[whereFrom(to[s.Namespace+"/"+s.Name], at)])
 		}
 		switch s.Spec.Type {
 		case "LoadBalancer":
@@ -353,9 +361,9 @@ func addresses(s service) string {
 	for _, i := range s.Status.LoadBalancer.Ingress {
 		a := "a named address"
 		if ip, err := netip.ParseAddr(i.IP); err == nil {
-			a = "a public address"
-			if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
-				a = "a private address"
+			a = "a private address"
+			if isPublic(ip) {
+				a = "a public address"
 			}
 		}
 		if !slices.Contains(out, a) {
@@ -393,6 +401,122 @@ func readPolicy(o object) (policy, error) {
 	return policy{o.Metadata.Namespace, labels, len(sel.MatchExpressions) == 0}, nil
 }
 
+func routeID(o object) string { return o.Kind + "/" + o.Metadata.Namespace + "/" + o.Metadata.Name }
+
+var traefikHost = regexp.MustCompile("Host(?:SNI)?\\(`([^`]+)`\\)")
+
+// routeHosts gives the names that a route answers to. They stay here: only what kind of
+// address they lead to is said.
+func routeHosts(o object) []string {
+	var s struct {
+		Rules     []struct{ Host string }  // Ingress
+		Routes    []struct{ Match string } // Traefik
+		Hostnames []string                 // Gateway API
+	}
+	if json.Unmarshal(o.Spec, &s) != nil {
+		return nil // readRoute says what's wrong with it
+	}
+	out := s.Hostnames
+	for _, r := range s.Rules {
+		if r.Host != "" {
+			out = append(out, r.Host)
+		}
+	}
+	for _, r := range s.Routes {
+		for _, m := range traefikHost.FindAllStringSubmatch(r.Match, -1) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// origin is who can use a route.
+type origin int
+
+const (
+	unknownOrigin origin = iota
+	privateOrigin
+	publicOrigin
+)
+
+const (
+	// FromItsNetwork and FromTheInternet are in the facts about a route.
+	FromItsNetwork  = "it can be reached from its own network"
+	FromTheInternet = "it can be reached from the internet"
+)
+
+// "outside" would be taken for the internet, though most clusters at home are only on the
+// network there.
+var from = map[origin]string{
+	unknownOrigin: "so it can be reached from outside the cluster. Whether that's from the internet isn't known",
+	privateOrigin: "at a private address, so " + FromItsNetwork + ". A tunnel could still lead to it from the internet",
+	publicOrigin:  "at a public address, so " + FromTheInternet,
+}
+
+// whereFrom is the widest that any of the routes goes. One that isn't known doesn't hide
+// behind a private one.
+func whereFrom(routes []string, at map[string]origin) origin {
+	out := privateOrigin
+	for _, r := range routes {
+		switch at[r] {
+		case publicOrigin:
+			return publicOrigin
+		case unknownOrigin:
+			out = unknownOrigin
+		}
+	}
+	return out
+}
+
+// origins looks up where each route's names lead, from here. It asks the same DNS server that
+// opening the page would.
+func (c Clusters) origins(ctx context.Context, hosts map[string][]string) map[string]origin {
+	look := c.Lookup
+	if look == nil {
+		look = func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out := map[string]origin{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 16)
+	for route, names := range hosts {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			o := privateOrigin
+			if len(names) == 0 {
+				o = unknownOrigin
+			}
+			for _, n := range names {
+				found, err := look(ctx, n)
+				if o != publicOrigin && (err != nil || len(found) == 0) {
+					o = unknownOrigin
+				}
+				if slices.ContainsFunc(found, isPublic) {
+					o = publicOrigin
+				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[route] = o
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+func isPublic(a netip.Addr) bool {
+	a = a.Unmap()
+	return !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !shared.Contains(a)
+}
+
+// shared is for carriers and for VPNs such as Tailscale.
+var shared = netip.MustParsePrefix("100.64.0.0/10")
+
 // readRoute notes which routes into the cluster lead to each Service.
 func readRoute(o object, to map[string][]string) error {
 	type ref struct{ Kind, Name, Namespace string }
@@ -404,7 +528,7 @@ func readRoute(o object, to map[string][]string) error {
 		if ns == "" {
 			ns = o.Metadata.Namespace
 		}
-		route := o.Kind + "/" + o.Metadata.Namespace + "/" + o.Metadata.Name
+		route := routeID(o)
 		if key := ns + "/" + r.Name; !slices.Contains(to[key], route) {
 			to[key] = append(to[key], route)
 		}

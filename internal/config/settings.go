@@ -29,6 +29,7 @@ var Settings = []Setting{
 	{"find.catch_up", "2d", "how far back the first check looks", atLeast(time.Hour)},
 	{"fresh_for.sources", "1h", "how long a download counts as current", atLeast(time.Minute)},
 	{"fresh_for.checks", "25h", "after this, smm status says that it's out of date", atLeast(time.Hour)},
+	{"mute.longest", "90d", "the longest that smm mute can hide something", atLeast(24 * time.Hour)},
 	{"keep.runs", "90d", "what each check did and when", atLeast(24 * time.Hour)},
 	{"keep.downloads", "30d", "copies of public pages", atLeast(24 * time.Hour)},
 }

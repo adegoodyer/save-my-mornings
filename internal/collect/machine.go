@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path"
 	"regexp"
@@ -35,6 +36,8 @@ type Machine struct {
 	builtin   map[string]bool
 	loadable  map[string]bool
 	blocked   map[string]string // module to the line in modprobe.d that stops it
+	refused   map[string]bool   // modules on the kernel's own list, by the exact name it compares
+	locked    bool              // no module can be loaded any more
 	cpu       map[string]bool
 	processes map[string]bool
 	listening []string
@@ -114,6 +117,17 @@ func parseMachine(name, out string) (Machine, error) {
 			m.blocked[module(f[1])] = strings.Join(f, " ")
 		}
 	}
+	m.refused = map[string]bool{}
+	for _, l := range sections["refused"] {
+		if list, ok := strings.CutPrefix(l, "module_blacklist="); ok {
+			for _, n := range strings.Split(list, ",") {
+				if n != "" {
+					m.refused[n] = true
+				}
+			}
+		}
+		m.locked = m.locked || l == "modules_disabled=1"
+	}
 	for _, l := range sections["cpu"] {
 		_, flags, _ := strings.Cut(l, ":")
 		m.cpu = set(strings.Fields(flags))
@@ -125,7 +139,18 @@ func parseMachine(name, out string) (Machine, error) {
 	}
 	m.readPackages(sections)
 	m.Packages = append(m.Packages, m.kernelPackage())
-	m.Kernel = &Kernel{Version: m.kernel, Modules: m.use(sections["builtin"], sections["loadable"])}
+	m.Kernel = &Kernel{Version: m.kernel, Modules: m.use(sections["builtin"], sections["loadable"]), Refused: slices.Sorted(maps.Keys(m.refused))}
+	if m.locked {
+		m.Kernel.Refused = []string{"every module"}
+	}
+	for _, p := range sections["loadable"] {
+		if line := m.blocked[moduleAt(p)]; line != "" {
+			if m.Kernel.Told == nil {
+				m.Kernel.Told = map[string]string{}
+			}
+			m.Kernel.Told[folderOf(p)] = line
+		}
+	}
 
 	m.Context = []assess.Fact{{Kind: "os", Text: imageOS(m.Inventory, m.arch)}}
 	if open := slices.DeleteFunc(slices.Clone(m.listening), loopback); len(open) > 0 {
@@ -213,21 +238,34 @@ func (m *Machine) findGaps(sections map[string][]string) {
 func (m *Machine) use(builtin, loadable []string) map[string]Use {
 	out := map[string]Use{}
 	for _, p := range slices.Concat(builtin, loadable) {
-		dir := strings.TrimPrefix(path.Dir(strings.TrimSpace(p)), "kernel/")
-		n, _, _ := strings.Cut(path.Base(strings.TrimSpace(p)), ".ko")
-		n = module(n)
+		dir, n := folderOf(p), moduleAt(p)
 		use := Loadable
 		switch {
 		case m.loaded[n] || m.builtin[n]:
 			use = InUse
+		case m.locked || m.refused[n]:
+			use = Refused
 		case strings.HasPrefix(dir, "drivers/") || strings.HasPrefix(dir, "sound/"):
 			use = NoHardware // udev loads a driver when it finds the hardware
 		}
-		if was, ok := out[dir]; !ok || use == InUse || use == Loadable && was == NoHardware {
+		// a folder is as reachable as the most reachable module in it
+		if was, ok := out[dir]; !ok || reachable(use) > reachable(was) {
 			out[dir] = use
 		}
 	}
 	return out
+}
+
+func reachable(u Use) int { return slices.Index([]Use{Refused, NoHardware, Loadable, InUse}, u) }
+
+// folderOf is where a module's source is: net/tls for kernel/net/tls/tls.ko.
+func folderOf(p string) string {
+	return strings.TrimPrefix(path.Dir(strings.TrimSpace(p)), "kernel/")
+}
+
+func moduleAt(p string) string {
+	n, _, _ := strings.Cut(path.Base(strings.TrimSpace(p)), ".ko")
+	return module(n)
 }
 
 // The fixed checks. Each answers one question about the machine, as a fact.
@@ -244,6 +282,8 @@ func (m Machine) Module(name string) assess.Fact {
 		text = "is loaded"
 	case m.builtin[n]:
 		text = "is built into the kernel"
+	case m.locked || m.refused[n]:
+		text = "is not loaded and the kernel refuses to load it, until it's started without that setting"
 	case m.blocked[n] != "":
 		text = "is not loaded. modprobe is told not to load it: " + m.blocked[n]
 	case len(m.loadable) == 0:

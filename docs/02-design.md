@@ -63,11 +63,11 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 | `smm check` | looks for new vulnerabilities that affect you |
 | `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
 | `smm history [CVE]` | shows past ones or the story of one |
+| `smm mute <CVE>` | hides something you've [dealt with](#mute) until it changes. `smm unmute` shows it again |
 | `smm sources` | shows where the news comes from. `suggest` finds more |
 | `smm config` | shows and changes [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup and says how to fix it. `--redact` hides names, for bug reports |
 | `smm login <server>` | connects the CLI to a server |
-| `smm mute <CVE>` | stops the server's alerts about a CVE until a date you choose |
 | `smm upload <file>` | sends the server a package list |
 | `smm server` | runs the server, invites collectors and lists them |
 | `smm collector` | joins a server and reports to it |
@@ -99,6 +99,19 @@ An invented vulnerability in nginx's HTTP/3 support, in short. [The full version
 Each morning on Linux, with a systemd timer: [an example](configuration.md#every-morning).
 
 `smm status` shows what's open, grouped by software. `smm history <CVE>` shows when it was published, found, assessed and fixed. Both only read `~/.local/state/smm/<profile>/smm.db`, which nobody else can open.
+
+### Mute
+`smm mute <CVE|software> [system...]` is for what you've dealt with for now, such as by turning off the part with the fault:
+
+- it covers what's open at that moment. A new CVE in the same software still shows and so does the same one on another system
+- **it comes back by itself**, saying why, when:
+  - the distribution has a fix
+  - it gets worse: more urgent, a likelier exploit or **not sure** that became **affected**
+  - no distribution has a fix and the CVE's record changes, as that's where one would show
+  - the time is up: `--for 14d`, `--until 2031-03-01` or the longest there is, 90 days
+- once it's back it stays, even if things go back to how they were
+- it can't see that a vendor put out a new image. The time limit is for that
+- `smm status` always says how many are muted and `--all` lists them. In SARIF they're marked as suppressed, as leaving them out would look like a fix
 
 ### Explain
 `smm explain <CVE> [system...]` goes through every step for one CVE:
@@ -184,7 +197,8 @@ One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs
 - it gives the packages with who built them, the kernel that's running, its modules, the CPU's features, programs running and ports open
 - **programs by name only**: their arguments can hold passwords
 - **the running kernel, not the newest**: a fix that's installed does nothing until the machine restarts
-- **a module** is loaded, built in, could be loaded or can't be. Only the last is safe by itself
+- **a module** is loaded, built in, could be loaded, refused or has no hardware to load for. Only the last two are safe by themselves
+- **refused** means by the kernel itself, with `module_blacklist=` on its command line or `modules_disabled`. That can't be undone without a restart, so a fault that's only in refused modules is **not affected**. It's looked at again once the block is gone
 - **a block that didn't work is named**: a module can be loaded even though `modprobe.d` forbids it. This happened on a real machine, where the block was undone by a restart
 - an answer that's cut short is an error, never a machine with less on it
 - gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
@@ -196,6 +210,7 @@ Read with your own `kubectl`, always with a named context. It asks for pods, Ser
 - **sidecars count**: Kubernetes lists them as init containers, so they're easy to miss
 - **packages** come from Trivy Operator. If a container has no list of its own, another one with the same image will do. Reading images without the operator comes in [step 3.2](04-roadmap.md#phase-3---cluster-collectors)
 - **who can reach it**: routes, LoadBalancer addresses (public or private), ports open on the node, network policies
+- **from the internet or only from its own network**: the names that routes answer to are looked up in DNS, from where `smm` runs. If they all have private addresses, being affected is **soon** and not **urgent**, unless an exploit is likely or confirmed. A name that can't be looked up leaves it open
 - **what stays behind**: web addresses, private registry names and the values of environment variables. They say nothing about a fault
 - **tunnels aren't seen**: something reached through a Cloudflare tunnel or a VPN looks internal. So the absence of a route is never given as proof
 - gaps: containers with no package list. Kernel modules and CPU features, which need the collector on each node
@@ -247,7 +262,7 @@ A thousand can arrive in a day, so the question is how far behind a kernel is, n
 - **no hardware**: only in drivers that aren't loaded
 - **open**: everything else, with the version that has every fix
 
-- a module that isn't loaded still counts as open, even if `modprobe` is told not to load it
+- a module that isn't loaded still counts as open, even if `modprobe` is told not to load it. One that the kernel refuses doesn't
 - kernels from Red Hat, Ubuntu and others carry extra fixes (and extra faults) under an old number. Upstream's versions say nothing about them, so their own trackers have to
 
 ## Investigator
