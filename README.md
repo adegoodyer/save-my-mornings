@@ -18,6 +18,12 @@
 - [The Solution](#the-solution)
 - [Architecture](#architecture)
 - [Workflows](#workflows)
+  - [Every Day](#every-day)
+  - [After Fixing Something](#after-fixing-something)
+  - [When There's No Fix Yet](#when-theres-no-fix-yet)
+  - [When You Read About a Vulnerability](#when-you-read-about-a-vulnerability)
+  - [Asking in Claude Code](#asking-in-claude-code)
+  - [Continuous Monitoring](#continuous-monitoring)
 - [Commands](#commands)
 - [Installation](#installation)
   - [Installing smm](#installing-smm)
@@ -88,16 +94,68 @@ The split also keeps your systems safe:
 Alerts are sent as soon as a system is affected, without waiting for an exploit to be confirmed.
 
 ## Workflows
-There are three ways to use `smm`, depending on whether you want to check for anything new, look into one vulnerability or be told when something needs your attention. The third needs the server, so it isn't available yet.
+These are the usual ways to use `smm`. The first is the one to do every day and the others are for when something comes up. They assume that you've [installed `smm`](#installing-smm) and told it which systems to check.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
-  <img alt="Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, continuous monitoring where the server alerts Slack" src="docs/images/workflows-light.svg">
+  <img alt="Five workflows: a daily check with smm check and smm status, confirming a fix with smm explain, hiding something with no fix yet with smm mute, looking up one CVE with smm explain and, once the server is built, continuous monitoring with Slack alerts" src="docs/images/workflows-light.svg">
 </picture>
 
-For a daily check, `smm check` looks for vulnerabilities published since the last one and shows what's new. `smm status` then lists everything that still needs you, including anything left from earlier days. It only reads the saved results, so it answers straight away and you can run it as often as you like. If you've set up the check to [run every morning](docs/configuration.md#running-a-check-every-morning), `smm status` is the only command you need to run yourself.
+### Every Day
+Look for vulnerabilities published since the last check, then see everything that needs you:
 
-This is what it looks like to check a single vulnerability on three systems:
+```bash
+smm check
+smm status
+```
+
+`smm check` shows what's new and can take a few minutes. `smm status` lists everything that's still open, including anything left from earlier days, with the most urgent first and a suggested fix for each. It only reads the saved results, so it answers straight away.
+
+If you've set up the check to [run by itself every morning](docs/configuration.md#running-a-check-every-morning), `smm status` is the only command you need each day. It warns you if the last check is out of date.
+
+To see why something is on the list, ask for the evidence:
+
+```bash
+smm explain CVE-2021-44228 --evidence
+```
+
+If you've been away, run the same two commands. `smm check` continues from where it stopped, up to 60 days back.
+
+### After Fixing Something
+Once you've upgraded or changed a setting, check that it worked and then update the list:
+
+```bash
+smm explain CVE-2021-44228
+smm check
+smm status
+```
+
+`smm explain` looks at your systems as they are now and should say **not affected**. It doesn't change the saved results, so `smm check` is what takes the entry off the list. `smm history CVE-2021-44228` shows when it was found and when it was fixed.
+
+A new container image in a cluster may show as "not checked" for a few minutes, until the cluster has listed what's inside it.
+
+### When There's No Fix Yet
+Sometimes the fix hasn't been released or it can't be applied yet. If you've lowered the risk in another way, such as by turning off the faulty feature, you can hide the entry and say why:
+
+```bash
+smm mute CVE-2021-44228 --reason "waiting for the new image"
+```
+
+It comes back by itself when a fix is released, when the risk increases or after 90 days. Use `--for 14d` to choose a shorter time. To see what's hidden or to show it again:
+
+```bash
+smm status --all
+smm unmute CVE-2021-44228
+```
+
+### When You Read About a Vulnerability
+Ask about any CVE or GitHub advisory, however old it is. Without a system, `smm` checks all of yours:
+
+```bash
+smm explain CVE-2026-109618
+```
+
+This is what it looks like on three systems:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/explain-dark.svg">
@@ -106,7 +164,19 @@ This is what it looks like to check a single vulnerability on three systems:
 
 The shop needs upgrading and the monitor doesn't have PHP, so there's nothing to do there. `smm` can't tell which PHP version the blog uses, so it offers to look inside the blog's container image to find out.
 
-The [walkthrough](docs/walkthrough.md) explains the whole process step by step, following one vulnerability from the day it's published until it's fixed.
+You can also name a system that isn't in your settings, such as a server, an image or a folder:
+
+```bash
+smm explain CVE-2026-109618 ssh:web1 php:8.2-fpm ./my-app
+```
+
+### Asking in Claude Code
+With [the plugin](#installing-the-claude-code-plugin) you can ask about the results in plain English instead, such as "which vulnerabilities should I fix first?" or "why is nginx marked urgent?".
+
+### Continuous Monitoring
+This one isn't available yet because it needs the [planned server](docs/04-roadmap.md#phase-2---server-and-collectors). It will check every hour and send a Slack message when you need to do something, so you won't have to run anything yourself.
+
+The [walkthrough](docs/walkthrough.md) explains what happens behind these commands, following one vulnerability from the day it's published until it's fixed.
 
 ## Commands
 Run `smm <command> --help` for the options each one takes.
@@ -164,7 +234,7 @@ You can also check one vulnerability at any time. This example looks for Log4She
 smm explain CVE-2021-44228 ssh:web1 nginx:1.29
 ```
 
-The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
+The [workflows](#workflows) show what to do each day, after a fix and when there's no fix yet. The [configuration](docs/configuration.md) page covers the settings and how to run the check automatically every morning.
 
 ### Installing the Claude Code Plugin
 A plugin is an add-on for [Claude Code](https://code.claude.com/docs), Anthropic's coding assistant. It teaches Claude Code how to do something it couldn't do by itself. Without this one, Claude knows about vulnerabilities in general but has no idea which of them affect you. With it, Claude can look up what `smm` has found on your systems and answer from that.

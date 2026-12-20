@@ -295,15 +295,20 @@ def triage():
 
 
 def workflows():
-    s = SVG(880, 276, "Three workflows: a daily check with smm check and smm status, investigating one CVE with smm explain, "
-                      "continuous monitoring where the server alerts Slack",
-            "Three ways to use smm", (("hi", "a command you run"), ("card", "what happens next")))
-    lanes = (("Daily check", "local CLI", (("smm check", "finds what's new"), ("smm status", "what needs you"),
-                                           ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
-             ("One CVE", "CLI or server", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
-                                              ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
-             ("Continuous", "server, collectors", (("Match found", "server checks hourly"), ("Slack alert", "if action is needed"),
-                                               ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))
+    s = SVG(880, 436, "Five workflows: a daily check with smm check and smm status, confirming a fix with smm explain, "
+                      "hiding something with no fix yet with smm mute, looking up one CVE with smm explain "
+                      "and, once the server is built, continuous monitoring with Slack alerts",
+            "Ways to use smm", (("hi", "a command you run"), ("card", "what happens or what you do")))
+    lanes = (("Daily check", "every morning", (("smm check", "finds what's new"), ("smm status", "what needs you"),
+                                               ("smm explain CVE", "shows the evidence"), ("Fix", "patch or mitigate"))),
+             ("After a fix", "confirm it worked", (("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"),
+                                                   ("smm check", "updates the list"), ("smm status", "it's gone"))),
+             ("No fix yet", "hide it for now", (("smm status", "no fix available"), ("Lower the risk", "if you can"),
+                                                ("smm mute CVE", "hides it"), ("It comes back", "when there's a fix"))),
+             ("One CVE", "from the news", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
+                                           ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
+             ("Continuous", "planned", (("Match found", "server checks hourly"), ("Slack alert", "if action is needed"),
+                                        ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))
     for r, (name, where, steps) in enumerate(lanes):
         y = 24 + r * 80
         s.text(24, y + 31, name, "t h")
