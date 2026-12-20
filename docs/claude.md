@@ -8,7 +8,10 @@
   - [What Is Sent](#what-is-sent)
 
 ## Who Does What
-![Evidence goes to Claude, which has no tools. Code checks the quotes. The verdict is affected, not affected or not sure](images/claude-call.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/claude-call-dark.svg">
+  <img alt="Evidence goes to Claude, which has no tools. Code checks the quotes. The verdict is affected, not affected or not sure" src="images/claude-call-light.svg">
+</picture>
 
 | Job | Done by |
 | --- | --- |

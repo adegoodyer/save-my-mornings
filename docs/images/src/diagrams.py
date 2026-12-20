@@ -3,23 +3,27 @@
 
     python3 docs/images/src/diagrams.py docs/images
 
-They follow the reader's light or dark theme and use system fonts only.
+Each one is drawn twice, for a light and a dark page, with system fonts only.
 """
 import html
 import pathlib
 import sys
 
+# GitHub picks the file for the theme that it's showing. A single file that asks the browser gets
+# the system's theme, which may be the other one.
+COLOURS = {
+    "light": """
+  .bg{fill:#eef2f6;stroke:#c4cdd6} .card{fill:#ffffff;stroke:#afb8c1} .box{fill:#f3f6f9;stroke:#d0d7de} .hi{fill:#d3ecff;stroke:#2f81d6}
+  .t{fill:#1f2328} .m{fill:#4a535d} .ln{stroke:#6e7781;fill:none} .ah{fill:#6e7781}
+  .ok{fill:#116329} .warn{fill:#7d4e00} .bad{fill:#b3141f} .acc{fill:#0757ba} .neu{fill:#4a535d}
+  .okb{fill:#c5f2d0} .warnb{fill:#ffeba3} .badb{fill:#ffd5d2} .neub{fill:#e0e6ec} .accb{fill:#ffffff}""",
+    "dark": """
+  .bg{fill:#151b23;stroke:#3d444d} .card{fill:#232a33;stroke:#4b545f} .box{fill:#171d25;stroke:#3d444d} .hi{fill:#123a66;stroke:#4493f8}
+  .t{fill:#f0f6fc} .m{fill:#b1bac4} .ln{stroke:#8b949e;fill:none} .ah{fill:#8b949e}
+  .ok{fill:#56d364} .warn{fill:#e3b341} .bad{fill:#ff8e86} .acc{fill:#79c0ff} .neu{fill:#b1bac4}
+  .okb{fill:#16381f} .warnb{fill:#3d2e0a} .badb{fill:#4a1c1f} .neub{fill:#343d48} .accb{fill:#0b2748}""",
+}
 STYLE = """
-  .bg{fill:#ffffff;stroke:#d0d7de} .card{fill:#f6f8fa;stroke:#d0d7de} .box{fill:#ffffff;stroke:#d0d7de} .hi{fill:#ddf4ff;stroke:#54aeff}
-  .t{fill:#1f2328} .m{fill:#59636e} .ln{stroke:#8c959f;fill:none} .ah{fill:#8c959f}
-  .ok{fill:#1a7f37} .warn{fill:#9a6700} .bad{fill:#cf222e} .acc{fill:#0969da} .neu{fill:#59636e}
-  .okb{fill:#dafbe1} .warnb{fill:#fff8c5} .badb{fill:#ffebe9} .neub{fill:#eaeef2} .accb{fill:#ddf4ff}
-  @media (prefers-color-scheme: dark){
-    .bg{fill:#0d1117;stroke:#30363d} .card{fill:#161b22;stroke:#30363d} .box{fill:#0d1117;stroke:#30363d} .hi{fill:#0c2d4b;stroke:#1f6feb}
-    .t{fill:#e6edf3} .m{fill:#9198a1} .ln{stroke:#6e7681} .ah{fill:#6e7681}
-    .ok{fill:#3fb950} .warn{fill:#d29922} .bad{fill:#ff7b72} .acc{fill:#58a6ff} .neu{fill:#9198a1}
-    .okb{fill:#12261e} .warnb{fill:#2b2111} .badb{fill:#2d1517} .neub{fill:#21262d} .accb{fill:#0c2d4b}
-  }
   text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;font-size:14px}
   .mono{font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px}
   .h{font-weight:600} .s{font-size:12.5px} .xl{font-size:16px;font-weight:600}
@@ -71,15 +75,17 @@ class SVG:
             x += 22 + 6.6 * len(meaning) + 26
         self.h += 34 if self.key else 0
 
-    def write(self, path):
+    def write(self, folder, name):
         if self.heading or self.key:
             self.frame()
         title = html.escape(self.title)
-        head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
-                f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{title}">'
-                f"<title>{title}</title><style>{STYLE}</style>"
-                f'<rect class="bg" x="0.5" y="0.5" width="{self.w - 1}" height="{self.h - 1}" rx="10"/>')
-        path.write_text(head + "\n" + "\n".join(self.o) + "\n</svg>\n", encoding="utf-8")
+        for theme, colours in COLOURS.items():
+            head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
+                    f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{title}">'
+                    f"<title>{title}</title><style>{colours}{STYLE}</style>"
+                    f'<rect class="bg" x="0.5" y="0.5" width="{self.w - 1}" height="{self.h - 1}" rx="10"/>')
+            path = folder / f"{name}-{theme}.svg"
+            path.write_text(head + "\n" + "\n".join(self.o) + "\n</svg>\n", encoding="utf-8")
 
 
 def how_it_works():
@@ -167,7 +173,8 @@ def architecture():
 
 def claude_call():
     s = SVG(880, 270, "Evidence goes to the assessor: Claude, with no tools. Code checks the quotes in its answer. "
-                      "The verdict is affected, not affected or not sure")
+                      "The verdict is affected, not affected or not sure",
+            "How Claude's answers are checked", (("card", "ordinary code and data"), ("hi", "uses Claude")))
     s.rect(24, 24, 214, 222)
     s.text(40, 52, "Evidence", "t xl")
     for i, e in enumerate(("advisory", "exploit status", "installed version", "settings", "who can reach it")):
@@ -197,8 +204,8 @@ def claude_call():
 
 def walkthrough():
     s = SVG(880, 606, "Timeline of the example. Overnight the vulnerability is published at 02:10 and matched, researched and "
-                      "assessed from 03:00, with an alert sent at 03:02. The next morning the wiki is checked at 07:30 and "
-                      "the shop is upgraded at 08:15. Two days later attacks begin but nothing is affected any more",
+                      "assessed from 03:00, with an alert sent at 03:02. Later that morning the wiki is checked at 07:30 "
+                      "and the shop is upgraded at 08:15. Two days later attacks begin but nothing is affected any more",
             "QuicSand from publication to fix",
             (("bad", "outside event"), ("neu", "smm, using code"), ("acc", "smm, using Claude"), ("ok", "you")))
     groups = (("Overnight", "found, assessed and reported in 52 minutes", (
@@ -209,7 +216,7 @@ def walkthrough():
                   ("03:01", "HTTP/3 setting checked", "It's enabled on the shop but the wiki's setting can't be read", "neu"),
                   ("03:02", "Shop and wiki assessed", "The shop is affected. There isn't enough evidence for the wiki", "acc"),
                   ("03:02", "Alert sent", "One urgent Slack message covers both systems", "neu"))),
-              ("The next morning", "the alert is dealt with", (
+              ("Later that morning", "the alert is dealt with", (
                   ("07:30", "Wiki checked", "HTTP/3 turns out to be off, so the wiki isn't affected", "ok"),
                   ("08:15", "Shop upgraded", "It now runs nginx 1.30.2, which has the fix", "ok"))),
               ("Two days later", "the vulnerability is used in real attacks", (
@@ -219,7 +226,7 @@ def walkthrough():
         height = 46 + 36 * len(rows)
         s.rect(16, y, 848, height)
         s.text(32, y + 27, name, "t h")
-        s.text(40 + 8 * len(name), y + 27, about, "m s")
+        s.text(330, y + 27, about, "m s")
         first = y + 56
         if len(rows) > 1:
             s.line((100, first), (100, first + 36 * (len(rows) - 1)))
@@ -228,34 +235,36 @@ def walkthrough():
             s.text(80, at + 5, time, "m mono", "end")
             s.o.append(f'<circle class="{tone}" cx="100" cy="{at}" r="6"/>')
             s.text(122, at + 5, title, "t h")
-            s.text(318, at + 5, what, "m")
+            s.text(330, at + 5, what, "m")
         y += height + 12
     s.h = y + 4
     return s
 
 
 def explain():
-    s = SVG(880, 366, "smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP "
-                      "version isn't known. The monitor doesn't have PHP. It offers to look inside the blog's image")
-    s.text(28, 40, "$", "m mono")
-    s.text(46, 40, "smm explain CVE-2026-109618", "t mono h")
-    s.text(28, 72, "CVE-2026-109618: RCE via OOM corruption", "t mono h")
-    s.text(28, 92, "Published 2026-10-21. Exploit confirmed", "t mono")
-    y = 128
+    s = SVG(880, 360, "smm explain CVE-2026-109618: the shop is affected and urgent, with the fix. The blog is not sure, as its PHP "
+                      "version isn't known. The monitor doesn't have PHP. It offers to look inside the blog's image",
+            "Checking one vulnerability on three systems")
+    s.rect(16, 18, 848, 326)
+    s.text(36, 50, "$", "m mono")
+    s.text(54, 50, "smm explain CVE-2026-109618", "t mono h")
+    s.text(36, 82, "CVE-2026-109618: RCE via OOM corruption", "t mono h")
+    s.text(36, 102, "Published 2026-10-21. Exploit confirmed", "t mono")
+    y = 138
     for glyph, target, verdict, tone, lines in (
             ("✗", "shop", "affected, urgent", "bad", ("PHP 7.3.33-34 is installed. The fix is in 7.3.33-35.",
                                                       "Fix: upgrade php7.3-fpm to 7.3.33-35, then rebuild the image.")),
             ("?", "blog", "not sure", "warn", ("Its Dockerfile doesn't say which PHP version gets installed.",)),
             ("✓", "monitor", "not installed", "ok", ())):
-        s.text(28, y, glyph, f"{tone} mono h")
-        s.text(52, y, target, "t mono")
-        s.text(72 + 8.2 * len(target), y, verdict, f"{tone} mono h")
+        s.text(36, y, glyph, f"{tone} mono h")
+        s.text(60, y, target, "t mono")
+        s.text(80 + 8.2 * len(target), y, verdict, f"{tone} mono h")
         for text in lines:
             y += 20
-            s.text(52, y, text, "m mono")
+            s.text(60, y, text, "m mono")
         y += 26
-    s.text(28, y + 10, "Checked 3 of 3 systems", "m mono")
-    s.text(28, y + 46, "Which image is built from blog? smm can look inside it. [name:tag or Enter to skip]", "acc mono")
+    s.text(36, y + 10, "Checked 3 of 3 systems", "m mono")
+    s.text(36, y + 46, "Which image is built from blog? smm can look inside it. [name:tag or Enter to skip]", "acc mono")
     return s
 
 
@@ -293,7 +302,7 @@ def workflows():
                                            ("Fix", "patch or mitigate"), ("smm explain CVE", "confirms the fix"))),
              ("One CVE", "CLI or server", (("smm explain CVE", "any published CVE"), ("Not sure?", "smm offers to look"),
                                               ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
-             ("Continuous", "server, collectors", (("Server finds a match", "checks every hour"), ("Slack alert", "if action is needed"),
+             ("Continuous", "server, collectors", (("Match found", "server checks hourly"), ("Slack alert", "if action is needed"),
                                                ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))
     for r, (name, where, steps) in enumerate(lanes):
         y = 24 + r * 80
@@ -314,4 +323,4 @@ if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1])
     for name, draw in (("architecture", architecture), ("how-it-works", how_it_works), ("claude-call", claude_call),
                        ("walkthrough", walkthrough), ("explain", explain), ("triage", triage), ("workflows", workflows)):
-        draw().write(out / f"{name}.svg")
+        draw().write(out, name)

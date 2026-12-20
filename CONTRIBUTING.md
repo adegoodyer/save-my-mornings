@@ -12,7 +12,7 @@ Ideas, bug reports and pull requests are welcome. It's early, so comments on [th
 - if code can do it reliably, code does it; Claude is for judgement
 - no evidence means "not sure", never "not affected"
 - `smm` never changes a system
-- diagrams come from [a script](docs/images/src/diagrams.py): change it and run it again, don't edit the SVGs
+- diagrams come from [a script](docs/images/src/diagrams.py): change it and run it again, don't edit the SVGs. Each one is drawn for GitHub's light and dark themes
 - use made-up names (`acme/shop`, `example.com`) in examples, tests and issues, never real systems
 
 ## Pull requests

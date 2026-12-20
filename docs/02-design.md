@@ -18,7 +18,10 @@
 What it has to do is in the [requirements](01-requirements.md). This is how. The numbers behind it are in the [measurements](measurements.md).
 
 ## The Parts
-![Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI](images/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
+  <img alt="Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI" src="images/architecture-light.svg">
+</picture>
 
 | Part | Does | Knows about your systems | Reads the internet |
 | --- | --- | --- | --- |
@@ -33,7 +36,10 @@ What it has to do is in the [requirements](01-requirements.md). This is how. The
 - no part both reads untrusted pages and can reach your systems. The CLI is the exception, as it runs as you
 
 ## How a Verdict Is Made
-![Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you](images/how-it-works.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/how-it-works-dark.svg">
+  <img alt="Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you" src="images/how-it-works-light.svg">
+</picture>
 
 1. **Collect**: packages, kernel, modules, what's exposed
 2. **Match**: code compares every new CVE with the names of what you run
@@ -47,7 +53,10 @@ What it has to do is in the [requirements](01-requirements.md). This is how. The
 ## Walkthrough
 An invented vulnerability in nginx's HTTP/3 support, in short. [The full version](walkthrough.md) shows what is sent and what comes back.
 
-![Timeline of the invented vulnerability, from publication at 02:10 to the fix at 08:15](images/walkthrough.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/walkthrough-dark.svg">
+  <img alt="Timeline of the invented vulnerability, from publication at 02:10 to the fix at 08:15" src="images/walkthrough-light.svg">
+</picture>
 
 | System | nginx | What decides it | Verdict |
 | --- | --- | --- | --- |
