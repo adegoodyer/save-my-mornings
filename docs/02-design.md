@@ -1,140 +1,138 @@
 # Design
 - [Design](#design)
-  - [The Parts](#the-parts)
-  - [How a Verdict Is Made](#how-a-verdict-is-made)
-  - [Walkthrough](#walkthrough)
-  - [Commands](#commands)
-  - [Local CLI](#local-cli)
-  - [Server](#server)
-  - [Collectors](#collectors)
+  - [How a Vulnerability Becomes a Verdict](#how-a-vulnerability-becomes-a-verdict)
+  - [The Commands](#the-commands)
+    - [Checking Every Day](#checking-every-day)
+    - [Hiding Something You've Dealt With](#hiding-something-youve-dealt-with)
+    - [Checking One Vulnerability](#checking-one-vulnerability)
+  - [Finding Out What You Run](#finding-out-what-you-run)
+    - [Repositories and Images](#repositories-and-images)
+    - [Linux Machines](#linux-machines)
+    - [Kubernetes Clusters](#kubernetes-clusters)
+    - [Settings of Programs in a Cluster](#settings-of-programs-in-a-cluster)
+    - [Fixed Checks](#fixed-checks)
   - [Matching](#matching)
-  - [Investigator](#investigator)
-  - [Assessor](#assessor)
+    - [The Linux Kernel](#the-linux-kernel)
+  - [Researching a Vulnerability](#researching-a-vulnerability)
+    - [What Goes Into a Case File](#what-goes-into-a-case-file)
+    - [Following GitHub Projects](#following-github-projects)
+    - [Searching the Web](#searching-the-web)
+    - [How Far a Source Is Trusted](#how-far-a-source-is-trusted)
+    - [Exploit Status](#exploit-status)
+  - [Reaching a Verdict](#reaching-a-verdict)
+    - [When the Distribution Already Has the Answer](#when-the-distribution-already-has-the-answer)
+    - [When Claude Is Asked](#when-claude-is-asked)
+    - [When Only Part of the Software Is Installed](#when-only-part-of-the-software-is-installed)
+    - [When a Vulnerability Is Unlikely to Affect You](#when-a-vulnerability-is-unlikely-to-affect-you)
   - [Alerts](#alerts)
+  - [The Planned Server and Collectors](#the-planned-server-and-collectors)
+    - [The Parts](#the-parts)
+    - [The Server](#the-server)
+    - [The Collectors](#the-collectors)
+    - [Alerts in Slack](#alerts-in-slack)
   - [Security](#security)
   - [Testing](#testing)
-  - [Decisions](#decisions)
+  - [Why It's Built This Way](#why-its-built-this-way)
 
-What it has to do is in the [requirements](01-requirements.md). This is how. The numbers behind it are in the [measurements](measurements.md).
+`smm` answers one question: does a newly published software vulnerability affect anything you look after? This page explains how it works that out, from collecting what your systems run to deciding how urgent something is. It's written for anyone who wants to understand its answers in depth or change how it works.
 
-## The Parts
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
-  <img alt="Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI" src="images/architecture-light.svg">
-</picture>
+If you're new to `smm`, start with the [walkthrough](walkthrough.md), which follows one vulnerability from beginning to end. The [requirements](01-requirements.md) say what `smm` has to do and the [measurements](measurements.md) hold the numbers behind the choices on this page.
 
-| Part | Does | Knows about your systems | Reads the internet |
-| --- | --- | --- | --- |
-| **Collector** | reports what a system runs | its own only | no |
-| **Investigator** | builds a case file on each vulnerability | no | yes |
-| **Assessor** | compares the two and gives a verdict | one at a time | no |
-| **Server** | connects them, keeps the records, alerts | yes | the CVE list only |
-| **CLI** | shows results or does all of it on your laptop | what you point it at | yes |
+> [!NOTE]
+> The command-line tool is built and everything up to [Alerts](#alerts) describes how it works today. The server, the collectors and the Slack messages aren't built yet and have [their own section](#the-planned-server-and-collectors). The [roadmap](04-roadmap.md) shows the progress.
 
-- one program, `smm`, plays every part
-- in a cluster, the server, investigator and assessor are separate pods. In the CLI they're steps in one run
-- no part both reads untrusted pages and can reach your systems. The CLI is the exception, as it runs as you
+## How a Vulnerability Becomes a Verdict
+Every published vulnerability gets a CVE number, which is a unique ID that lets everyone refer to the same one. About 700 are published each day and only a few concern you. `smm` narrows them down in six steps:
 
-## How a Verdict Is Made
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/how-it-works-dark.svg">
   <img alt="Collect what you run, match new CVEs by name, investigate, assess, check the answer, tell you" src="images/how-it-works-light.svg">
 </picture>
 
-1. **Collect**: packages, kernel, modules, what's exposed
-2. **Match**: code compares every new CVE with the names of what you run
-3. **Investigate**: a case file for each match: exploits, conditions, fixes, workarounds
-4. **Assess**: Claude compares the case file with one system's facts
-5. **Check**: code confirms every quote is real and from the right kind of source
-6. **Tell**: in the terminal or Slack
+1. **Collect:** find out what each system runs, such as its packages, settings and who can reach it. These are called **facts**.
+2. **Match:** compare the name of every new CVE with the software in those facts. Most CVEs are about something you don't have and go no further.
+3. **Investigate:** research each one that matched and write down what's known about it. This is called a **case file**.
+4. **Assess:** compare the case file with the facts about one system and reach a verdict.
+5. **Check:** make sure that the verdict is supported by real evidence.
+6. **Tell:** show you what needs your attention.
 
-[How Claude is used](claude.md) has the details.
+A **system** is anything you've asked `smm` to check: a server, a container, a Kubernetes node, a container image or a folder of source code. Each one gets its own **verdict**:
 
-## Walkthrough
-An invented vulnerability in nginx's HTTP/3 support, in short. [The full version](walkthrough.md) shows what is sent and what comes back.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/walkthrough-dark.svg">
-  <img alt="Timeline of the invented vulnerability, from publication at 02:10 to the fix at 08:15" src="images/walkthrough-light.svg">
-</picture>
-
-| System | nginx | What decides it | Verdict |
-| --- | --- | --- | --- |
-| shop | 1.29.4 | in the affected range, HTTP/3 on, open to the internet | **affected** |
-| monitor | 1.26.3-3+deb13u4 | Debian's changelog: the fix is in `deb13u4` | **not affected** |
-| wiki | 1.28.0 | its settings are in a Secret, which collectors can't read | **not sure**, until you look |
-| mailer | none | dropped by code | - |
-
-## Commands
-| Command | Does |
+| Verdict | Meaning |
 | --- | --- |
-| `smm status` | shows what needs you, from the checks so far |
-| `smm check` | looks for new vulnerabilities that affect you |
-| `smm explain <CVE>` | checks one CVE in detail. Run it again after a fix |
-| `smm history [CVE]` | shows past ones or the story of one. `--evidence` adds what its verdicts rest on |
-| `smm mute <CVE>` | hides something you've [dealt with](#mute) until it changes. `smm unmute` shows it again |
-| `smm sources` | shows where information about vulnerabilities comes from. `suggest` finds [GitHub projects](#following-github-projects) worth following |
-| `smm config` | shows and changes [settings](configuration.md) |
-| `smm doctor` | finds out what's wrong with your setup and says how to fix it. `--redact` hides names, for bug reports |
-| `smm login <server>` | connects the CLI to a server |
-| `smm upload <file>` | sends the server a package list |
-| `smm server` | runs the server, invites collectors and lists them |
-| `smm collector` | joins a server and reports to it |
+| **affected** | the vulnerable software is there without the fix |
+| **not affected** | there's evidence from a trusted source that the system is safe |
+| **not sure** | something is missing, so it could go either way |
 
-- exit codes: `0` nothing needs you, `1` something does, `2` couldn't do it
-- for `check` and `status` that means urgent or soon. They give `2` when something wasn't assessed, a system was down or the last check is over a day old
+There's a fourth verdict, **unrelated**, for when the vulnerability turns out to be in different software with a similar name. Nginx Proxy Manager, for example, isn't nginx. It's treated like "not affected" but the reason is different.
 
-## Local CLI
-- uses the logins you already have: SSH config and agent, kubeconfig, registry and git logins. It stores none of them
-- `smm check` does every step in one go. With a server it asks the server instead
-- a system can also be named on the spot: `local`, `ssh:web1`, `k8s:homelab`, `./folder` or an image
+Claude, Anthropic's AI model, does some of the work in steps 3 and 4. Everything else is ordinary code. [How Claude is used](claude.md) explains what it's asked, how its answers are checked and what is sent to it.
 
-### Check
-`smm check` is for every day, such as from cron. It covers all of your systems:
+## The Commands
+This table lists every command. Those marked as planned need the [server](#the-planned-server-and-collectors):
 
-1. read them, with every CVE that came out since each was last checked
-2. match. What's past the fix is dropped, but **written down** so that it can be checked later
-3. build a case file and settle what the distribution has answered
-4. assess the rest. Only what would be an alert has the web searched and is assessed again
+| Command | What it does |
+| --- | --- |
+| `smm check` | looks for new vulnerabilities that affect your systems |
+| `smm status` | shows what needs your attention, from the checks so far |
+| `smm explain <CVE>` | checks one vulnerability in detail. Run it again after a fix to confirm it worked |
+| `smm history [CVE]` | shows past vulnerabilities or what happened with one of them. `--evidence` adds what its verdicts are based on |
+| `smm mute <CVE>` | hides something you've dealt with until it changes. `smm unmute` shows it again |
+| `smm sources` | shows where information comes from. `smm sources suggest` finds [GitHub projects](#following-github-projects) worth following |
+| `smm config` | shows and changes the [settings](configuration.md) |
+| `smm doctor` | finds out what's wrong with your setup and says how to fix it |
+| `smm login <server>` | planned: connects the command-line tool to a server |
+| `smm upload <file>` | planned: sends the server a list of packages |
+| `smm server` | planned: runs the server and manages its collectors |
+| `smm collector` | planned: reports on a system to a server |
 
-- **once for each piece of software**: a fault in curl can be in fifty containers of a dozen versions, which is one upgrade. The one that's easiest to reach is assessed. If it's affected or not sure, the others are taken to be the same and say so. "Not affected" is never passed on
-- **nothing is missed by being off**: each system has its own place, so one that was down is caught up when it's back. Over 60 days is too long, so it says what it skipped
-- **late news counts**: for two weeks after a CVE comes out it looks again for whoever lists it. An old one that CISA adds to its list of attacks is new
-- **looked at again** when a package changes, the record does, an exploit turns up or the distribution has a fix
-- **also looked at again when `smm` itself gets better**. Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, the next check judges the open vulnerabilities again, starting with the most urgent. It does up to 150 at a time and says how many are left. If you've set a [limit](configuration.md#settings) on how many questions it can ask Claude, half of that is kept for new vulnerabilities. You're only told about those that turn out to be worse
-- **the Linux kernel** is one line for each kernel, with the version that has every fix. Only faults that somebody can exploit get a verdict of their own
-- **if Claude can't answer**, such as when your allowance or a limit you've set is used up, the rest is listed as not assessed and done next time
-- stopping it loses nothing: each verdict is kept as it's made
+Scripts can tell how a command went from its exit code:
 
-Each morning on Linux, with a systemd timer: [an example](configuration.md#running-a-check-every-morning).
+| Exit code | Meaning |
+| --- | --- |
+| `0` | nothing needs your attention |
+| `1` | something does |
+| `2` | `smm` can't say, because something couldn't be checked, wasn't assessed or the last check is more than a day old |
 
-`smm status` shows what's open, grouped by software. `smm history <CVE>` shows when it was published, found, assessed and fixed. Both only read `~/.local/state/smm/<profile>/smm.db`, which nobody else can open.
+`smm` connects to your systems with the logins you already have, such as your SSH keys and your Kubernetes configuration. It doesn't store any of them.
 
-### Mute
-`smm mute <CVE|software> [system...]` is for what you've dealt with for now, such as by turning off the part with the fault:
+### Checking Every Day
+`smm check` is meant to run by itself each morning. The configuration page shows [how to set that up](configuration.md#running-a-check-every-morning). Each time, it does the following:
 
-- it covers what's open at that moment. A new CVE in the same software still shows and so does the same one on another system
-- **it comes back by itself**, saying why, when:
-  - the distribution has a fix
-  - it gets worse: more urgent, a likelier exploit or **not sure** that became **affected**
-  - no distribution has a fix and the CVE's record changes, as that's where one would show
-  - the time is up: `--for 14d`, `--until 2031-03-01` or the longest there is, 90 days
-- once it's back it stays, even if things go back to how they were
-- it can't see that a vendor put out a new image. The time limit is for that
-- `smm status` always says how many are muted and `--all` lists them. In SARIF they're marked as suppressed, as leaving them out would look like a fix
+1. It reads all of your systems and downloads everything published since the last check.
+2. It matches the two. If the version you have already includes the fix, the vulnerability is dropped, but `smm` keeps a record so that the decision can be checked later.
+3. It builds a case file for each one that's left and uses the Linux distribution's own records to settle as many as it can.
+4. It asks Claude about the rest. If the answer would need your attention, it also searches the web and asks again with what it found.
 
-### Explain
-`smm explain <CVE> [system...]` goes through every step for one CVE:
+Some situations need special care:
 
-1. read the systems and the public sources, side by side. Neither learns about the other
-2. match. **Nothing is dropped for looking fixed**, as it is when thousands are checked: somebody asked, so they get to see why
-3. settle what the distribution has already answered. If that's everything it takes a second
-4. search the web, then assess the rest. Systems with the same facts are assessed once
+- **The same problem in many places.** A fault in curl, a tool for downloading files, might be in fifty containers. Upgrading curl fixes them all, so `smm` assesses the container that's easiest for an attacker to reach. If that one is affected or it can't tell, the others are assumed to be the same and say so. "Not affected" is never assumed in this way, so in that case the next one is assessed too.
+- **A system that was switched off.** `smm` remembers how far each system has been checked and catches up when it's back, for up to 60 days. If it's been longer, it says what it skipped.
+- **News that arrives late.** It can take days before anyone records which packages a vulnerability is in. `smm` looks at each one again for two weeks after it's published. An older vulnerability counts as new if CISA, the US cybersecurity agency, adds it to its list of those used in real attacks.
+- **Something that changes.** A vulnerability is looked at again when the package is upgraded, its CVE record is edited, an exploit appears, the distribution releases a fix or a [setting](#settings-of-programs-in-a-cluster) that the verdict relied on is changed.
+- **A better version of `smm`.** Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, `smm` judges up to 150 open vulnerabilities again in each check. It starts with the most urgent and says how many are left. You're only told about those that turn out to be worse.
+- **Running out of Claude usage.** If Claude can't answer, the rest are listed as not assessed and the next check continues with them. Stopping a check partway through is safe for the same reason, as each verdict is saved as soon as it's made.
 
-- the first time, it learns what your packages are called. That takes about a minute
-- `--evidence` shows the quotes behind each verdict, `--json` gives everything
-- a system that couldn't be read is listed and the exit code is never `0`
-- **when it's not sure**, it first answers Claude's question from what it already read: a kernel module, a CPU feature, a program, a port. Only then does it offer to look:
+The results are kept in a small database at `~/.local/state/smm/<profile>/smm.db`, which only your own user account can read. `smm status` and `smm history` only read from it, so they're instant.
+
+### Hiding Something You've Dealt With
+Sometimes you've done what you can and are waiting for a fix. You might have turned off the faulty feature, for example. `smm mute <CVE or software> [system...]` takes it off the list for now.
+
+It only covers what's open at that moment. A new vulnerability in the same software is still shown, as is the same vulnerability on another system. It also comes back by itself and tells you why, when any of these happens:
+
+- the distribution releases a fix
+- it gets worse, such as by becoming more urgent or by **not sure** turning into **affected**
+- its CVE record changes and no distribution has a fix, because that's where a fix would be announced
+- the time is up. You can choose how long with `--for 14d` or `--until 2031-03-01` and the longest is 90 days
+
+`smm` can't tell when somebody releases a new version of a container image, so the time limit is there for those. `smm status` always says how many are hidden and `smm status --all` lists them. If you export the results in SARIF, a format that code scanning tools use, they're marked as suppressed, because leaving them out would look as if they'd been fixed.
+
+### Checking One Vulnerability
+`smm explain <CVE> [system...]` goes through every step for a single vulnerability, whether or not it's been seen before. You can name systems from your settings or somewhere else entirely, such as `ssh:web1` or `nginx:1.29`.
+
+It's more thorough than the daily check in two ways. It doesn't drop anything for having a fixed version, because you asked about this one and deserve to see why. It also searches the web for every vulnerability that the distribution's records can't settle.
+
+When it isn't sure, it first looks for the answer in what it has already read. If it isn't there, it offers to look:
 
 ```
 ?  wiki  not sure
@@ -143,89 +141,45 @@ Each morning on Linux, with a systemd timer: [an example](configuration.md#runni
 Check nginx's listen setting on wiki now? This only reads it. [Y/n]
 ```
 
-- it runs one of the [fixed checks](#fixed-checks), never a command Claude wrote
-- for a repo that doesn't say which version it installs, it asks which image is built from it
-- with a server, the CLI can look with your own logins and send the server the answer. This helps where a collector isn't allowed to look
+If you agree, it runs one of the [fixed checks](#fixed-checks) and gives a new verdict. For a folder of source code that doesn't say which version it installs, it asks which container image is built from it and looks inside that.
 
-## Server
-| Pod | Job | Can reach |
-| --- | --- | --- |
-| **server** | takes facts, matches, checks answers, alerts, answers the CLI | the CVE list, Slack |
-| **investigator** | builds case files | public sources, Claude |
-| **assessor** | gives verdicts | Claude only |
+## Finding Out What You Run
+A verdict is only as good as the facts behind it, so `smm` follows two rules wherever it looks. It only reads and never changes a system. If something can't be read, it says so, because finding nothing isn't the same as there being nothing to find. These missing pieces are called **gaps** and they're listed with the results.
 
-- installed together by one Helm chart. Data is SQLite on a volume
-- the server asks the investigator by CVE number only, never why
-- the Claude login is in the investigator's and assessor's pods, not the server's
-- collectors and the CLI reach the server over HTTPS, so it needs one address they can all get to
-- **what sets it off**: the hourly run, a collector reporting a change or an answer from you. Each adds a job to a queue in the database, so nothing is lost if the server restarts
-- **if it's down**: collectors keep their latest facts and send them later. The server catches up on what it missed
-- **high availability (later)**: two or more copies, Postgres in place of SQLite and a Kubernetes lease so only one looks for news. No Raft: the database does that job
-- it pings an outside monitor every hour, so you find out if it dies
+### Repositories and Images
+For source code and container images, `smm` uses [Syft](https://github.com/anchore/syft), a separate tool that lists the software inside them. It then fills in what Syft leaves out:
 
-## Collectors
-### Joining
-1. `smm server invite monitor` prints a code that works once, for an hour
-2. `smm collector join <server> <code>` on the machine
-3. the collector makes its own key. The server remembers it and the code stops working
-
-- cluster nodes come and go, so node collectors join with their Kubernetes service account
-- a collector that's silent for a day is an alert. `smm server remove` forgets it
-
-### Where They Go
-| Place | Collector | Access it needs |
-| --- | --- | --- |
-| server or VM | one service (`.deb`, `.rpm` or container) | its own user, not root |
-| machine running Docker | the same, plus `--docker` | root, as reading Docker needs it. Off unless you ask |
-| cluster | one (Helm chart) | reads workloads and ConfigMaps, never Secrets |
-| cluster node | one on each (same chart) | none: an ordinary container can see the kernel, modules and CPU |
-| CI, serverless, anything else | none | `smm upload` a package list |
-
-- packages in cluster images: from Trivy Operator's reports when it's installed, otherwise from the registry with a pull-only login
-
-### Repos and Images
-[Syft](https://github.com/anchore/syft) lists the packages, run as a separate program: it needs about 250 MB of memory, too much to build into a collector. `smm` adds what it leaves out:
-
-| Syft doesn't | So `smm` |
+| What Syft leaves out | What `smm` does |
 | --- | --- |
-| include development packages from npm, unless asked. It leaves out Composer's altogether | asks, or reads them itself. They're marked as development only |
-| see packages a Dockerfile installs, as nothing is installed yet | reads the install commands. With no version given, it says so |
-| say who built a package. nginx.org's own looks like Debian's | adds the packager's name |
-| skip old builds that git ignores | leaves out files that aren't part of the repo |
-| run from a safe place. A `.syft.yaml` in the repo could hide packages | runs it in an empty folder |
+| packages that are only used during development | adds them and marks them as development only |
+| software that a Dockerfile will install, because nothing has been installed yet | reads the install commands and says so when they don't give a version |
+| who built each package | adds it, because it matters: nginx's own packages can look just like Debian's but get their fixes at different times |
 
-- **the image itself counts as a package**, by its name and tag. Its main program is often missing from the list: Traefik's doesn't name Traefik
-- an image also gives its C library, start command, ports and a short list of settings that matter
-- passwords and tokens are removed before anything is kept
-- **gaps** are named, such as a `package.json` with no lockfile. Finding nothing never means there's nothing
-- images named in Kubernetes or Compose files aren't read from the repo. The cluster's collector sees what's really running
+It also records an image's C library, start command, open ports and a short list of environment variables that can turn features on or off. The image itself counts as a piece of software, because its main program is often missing from the list. Traefik's image, for example, doesn't list Traefik. Passwords and tokens are removed before anything is kept.
 
-### Machines
-One [script](../internal/collect/machine.sh) reads a Linux machine. The CLI runs it locally or sends it over SSH, with your own `ssh` command and config. A collector runs the same one.
+Missing information is reported as a gap. If a project has a `package.json` file, which names the packages it needs, but no lockfile to say which versions were installed, `smm` can't know what you're running.
 
-- it only reads and needs no root. Nothing is installed or left behind
-- it gives the packages with who built them, the kernel that's running, its modules, the CPU's features, programs running and ports open
-- **programs by name only**: their arguments can hold passwords
-- **the running kernel, not the newest**: a fix that's installed does nothing until the machine restarts
-- **a module** is loaded, built in, could be loaded, refused or has no hardware to load for. Only the last two are safe by themselves
-- **refused** means by the kernel itself, with `module_blacklist=` on its command line or `modules_disabled`. That can't be undone without a restart, so a fault that's only in refused modules is **not affected**. It's looked at again once the block is gone
-- **a block that didn't work is named**: a module can be loaded even though `modprobe.d` forbids it. This happened on a real machine, where the block was undone by a restart
-- an answer that's cut short is an error, never a machine with less on it
-- gaps: containers it runs, programs installed by hand, what it wasn't allowed to read
+### Linux Machines
+A single [shell script](../internal/collect/machine.sh) reads a Linux machine. `smm` runs it directly on your own machine or over SSH on another one. It doesn't need administrator rights and doesn't leave anything behind.
 
-### Clusters
-Read with your own `kubectl`, always with a named context. It asks for pods, Services, nodes, routes, network policies, Trivy Operator's package lists and the [settings of a few well-known programs](#settings-of-programs-in-a-cluster). Never for Secrets.
+It lists the installed packages and who built them, the running kernel and its modules, the processor's features, which programs are running and which ports are open. A few details are worth knowing:
 
-- one system for each different container, one for each kind of node and one for the control plane
-- **sidecars count**: Kubernetes lists them as init containers, so they're easy to miss
-- **packages** come from Trivy Operator. If a container has no list of its own, another one with the same image will do. Reading images without the operator comes in [step 3.2](04-roadmap.md#phase-3---cluster-collectors)
-- **who can reach it**: routes, LoadBalancer addresses (public or private), ports open on the node, network policies
-- **from the internet or only from its own network**: the names that routes answer to are looked up in DNS, from where `smm` runs. If they all have private addresses, being affected is **soon** and not **urgent**, unless an exploit is likely or confirmed. A name that can't be looked up leaves it open
-- **what stays behind**: web addresses, private registry names and the values of environment variables. They say nothing about a fault
-- **tunnels aren't seen**: something reached through a Cloudflare tunnel or a VPN looks internal. So the absence of a route is never given as proof
-- gaps: containers with no package list. Kernel modules and CPU features, which need the collector on each node
+- **Programs are listed by name only,** because the rest of a command can contain passwords.
+- **The kernel that's running is what counts.** If a newer one has been installed, it does nothing until the machine restarts.
+- **Kernel modules are treated with suspicion.** A module is a part of the kernel that's loaded when it's needed. A vulnerability in one that isn't loaded can still matter, because an attacker may be able to load it. `smm` only treats a module as safe if there's no hardware for it or if the kernel itself has been told to refuse it. Telling `modprobe`, the usual tool for loading modules, not to load it isn't enough, because there are other ways in. We've seen that happen on a real machine.
 
-#### Settings of Programs in a Cluster
+Containers on a Docker server aren't covered yet and are reported as a gap.
+
+### Kubernetes Clusters
+A Kubernetes cluster is read with `kubectl`, its standard command-line tool. `smm` always names the cluster it wants, so it can't read the wrong one by accident. It asks for what's running, the network routes and policies, the [settings of a few well-known programs](#settings-of-programs-in-a-cluster) and the package lists described below. It never asks for Secrets, which is where Kubernetes keeps passwords.
+
+Each different container counts as a system, as does each kind of node and the control plane, which is the part that runs the cluster.
+
+The software inside each container comes from [Trivy Operator](https://aquasecurity.github.io/trivy-operator), which you install in the cluster and which keeps a list for each one. If a container has no list, `smm` uses the list of another container with the same image. If there isn't one either, the container is reported as not checked.
+
+How a container can be reached decides how urgent a problem is. `smm` looks at the routes into the cluster and works out whether they lead from the internet or only from a private network by looking up their names in DNS. If it can't tell, it says so. It can't see tunnels, such as those from Cloudflare, so it never treats the absence of a route as proof that something is unreachable.
+
+### Settings of Programs in a Cluster
 Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **not sure**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
 
 | Program | What it is | Where `smm` looks | What it reads |
@@ -242,75 +196,67 @@ Two rules keep this from hiding a real vulnerability:
 - **A setting that isn't on the list is unknown.** The evidence says so, because otherwise its absence could be mistaken for it being turned off.
 - **A verdict lasts only as long as the settings it was based on.** If one of them changes, the next check looks at that vulnerability again, even if it had been ruled out months ago.
 
-### What They Send
-- facts, once a day and when something changes
-- answers to the server's questions. A collector picks these up itself: the server can't connect to it
-
 ### Fixed Checks
-| Check | Answers |
+When Claude needs one more detail, it chooses from this list. It can't ask for anything else or write a command itself:
+
+| Check | What it finds out |
 | --- | --- |
 | `package_version` | which version is installed |
-| `setting` | one named setting of a known program, such as nginx's `listen` lines |
-| `kernel_module` | is it loaded |
-| `process_running` | is it running |
-| `listening_port` | is the port open |
-| `cpu_feature` | does the CPU have it |
+| `setting` | the value of one named setting |
+| `kernel_module` | whether a kernel module is loaded |
+| `process_running` | whether a program is running |
+| `listening_port` | whether a port is open |
+| `cpu_feature` | whether the processor has a particular feature |
 
-- the list is built into the collector, so a hacked server can't ask for more
-- `setting` works for Apache, BIND, HAProxy, MySQL, nginx, PHP, PostgreSQL, Redis, Samba and sshd. It only opens their usual files and gives the matching lines, with passwords removed. It refuses a setting whose name suggests a password or a user
-- if a setting isn't there, it says which files it looked in and which others they include, never that it's off
+The `setting` check works for Apache, BIND, HAProxy, MySQL, nginx, PHP, PostgreSQL, Redis, Samba and the SSH server. It only opens their usual configuration files and returns the matching lines. It refuses any setting whose name suggests a password, a key or a user. If the setting isn't there, it says which files it looked in instead of claiming that it's turned off.
 
 ## Matching
-About 700 CVEs are published a day. About 33 name something in one real setup: see the [measurements](measurements.md#matching). It's all code, so checking a month of them takes seconds.
+This step decides which of the 700 or so new vulnerabilities each day are worth looking into. In [one real setup](measurements.md#matching), about 33 named something that was installed. It's done entirely in code, so going through a whole month takes seconds.
 
-- **names**: Claude gives each package the names a CVE might use, once, then they're kept
-  - **same**: the same software, such as OpenSSL for `libssl3`
-  - **part of**: a larger product it's in, such as Firefox for NSS. That only counts if the record mentions NSS
-  - it's asked twice and both answers are kept, as a name left out means silence. Common programs such as PHP and Node are built in
-  - libraries from npm, PyPI and others go by their own name or their repo's: `node-tar` is `tar`
-  - Go projects with a domain of their own are asked about, such as `helm.sh/helm`. Only known public domains: yours stay here
-  - names of images from a private registry are never sent
-- **lists**: Debian's and Alpine's whole lists, plus reviewed advisories, say which packages a CVE is in. That finds what names can't, such as urllib3 inside pip, but only once somebody has looked. So names come first and lists catch the rest
-- **what counts as a match**
-  - a vendor alone doesn't, nor does a general word such as "hub", unless the vendor is right too
-  - plugins for WordPress, Jenkins and others only match by their whole name. They're called things like "Spin Wheel"
-  - Red Hat's records match by package, not by "Red Hat Enterprise Linux"
-- **no filter on rating**: one in five exploited CVEs wasn't rated high when published
-- **dropped for its version** only when it's at or past every fix the record lists. "Affected up to the latest" isn't a fix. Nor is a vague "before 8.2" when 8.2.2637 is installed. Nor is a fix whose number starts differently, which may be the version of something bundled
+The difficulty is that the same software goes by different names. OpenSSL is installed as `libssl3` on many systems and a CVE record might call it either. `smm` deals with this in two ways:
 
-A missed name means silence, so:
-- known pairs of package and record are tested on every change
-- what other scanners find is [checked for misses](measurements.md#looking-back). Expect about 94% on a new system, with Java the weakest
+- **It learns the other names.** The first time it sees a piece of software, it asks Claude what a CVE record might call it and keeps the answer. It asks twice and uses both answers, because a name that's missed means hearing nothing about that software. Common programs, such as PHP and Node.js, are built in. Names of images from a private registry are never sent.
+- **It uses published lists.** Debian, Alpine and GitHub each publish lists of which packages a vulnerability is in. They catch things that a name can't, such as a library hidden inside another package, but they can take days to appear.
+
+Not every similar name is a match. The name of a company isn't enough by itself, nor is a common word such as "hub". Plugins for WordPress and Jenkins are often named with everyday words, so they only match by their full name.
+
+`smm` ignores how severe a vulnerability is rated, because about one in five of those that attackers went on to use [weren't rated high](measurements.md#ratings) when they were published. It only drops a vulnerability for being fixed when the version you have is at or past every fix in the record. It's deliberately strict about what counts:
+
+- "affected up to the latest version" doesn't name a fix
+- "fixed before 8.2" is too vague if you have 8.2.2637, because the fix may have come later in the 8.2 series
+- a fix with a completely different version number may belong to something that's bundled with the software
+
+A missed name is the one mistake you'd never notice, so it gets extra testing. Known pairs of package and CVE record are checked every time the code changes and the results are [compared with another scanner](measurements.md#looking-back). Expect `smm` to catch about 94% on a new system, with Java being the weakest.
 
 ### The Linux Kernel
-A thousand can arrive in a day, so the question is how far behind a kernel is, not what each one does. Code answers it from the files and versions in each record:
+The Linux kernel is handled differently because its developers give a CVE number to almost every fix. More than a thousand have been published in a single day and looking into each one would be pointless.
 
-- **fixed** in this version of its own series or the fault came later
-- **no hardware**: only in drivers that aren't loaded
-- **open**: everything else, with the version that has every fix
+Instead, `smm` works out how far behind each of your kernels is. It sorts the vulnerabilities into those that are fixed in your version, those in drivers for hardware you don't have and those that are still open. You get one line for each kernel with the version that would fix everything. Only vulnerabilities that have a known exploit get a verdict of their own.
 
-- a module that isn't loaded still counts as open, even if `modprobe` is told not to load it. One that the kernel refuses doesn't
-- kernels from Red Hat, Ubuntu and others carry extra fixes (and extra faults) under an old number. Upstream's versions say nothing about them, so their own trackers have to
+Red Hat, Ubuntu and others add fixes to older kernels without changing the main version number. For those, `smm` relies on the distribution's own records.
 
-## Investigator
-Builds a **case file** for each match. It's given the CVE number and nothing else.
+## Researching a Vulnerability
+Everything that's known about a vulnerability goes into its case file. The research is kept apart from your systems: it's done by CVE number and never mentions what you run.
 
-### Case Files
-| Part | From |
+### What Goes Into a Case File
+This table shows what `smm` looks for and where:
+
+| What it looks for | Where it looks |
 | --- | --- |
-| which versions each distribution fixed | Debian, Ubuntu, Alpine, Wolfi, Red Hat (also for Rocky and Alma) and SUSE |
-| the vendor's own words | the advisory that the CVE record links to |
-| affected versions of libraries | GitHub's reviewed advisories, through OSV |
-| vulnerabilities without a CVE number | GitHub's list of reviewed advisories and the advisories of [projects you follow](#following-github-projects) |
-| conditions and workarounds | the same, then web pages |
-| exploit status | CISA, Nuclei, Metasploit, Exploit-DB, GitHub repos, then web pages |
+| which versions each Linux distribution has fixed | Debian, Ubuntu, Alpine, Wolfi, Red Hat and SUSE. Red Hat's also covers Rocky Linux and AlmaLinux |
+| what the people who make the software say | the security advisory that the CVE record links to |
+| which versions of a library are affected | GitHub's reviewed advisories, through a public database called OSV |
+| vulnerabilities without a CVE number | GitHub's reviewed advisories and those of [projects you follow](#following-github-projects) |
+| conditions and workarounds | all of the above, then other web pages |
+| whether there's an exploit | CISA, Nuclei, Metasploit, Exploit-DB and GitHub, then other web pages |
 
-- every item has its source, a date and how far that source is trusted
-- sources are asked by CVE number or the whole list is fetched. Asking "what's wrong with nginx 1.29?" would tell them what you run. The one exception is the [GitHub projects you follow](#following-github-projects), which have to be asked for by name
-- **a source that can't be read is a gap**, shown with the verdict. So is a list that has changed its form. Neither is taken for "nothing found"
-- other distributions, such as Photon and Amazon Linux, have no source yet, so code never settles those
-- no page yet from a distribution means it hasn't looked, never "not affected"
-- the case file is updated when a source changes. That can change a verdict
+Each item is stored with its source, its date and [how far that source is trusted](#how-far-a-source-is-trusted).
+
+`smm` asks for information by CVE number or downloads a whole list at a time. Asking "what's wrong with nginx 1.29?" would tell a website what you run. The one exception is a GitHub project you've chosen to follow, which has to be asked for by name.
+
+If a source can't be read or has changed its format, that's recorded as a gap. It's never taken to mean that there's nothing to report. Some distributions, such as Photon and Amazon Linux, don't have a source yet, so their packages always need an assessment.
+
+`smm` also keeps track of what it has read. The public CVE list is published as a set of changes for each day, so after a break it reads every day it missed. If one can't be downloaded, it says so and tries again next time.
 
 ### Following GitHub Projects
 When the people behind a piece of software find a vulnerability in it, they usually publish a security advisory, which is a notice saying what's wrong, which versions are affected and how to fix it. Many projects publish theirs on their own GitHub page. The vulnerability may also be given a CVE number and added to the public CVE list but that's a separate step and it often doesn't happen. In one real setup, about half of the advisories published in a year [never got a CVE number](measurements.md#security-advisories-without-a-cve-number).
@@ -332,91 +278,77 @@ An advisory goes through the same steps as a CVE. It's matched with what you run
 
 - **Old advisories count too.** For CVEs, `smm` concentrates on what's new. For a project you follow, it looks at the newest 100 advisories whatever their age, because nothing else would have told you about an old one that still affects you. Most of them are already fixed in the version you run, so ordinary code rules those out by comparing versions. It's more careful when the only version it has comes from an image's name, because some images have a numbering of their own.
 - **A project's images are treated as one piece of software.** Harbor, for example, is a container registry made up of several images that are upgraded together. They get one entry between them instead of one each.
-- **Code that's reused in another program doesn't cause an alert by itself.** Prometheus, a monitoring system, contains some code from its companion program Alertmanager but doesn't run Alertmanager's server. If the vulnerability seems to be in a part that isn't there, the verdict is **not sure** and it's listed as something that can wait. The same rule applies to [packages that are split into parts](#parts).
+- **Code that's reused in another program doesn't cause an alert by itself.** Prometheus, a monitoring system, contains some code from its companion program Alertmanager but doesn't run Alertmanager's server. If the vulnerability seems to be in a part that isn't there, the verdict is **not sure** and it's listed as something that can wait. The same rule applies to [packages that are split into parts](#when-only-part-of-the-software-is-installed).
 - **There's less evidence to work with.** The public lists of exploits and the records kept by Linux distributions are organised by CVE number, so they can't say anything about these advisories. `smm` relies on what the project says and searches the web for anything that would lead to an alert.
 - **A CVE number takes over.** If an advisory is given one later, `smm` closes the entry for the advisory and continues with the CVE.
 
 `smm` can only follow projects on GitHub at the moment. A company that publishes advisories on its own website isn't covered unless they also get a CVE number.
 
-### Settled Without Claude
-If the system's own distribution says it's fixed or not affected, code gives the verdict. It has to be sure, so all of this must hold:
-
-- it's about the same release of the same distribution
-- the package is the distribution's own build. nginx.org's 1.29.3 looks newer than Debian's fix in 1.26.3, but doesn't have it
-- the installed version is at or past **every** fix listed for that release, as one release can carry two versions
-- versions are compared the way `dpkg`, `rpm` and `apk` do it, with the source package's version where that's different
-
-Anything else goes to the assessor, with what the distribution said.
-
 ### Searching the Web
-Only for what would alert, as it takes two more Claude calls:
+A search takes two extra questions to Claude, so the daily check only does it for something that would need your attention. `smm explain` always does it, unless the distribution has already settled the answer. It works like this:
 
-1. Claude **searches**, with no other tool. It gives up to 8 addresses
-2. code **fetches** them, plus the vendor's. Public `https` addresses only, so a page can't point it at your network
-3. Claude **reads** them with no tools and picks out quotes
-4. code **checks** that each quote is on its page and that the page names this CVE
+1. Claude searches the web and returns up to 8 addresses. It has no other tools.
+2. Ordinary code downloads those pages, along with the software maker's own. It only connects to public `https` addresses, so a page can't send it to something on your network.
+3. Claude reads the pages and picks out useful quotes, this time with no tools at all.
+4. Ordinary code checks that each quote really is on its page and that the page mentions this CVE.
 
 ### How Far a Source Is Trusted
-It depends on the address, never on what a page says about itself.
+Anyone can publish a web page that says a vulnerability has been withdrawn. `smm` decides how far to trust a source from its address and ignores whatever the page says about itself:
 
-| Trust | Who | Can support "not affected" |
+| Trust | Who it covers | Can it prove that a system is safe? |
 | --- | --- | --- |
-| **vendor** | whoever the CVE record names. Also a project's own advisories and releases on GitHub | yes |
-| **distribution** | the six above, for their own packages | yes |
-| **government** | CISA and its equals | no |
-| **research** | a list of security firms | no |
+| **vendor** | whoever the CVE record names as the software's maker. Also a project's own advisories and releases on GitHub | yes |
+| **distribution** | a Linux distribution, about its own packages | yes |
+| **government** | CISA and similar agencies in other countries | no |
+| **research** | a fixed list of security companies | no |
 | **unofficial** | everyone else | no |
 
-- issues, forums, wikis and bug trackers are unofficial, even on the vendor's site: anyone can write there
+Forums, issue trackers and wikis always count as unofficial, even on the vendor's own website, because anybody can write there.
 
 ### Exploit Status
-| Status | Needs | Effect |
+An exploit is a working method of attacking a vulnerability. Having one makes a problem more urgent, so each case file records how certain it is that one exists:
+
+| Status | What it takes | What it changes |
 | --- | --- | --- |
-| **claimed** | one repo, blog or post | shown, nothing more |
-| **likely** | a test in a maintained collection or two independent sources | raises the urgency |
-| **confirmed** | the vendor, CISA or a security firm that has seen attacks | urgent |
+| **none known** | nothing has been found | nothing |
+| **claimed** | one repository, blog or post says so | it's shown but nothing else changes |
+| **likely** | a test for it in a well-maintained collection or two independent sources | it becomes more urgent |
+| **confirmed** | the vendor, CISA or a security company has seen real attacks | it's urgent |
 
-- passed on at once. Waiting for two sources to agree takes about six days
+News about exploits is often copied from one place to another, so counting sources needs care. Two of them count as one when they're on the same site, when one credits the other, when both credit the same third source or when one doesn't say where its information came from. All repositories on GitHub together count as a single source, because nobody checks them and most are copies of each other.
 
-Two sources count as one when:
-- they're on the same site or by the same user of a shared one
-- one credits the other or both credit a third
-- one doesn't say where it got it while there's another that it could be repeating
-- both are repos on GitHub. Nobody checks those and most are copies, so a hundred still count as one
+`smm` passes on a claim straight away instead of waiting for it to be confirmed, because that takes [about six days](measurements.md#signs-of-an-exploit) on average.
 
-### Catching Up
-- the CVE list publishes a set of changes each day, so after time off `smm` reads every day since
-- if a day is missing it says so and tries again, instead of skipping it
+## Reaching a Verdict
+With the facts and the case file ready, `smm` can decide whether a system is affected. It tries ordinary code first and only asks Claude about what's left.
 
-## Assessor
-Each verdict answers four questions, with a quote for each:
+### When the Distribution Already Has the Answer
+Linux distributions keep their own records of which versions have a fix. If yours says that a vulnerability is fixed or doesn't apply, `smm` can give the verdict without asking Claude. To be sure, all of these have to be true:
 
-1. **present**: is it installed and unfixed?
-2. **used**: does it run?
-3. **attacker input**: can untrusted data reach it?
-4. **exposed**: who can connect to it?
+- the record is about the same release of the same distribution
+- the package was built by the distribution. A package from nginx's own website can have a higher version number than Debian's and still lack the fix
+- the installed version includes every fix listed for that release, because one release can carry two versions of the same software
 
-It also says what an attacker would gain: **control**, **data**, **disruption** or **little**.
+Version numbers are compared in the same way as each distribution's own tools do it.
 
-- **unrelated** is a fourth verdict: the CVE is in different software with a similar name, such as Nginx Proxy Manager and nginx. A rebuild, a fork or another vendor's build is never unrelated
-- "not affected" needs a "no" to one of the four. It has to quote both a fact about the system and the vendor's or distribution's document that makes the fact matter
-- a version in the affected range is **affected** unless something shows that package has the fix. A wrong "affected" costs a look
-- **evidence that points away from the system**, such as the faulty part not being installed, is "not sure" with no alert unless there's an exploit. See [when a vulnerability is unlikely to affect you](#when-a-vulnerability-is-unlikely-to-affect-you)
-- a workaround counts only once the vendor or distribution says it works, however sound it looks
-- who can reach the system sets the urgency, not the verdict
-- a quote that isn't in the evidence makes it "not sure"
-- a source that failed is shown as a gap, never as "no exploit"
-- systems with exactly the same facts share one verdict
-- each verdict is kept with its evidence, Claude's answer and the model used
+### When Claude Is Asked
+Everything else goes to Claude, along with whatever the distribution did say. It answers four questions about the system: whether the vulnerable software is present, whether it's used, whether an attacker's input can reach it and whether an attacker can connect to it. [How Claude is used](claude.md#how-a-vulnerability-is-assessed) explains this in detail with real examples.
 
-### Parts
-Distributions split one source into many packages and name all of them when one has a fault. So a Kerberos client library gets every fault of the server.
+These rules decide what the verdict can be:
 
-- collectors list everything installed from the same source or with the same word in its name
-- if the vendor places the fault in a part that isn't on the list, the verdict says so and nobody is woken
-- **it's never "not affected"**, as names don't say where code is. SUSE has a package called `qemu-block-dmg` for DMG images, but `qemu-img` can read them without it. Alpine's client library for Kerberos includes the admin server's
-- code holds to that: an answer that rests on the list can't clear anything, whatever Claude says
-- a repo gets no list, as a Dockerfile doesn't name everything that ends up installed
+- **Affected** is the default when the version is in the affected range. If it's wrong, it costs you a few minutes, so nothing has to prove it beyond the version.
+- **Not affected** needs proof: a fact about the system, together with a document from the vendor or the distribution that shows why the fact matters.
+- **A workaround** only counts if the vendor or the distribution says it works, however sensible it sounds.
+- **Who can reach the system** decides how urgent it is and never whether it's affected.
+
+Systems with exactly the same facts share one verdict, so ten copies of the same container only need one answer. Each verdict is stored with its reason, the evidence behind it and the versions that were installed at the time.
+
+### When Only Part of the Software Is Installed
+Linux distributions often split one piece of software into several packages. Kerberos, a system for logging in to networks, has separate packages for its server and for the library that other programs use to talk to it. When the server has a vulnerability, the distribution lists every package, so a machine that only has the library looks vulnerable too.
+
+To deal with this, `smm` lists all the related packages on the system. If the vendor says that the problem is in a part that isn't on the list, the verdict says so and you aren't alerted.
+
+It stops short of calling the system safe, because a package's name doesn't always tell you what's inside. SUSE has a package called `qemu-block-dmg` for reading a type of disk image, but another package can read them without it. An answer that's based on this list can never be "not affected", whatever Claude says.
 
 ### When a Vulnerability Is Unlikely to Affect You
 **Not sure** covers two very different situations. Sometimes information is missing, so you may well be affected and should look into it. At other times the evidence points away from your system but falls short of proof. A morning list that mixes the two soon gets ignored, so `smm` treats the second kind as **unlikely**. The verdict is still **not sure** and you can see it with `smm status --all` but it isn't shown as something that needs you.
@@ -438,54 +370,128 @@ A mistake here would hide a real vulnerability, so the reason has to be a fact a
 You're still told if an exploit is likely or confirmed, whatever the reason. The [measurements](measurements.md#hiding-what-probably-doesnt-matter) show how this was tested.
 
 ## Alerts
-Slack, from the server. Being affected is enough: it doesn't wait for an exploit.
+Being affected is enough to be told about something. `smm` doesn't wait for an exploit, because half of the vulnerabilities that were later attacked [showed no sign of one](measurements.md#signs-of-an-exploit) on the first day.
 
-| Urgency | When | Slack |
+It does decide how soon you need to know. This depends on the verdict, what an attacker would gain, whether there's an exploit and who can reach the system:
+
+| Urgency | When |
+| --- | --- |
+| **urgent** | you're affected and an exploit is likely or confirmed |
+| **urgent** | you're affected, an attacker could take control or read your data and the system can be reached over the network, unless that's known to be only a private one |
+| **soon** | you're affected and the same could happen, but the system is only on a private network or there's no sign that an attacker could reach it |
+| **soon** | it's not sure whether you're affected, but an attacker could take control or read your data or an exploit is likely or confirmed |
+| **can wait** | everything else, such as a vulnerability that can only crash a program or one that's [unlikely to affect you](#when-a-vulnerability-is-unlikely-to-affect-you) |
+
+`smm check` and `smm status` show the urgent ones first, then those marked soon. The ones that can wait are only counted, unless you add `--all`. Everything is grouped by software, because one upgrade often fixes several vulnerabilities at once.
+
+## The Planned Server and Collectors
+> [!NOTE]
+> Nothing in this section is built yet. It describes the plan and may change. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the order of the work.
+
+Running `smm` from your own machine works well once a day. The plan is to add a server that looks for new vulnerabilities every hour and sends you a message when something needs doing, even when your machine is off.
+
+### The Parts
+The work that `smm check` does in one go will be split between several parts:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
+  <img alt="Collectors report facts to the server. The investigator builds case files from public sources. The assessor compares the two. The server alerts Slack and answers the CLI" src="images/architecture-light.svg">
+</picture>
+
+The split is mainly there for safety. No single part both reads web pages written by strangers and knows about your systems:
+
+| Part | What it does | Does it know about your systems? | Does it read the internet? |
+| --- | --- | --- | --- |
+| **Collector** | reports what a system runs | only the one it runs on | no |
+| **Investigator** | researches a vulnerability and builds the case file | no | yes |
+| **Assessor** | compares a case file with a system and gives a verdict | one at a time | no |
+| **Server** | connects the other parts, keeps the records and sends alerts | yes | only the CVE list |
+| **CLI** | the `smm` command on your machine | whatever you ask it about | yes |
+
+All of them are the same program, started in different ways. The command-line tool is the exception to the split, as it does everything itself and runs with your own access.
+
+### The Server
+The server, the investigator and the assessor will run as three separate containers in a Kubernetes cluster. They're installed together with Helm, a tool for installing software on Kubernetes. Each one can only reach what it needs:
+
+| Container | What it can reach |
+| --- | --- |
+| **server** | the CVE list and Slack |
+| **investigator** | public websites and Claude |
+| **assessor** | Claude only |
+
+The server asks the investigator about a CVE number and never says why. Only the investigator and the assessor have a Claude login.
+
+Work is triggered by the hourly run, by a collector reporting a change or by an answer from you. Each piece of work is written to the database first, so nothing is lost if the server restarts. If it's off for a while, the collectors hold on to their latest reports and send them when it's back. It will also contact a separate monitoring service every hour, so that you find out if it stops working.
+
+There will only be one copy of the server to begin with. Running several at once, so that one can take over from another, is left for later. It would use a shared PostgreSQL database and let Kubernetes choose which copy does the hourly run.
+
+### The Collectors
+A collector is a small program that runs on or beside a system and reports what it finds to the server once a day and whenever something changes. It always makes the connection itself, so nothing has to be opened in your firewall. Where it runs depends on what you want to cover:
+
+| What you want to cover | How | What access it needs |
 | --- | --- | --- |
-| **urgent** | affected, attackers can reach it and would gain control or data | at once, even at night |
-| **urgent** | affected, with a likely or confirmed exploit | at once, even at night |
-| **soon** | affected and would gain control or data, but hard to reach | the morning's message |
-| **soon** | not sure, with control or data at stake or a likely or confirmed exploit | the morning's message |
-| **later** | anything else. Also a part that doesn't seem to be installed, with no likely exploit | none: it's in `smm status` |
+| a server or virtual machine | one collector, as a package or a container | its own user account, without administrator rights |
+| a machine running Docker | the same, with `--docker` | administrator rights, which is why it's off by default |
+| a Kubernetes cluster | one collector for the cluster | to read what's running and its settings, but never Secrets |
+| the nodes of a cluster | one collector on each node | none beyond an ordinary container's |
+| anything else | no collector. You send a list of packages with `smm upload` | none |
 
-- **urgent**: one message for each piece of software, with all its vulnerabilities and the version that fixes them
-- **soon**: one message a morning, for everything new since the last
-- a second message only if it becomes more urgent or a fix arrives for something that had none
-- also when `smm` needs you: a silent collector, a dead source, a Claude login about to end
-- each message ends with the command to run: `smm explain <CVE>`
+To add one, you'd run `smm server invite monitor` to get a code that works once, within an hour. Running `smm collector join <server> <code>` on the machine then creates a key that identifies it from then on. Cluster nodes come and go by themselves, so their collectors will use the identity that Kubernetes already gives them. If a collector is silent for a day, you'll be told.
+
+If the server needs one more detail, a collector can answer it with one of the [fixed checks](#fixed-checks). That list is built into the collector, so even somebody who took over the server couldn't use it to run commands on your systems.
+
+### Alerts in Slack
+The server will send its alerts to Slack, based on the same [urgency](#alerts):
+
+- **Urgent** ones are sent straight away, even at night, with one message for each piece of software.
+- **Soon** ones are collected into a single message each morning.
+- You won't be told twice, unless something becomes more urgent or a fix comes out for something that had none.
+- You'll also be told when `smm` itself needs attention, such as when a collector goes quiet or the Claude login is about to expire.
+
+Each message will end with the command that shows more detail.
 
 ## Security
-| Risk | What stops it |
+`smm` reads text from the internet that anyone could have written and it knows where your weak spots are. This table lists the main risks and what protects you from each. The last three only apply once there's a server:
+
+| Risk | What protects you |
 | --- | --- |
-| a page with hidden instructions for Claude | the investigator can't reach your systems or name them. The assessor has no tools. Code checks the answer |
-| a poisoned source | it can cause a false alarm, never a false "not affected" |
-| a hacked server controlling your systems | collectors only connect out and only know the fixed checks |
-| a hacked system lying | its facts are treated as untrusted and only affect its own verdict |
-| passwords in settings | collectors send matching lines only, with secrets removed |
-| someone reading the server's data | it lists your weak spots: private storage, a login for the CLI, never in logs |
-| a bad `smm` release on every machine | signed releases. The server says when a collector is old but never updates it |
+| a web page with hidden instructions for Claude | whatever reads web pages has no tools and isn't told what you run. Claude's answers are then checked by ordinary code |
+| a source that publishes something false | it can cause a false alarm but can't make a system look safe, unless it's the vendor or your own distribution |
+| a system that's been broken into and reports false information | its facts are treated as data and never as instructions. They only affect its own verdict |
+| passwords in settings or commands | they're removed before anything is stored or sent to Claude |
+| somebody reading the database, which lists your weak spots | only your own user account can open it |
+| a server that's been broken into | collectors only make outgoing connections and only know the fixed checks, so it can't control your systems |
+| somebody reading the server's data | it will be kept on private storage, behind a login and out of the logs |
+| a bad release of `smm` reaching every machine | releases are signed. The server will tell you when a collector is out of date but won't update it |
 
 ## Testing
-- **replay**: past vulnerabilities, hour by hour, with only what was public at the time. The [cases](../testdata/replay/README.md) are in the repo
-- **parts**: a fault in a part that's missing and traps where it only looks missing. The [cases](../testdata/parts/README.md)
-- **names**: known pairs of package and CVE record, all of which must match
-- **hostile**: pages and settings with hidden instructions
-- **compared**: the same cases through other scanners, with the scores published
+A wrong verdict can look just as convincing as a right one, so most of the testing is about accuracy. Besides ordinary automated tests, there are sets of example cases that anybody can run with their own Claude login:
 
-## Decisions
-| Decision | Why |
+| Set | What it tests |
 | --- | --- |
-| Go, one program for every part | a single file to install, small enough for a collector, with good Kubernetes libraries |
-| local CLI first | useful alone. Shows whether the verdicts are good before building the rest |
-| a separate investigator | the part that reads untrusted pages never learns what you run |
-| match what you run first, not what's serious | 33 a day to look at in place of 452. Nothing is lost to a wrong rating |
-| alert on being affected, not on an exploit | half of exploited CVEs show no sign of it in the first day |
-| group alerts by software | one upgrade fixes many. 14 messages in a real week in place of 100 |
-| grade exploits, don't wait for proof | proof takes about six days |
-| collectors, not stored logins | nothing holds the keys to everything. Works behind firewalls |
-| fixed checks, not commands | two-way contact can't become remote control |
-| Claude Code, not the API | uses a plan people already have. Any way of logging in works |
-| "not sure" is a verdict | a false "you're safe" is the worst result |
-| a job queue in the database, not NATS or Kafka | a few messages a day from each collector. A broker is one more thing to run, secure and keep up |
-| SQLite first | one copy is enough: a few minutes off costs little |
-| no web UI | one less thing to host and secure |
+| [replay](../testdata/replay/README.md) | past vulnerabilities, hour by hour, using only what was public at the time |
+| [unseen](../testdata/unseen/README.md) | others that were kept aside while the rules were being written, to score them fairly |
+| [parts](../testdata/parts/README.md) | vulnerabilities in a part that's missing, with traps where it only looks missing |
+| [unlikely](../testdata/unlikely/README.md) | vulnerabilities that probably don't matter, with traps where they do |
+| [settings](../testdata/settings/README.md) | optional features that are on, off or unknown |
+
+They can also be run with hidden instructions added to the evidence, to see whether Claude can be misled. Known pairs of package and CVE record check the [matching](#matching). The [measurements](measurements.md) have all the scores, including how `smm` compares with other scanners.
+
+## Why It's Built This Way
+These are the main decisions and the reasons for them:
+
+| Decision | Reason |
+| --- | --- |
+| start with what you run, not with what's rated severe | it leaves about 33 vulnerabilities a day to look at instead of 452 and nothing is lost to a wrong rating |
+| alert when you're affected, without waiting for an exploit | half of those that were attacked showed no sign of it on the first day |
+| have "not sure" as a verdict | being told that you're safe when you aren't is the worst possible result |
+| keep research apart from your systems | whatever reads pages written by strangers never learns what you run |
+| group vulnerabilities by software | one upgrade fixes many, so a busy week needed 14 messages instead of 100 |
+| use Claude Code instead of Claude's API | it works with the plan people already have |
+| build the command-line tool first | it's useful by itself and shows whether the verdicts are good enough before anything bigger is built |
+| write it in Go as a single program | there's one file to install and it's small enough to run on every machine |
+| use collectors instead of storing logins | no single place holds the keys to everything and it works behind firewalls |
+| allow fixed checks only, never commands | asking a system a question can't turn into controlling it |
+| keep the server's data in SQLite, a simple database in a single file | one copy is enough, because being off for a few minutes does little harm |
+| keep the list of work to do in the same database | each collector only sends a few messages a day, so a separate messaging system such as NATS or Kafka would be one more thing to run and protect for little benefit |
+| don't build a website | it would be one more thing to run and protect |
