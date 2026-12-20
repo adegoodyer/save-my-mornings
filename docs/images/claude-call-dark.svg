@@ -12,9 +12,9 @@
 <rect class="card" x="24" y="24" width="214" height="222" rx="8"/>
 <text class="t xl" x="40" y="52" text-anchor="start">Evidence</text>
 <text class="acc mono" x="40" y="85" text-anchor="start">E1</text>
-<text class="t" x="72" y="85" text-anchor="start">advisory</text>
+<text class="t" x="72" y="85" text-anchor="start">CVE record</text>
 <text class="acc mono" x="40" y="117" text-anchor="start">E2</text>
-<text class="t" x="72" y="117" text-anchor="start">exploit status</text>
+<text class="t" x="72" y="117" text-anchor="start">vendor&#x27;s advisory</text>
 <text class="acc mono" x="40" y="149" text-anchor="start">E3</text>
 <text class="t" x="72" y="149" text-anchor="start">installed version</text>
 <text class="acc mono" x="40" y="181" text-anchor="start">E4</text>
