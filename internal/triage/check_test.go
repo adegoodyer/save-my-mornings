@@ -717,6 +717,9 @@ func TestWhenTheRulesChange(t *testing.T) {
 		return says("not_sure", "none", "", in)
 	}
 	first, c := calls(noon.Add(2 * time.Hour))
+	if len(c.Gaps) != 1 || !strings.Contains(c.Gaps[0], "5 open vulnerabilities still to be judged") {
+		t.Errorf("what's left isn't said: %q", c.Gaps)
+	}
 	if first == 0 || len(c.Changed) != 0 {
 		t.Errorf("%d calls and what got better is news: %v", first, said(c.Changed))
 	}
@@ -739,15 +742,54 @@ func TestWhenTheRulesChange(t *testing.T) {
 	_, c = calls(noon.Add(5 * time.Hour))
 	l.expect("worse", c.Changed, ids[7]+" web affected")
 
-	// when the day's calls are used up it keeps the verdict it had and is tried again
+	// half of the day's calls are kept for what's new. What has to wait keeps its verdict and
+	// that's said: once it wasn't and nobody could tell that nothing had happened
 	before(ids[8], "1-old")
-	l.limit = 0
-	_, c = calls(noon.Add(6 * time.Hour))
-	if len(c.Pending) != 0 || len(c.Changed) != 0 {
-		t.Errorf("with no calls left: pending %v, changed %v", c.Pending, said(c.Changed))
+	used, err := l.st.Used(t.Context(), time.Now())
+	if err != nil || used == 0 {
+		t.Fatal(used, err)
 	}
-	l.limit = 10_000
-	if n, _ := calls(noon.Add(7 * time.Hour)); n == 0 {
+	l.limit = used + 10
+	n, c := calls(noon.Add(6 * time.Hour))
+	if n != 0 || len(c.Pending) != 0 || len(c.Changed) != 0 || len(c.Gaps) != 1 || !strings.Contains(c.Gaps[0], "1 open vulnerability still to be judged") || !strings.Contains(c.Gaps[0], " have been used") {
+		t.Errorf("with over half used: %d calls, pending %v, changed %v, gaps %q", n, c.Pending, said(c.Changed), c.Gaps)
+	}
+	// nor may it go unsaid when Claude itself refuses
+	l.limit = 0
+	l.model.answer = func(string) string { return "" }
+	if _, c := calls(noon.Add(6*time.Hour + time.Minute)); len(c.Pending) != 0 || len(c.Gaps) != 1 || !strings.Contains(c.Gaps[0], "1 open vulnerability couldn't be judged by the newer rules: usage limit reached") {
+		t.Errorf("when Claude refuses: pending %v, gaps %q", c.Pending, c.Gaps)
+	}
+	l.model.answer = sure
+	if n, c := calls(noon.Add(7 * time.Hour)); n == 0 || c.Asked < n || len(c.Gaps) != 0 { // with no limit at all
 		t.Error("it wasn't tried again")
 	}
+}
+
+// "Not affected, as it's off" is only true while it's off.
+func TestAnOptionThatsTurnedOn(t *testing.T) {
+	l := newLab(t)
+	system := func(stamp, says string) {
+		l.sys["web"] = []Found{{Inventory: collect.Inventory{Name: "argo", Settings: stamp, Packages: []collect.Package{{Type: "container image", Name: "argocd", Version: "v3"}, {Type: "deb", Name: "curl", Version: "8"}},
+			Context: []assess.Fact{{Kind: "setting", Text: says}}}}}
+	}
+	l.feed.records = []cve.Record{about("CVE-2031-4001", "argocd", day24, ""), about("CVE-2031-4002", "curl", day24, "")}
+	l.model.answer = func(in string) string {
+		if strings.Contains(in, "badge is false") {
+			return allClear("setting", in)
+		}
+		return says("affected", "none", "", in)
+	}
+	system("aaaa", "badge is false")
+	l.expect("while it's off", l.check(noon).Changed, "CVE-2031-4001 argo not_affected", "CVE-2031-4002 argo not_affected")
+	asked := len(l.model.asked)
+	l.expect("the same again", l.check(noon.Add(day24)).Changed)
+	if len(l.model.asked) != asked {
+		t.Errorf("%d more calls for the same settings", len(l.model.asked)-asked)
+	}
+	system("bbbb", "badge is true")
+	c := l.check(noon.Add(40 * day24))                                 // long after it was news
+	l.expect("once it's on", c.Changed, "CVE-2031-4001 argo affected") // curl doesn't depend on it
+	system("aaaa", "badge is false")
+	l.expect("and off again", l.check(noon.Add(41*day24)).Changed, "CVE-2031-4001 argo not_affected")
 }

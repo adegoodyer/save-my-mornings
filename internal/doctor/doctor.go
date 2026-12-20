@@ -246,7 +246,7 @@ func checks(p Patient, o Outside) []Finding {
 		out = append(out, Finding{"checks", Warning, "others on this machine can read what smm found", "run: chmod 700 " + p.Dir})
 	}
 	if p.Pending > 0 {
-		out = append(out, Finding{"checks", Warning, fmt.Sprintf("%d CVEs matched but weren't assessed", p.Pending), "run: smm check. If it keeps happening, raise claude.daily_limit"})
+		out = append(out, Finding{"checks", Warning, fmt.Sprintf("%d CVEs matched but weren't assessed", p.Pending), "run: smm check. If you've set claude.daily_limit, it may be too low"})
 	}
 	since := o.Now().Sub(p.Checked)
 	switch {

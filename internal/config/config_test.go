@@ -69,6 +69,10 @@ func TestWhereASettingComesFrom(t *testing.T) {
 	if p.Int("claude.parallel") != 2 || p.Lasting("claude.timeout") != 2*time.Minute || p.Lasting("keep.runs") != 90*24*time.Hour {
 		t.Errorf("got %+v", p.Values)
 	}
+	t.Setenv("SMM_CLAUDE_DAILY_LIMIT", "none")
+	if p, err := Load(file, ""); err != nil || p.Int("claude.daily_limit") != 0 {
+		t.Errorf("none: %v", err)
+	}
 	t.Setenv("SMM_CLAUDE_DAILY_LIMIT", "lots")
 	if _, err := Load(file, ""); err == nil || !strings.Contains(err.Error(), "from SMM_CLAUDE_DAILY_LIMIT") {
 		t.Errorf("got %v", err)

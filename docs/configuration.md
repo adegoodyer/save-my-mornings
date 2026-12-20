@@ -119,7 +119,7 @@ The defaults suit most people, so you only need this section if you want to chan
 | `claude.model` | `sonnet` | the Claude model that weighs up the evidence |
 | `claude.parallel` | `8` | how many questions `smm` can ask Claude at the same time, from 1 to 16. A higher number finishes sooner but uses up your Claude allowance faster |
 | `claude.timeout` | `2m` | how long to wait for each answer from Claude |
-| `claude.daily_limit` | `500` | how many questions `smm check` can ask Claude in 24 hours, counted separately for each profile. It protects your Claude allowance if something goes wrong. When it's reached, the vulnerabilities that are left are listed as not assessed and the next check continues with them. `smm explain` isn't counted |
+| `claude.daily_limit` | `none` | the most questions `smm check` can ask Claude in 24 hours, counted separately for each profile. There's no limit unless you set one, which can be useful if you share a Claude account or want to keep some of your allowance for other work. Each check says how many questions it asked, so you can see what it normally needs. When the limit is reached, the vulnerabilities that are left are listed as not assessed and a later check continues with them. `smm explain` isn't counted |
 | `find.catch_up` | `2d` | how far back your first check looks. Two days can take about 10 minutes if you have a lot of systems. You can look further back with `smm check --since 14d`. Later checks continue from where the last one stopped, up to 60 days back |
 | `fresh_for.sources` | `1h` | how long `smm` reuses a page or list it has downloaded before asking for a newer one |
 | `fresh_for.checks` | `25h` | how old your last check can be before `smm status` warns that it's out of date |

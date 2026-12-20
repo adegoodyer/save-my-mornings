@@ -113,7 +113,7 @@ Small tests while designing this. They changed the design:
 | --- | --- | --- | --- |
 | naming | package names | - | which system has them |
 | investigating | a CVE number, its record and public pages about it | - | anything about your systems |
-| assessing | the case file, the matched package and version, facts that bear on it | code around where the package is used | logins, passwords, your other systems, other profiles |
+| assessing | the case file, the matched package and version, facts that bear on it, including a few [named settings](02-design.md#settings-of-programs-in-a-cluster) | code around where the package is used | logins, passwords, your other systems, other profiles |
 
 - it goes to your Claude account, under that account's terms
 - **on a personal plan**, look at the "help improve Claude" setting. When it's on, what you send can be used for training and kept for 5 years, not 30 days ([data usage](https://code.claude.com/docs/en/data-usage))

@@ -393,7 +393,7 @@ func (s *Store) Runs(ctx context.Context, most int) ([]Run, error) {
 	return out, rows.Err()
 }
 
-// Call counts one Claude call and refuses it when the day's are used up.
+// Call counts one Claude call and refuses it when the limit is reached. A limit of 0 is none.
 func (s *Store) Call(ctx context.Context, run int64, limit int, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -404,13 +404,20 @@ func (s *Store) Call(ctx context.Context, run int64, limit int, now time.Time) e
 	if err := tx.QueryRowContext(ctx, "SELECT coalesce(sum(calls), 0) FROM runs WHERE started >= ?", stamp(now.Add(-24*time.Hour))).Scan(&used); err != nil {
 		return err
 	}
-	if used >= limit {
-		return fmt.Errorf("the limit of %d Claude calls a day is used up (claude.daily_limit)", limit)
+	if limit > 0 && used >= limit {
+		return fmt.Errorf("your limit of %d questions to Claude in 24 hours has been reached (claude.daily_limit)", limit)
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE runs SET calls = calls + 1 WHERE id = ?", run); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Used gives how many Claude calls were made in the 24 hours before.
+func (s *Store) Used(ctx context.Context, now time.Time) (int, error) {
+	var used int
+	err := s.db.QueryRowContext(ctx, "SELECT coalesce(sum(calls), 0) FROM runs WHERE started >= ?", stamp(now.Add(-24*time.Hour))).Scan(&used)
+	return used, err
 }
 
 // Tidy forgets runs from before a time. Verdicts are kept.

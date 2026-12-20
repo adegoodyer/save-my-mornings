@@ -7,6 +7,7 @@
   - [Case Files](#case-files)
   - [What Isn't Installed](#what-isnt-installed)
   - [Hiding What Probably Doesn't Matter](#hiding-what-probably-doesnt-matter)
+    - [When the Settings Can Be Seen](#when-the-settings-can-be-seen)
   - [Looking Back](#looking-back)
     - [What Was Missed](#what-was-missed)
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
@@ -190,6 +191,11 @@ The older test cases were run again to see whether the rule had damaged anything
 On the real list that prompted this, the entries needing attention went from 16 to 11 and the urgent ones from 3 to 1. Part of that comes from judging older entries again by the current rules.
 
 **So**: the rule only changes what you're shown and never the verdict. 15 cases can't cover everything, so whatever it sets aside is still listed by `smm status --all` and will be checked when the live run is scored.
+
+### When the Settings Can Be Seen
+`smm` later learned to read a few [settings from a cluster](02-design.md#settings-of-programs-in-a-cluster), which lets it rule out a vulnerability instead of only calling it unlikely. On the real cluster that cleared three of the four open Argo CD vulnerabilities, because the features they need are turned off. The fourth doesn't depend on a setting and is still reported.
+
+The risk is in mistaking a setting that wasn't read for one that's off. Twelve [test systems](../testdata/settings/README.md) check this, including one where a feature is off in the settings but turned on by a start option. The first score found a real weakness: in 1 of 18 attempts at the systems that are affected, Claude took a setting that the evidence didn't mention to be off. The evidence now says that nothing is known about settings it doesn't name. After that change, none were hidden in 32 further attempts.
 
 ## Looking Back
 Was it right? By now the distributions have ruled on many CVEs from 2026-11-19 to 2026-12-04, so verdicts on those can be checked.
