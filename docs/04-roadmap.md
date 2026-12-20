@@ -40,7 +40,7 @@ Release: **1.0**
 | ⬜ | 1.14 | **run it live**: `check` every day on real systems from here on, keeping each verdict with its evidence. [Started](measurements.md#the-live-run) on 2026-12-19, to be scored from 2027-01-02, once the answers are known |
 | ✅ 2026-12-20 | 1.15 | `config`, profiles and `doctor` |
 | ✅ 2026-12-20 | 1.16 | **what daily use showed**: see a kernel module that's blocked on purpose, say whether a route leads from the internet or only a private network, `mute` what's dealt with until a fix comes out |
-| ✅ 2026-12-20 | 1.17 | `sources`: follow projects on GitHub, as [half of their advisories](measurements.md#advisories-with-no-cve-number) have no CVE number. `suggest` finds them from what you run |
+| ✅ 2026-12-20 | 1.17 | `sources`: follow the security advisories of GitHub projects, because [about half of them](measurements.md#security-advisories-without-a-cve-number) never get a CVE number. `sources suggest` finds projects worth following based on what you run |
 | ⬜ | 1.18 | two weeks of daily use, then the acceptance tests |
 | ⬜ | 1.19 | the Claude Code skill: ask about a verdict in chat |
 

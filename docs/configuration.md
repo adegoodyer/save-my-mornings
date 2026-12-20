@@ -2,7 +2,7 @@
 - [Configuration](#configuration)
   - [Local CLI](#local-cli)
   - [Settings](#settings)
-    - [Without a Login, GitHub Is Slow](#without-a-login-github-is-slow)
+    - [Raising GitHub's Request Limit](#raising-githubs-request-limit)
   - [Every Morning](#every-morning)
   - [Server](#server)
   - [What You Can't Change](#what-you-cant-change)
@@ -21,7 +21,7 @@ profiles:
       - { name: monitor, machine: monitor }     # SSH config name
       - { name: mailer, repo: ~/code/mailer }
     sources:
-      - { github: argoproj/argo-cd, for: [argocd] }   # its advisories, also those with no CVE number
+      - { github: argoproj/argo-cd, for: [argocd] }   # a GitHub project to follow and its name on your systems
   work:
     claude: { config_dir: ~/.claude-work }
     systems:
@@ -43,9 +43,9 @@ defaults:
 | `smm config unset claude.model` | goes back to the default |
 | `smm config add web ssh:web1` | adds a system. With `-p` and a new name it makes that profile |
 | `smm config remove web` | stops checking one |
-| `smm sources suggest` | finds projects to follow from what you run and asks about each |
-| `smm sources add argoproj/argo-cd argocd` | follows one. The rest is what it's called on your systems, such as an image's name |
-| `smm sources remove argoproj/argo-cd` | stops following it |
+| `smm sources suggest` | finds [GitHub projects worth following](02-design.md#following-github-projects) based on what you run and asks about each one |
+| `smm sources add argoproj/argo-cd argocd` | follows the security advisories of a project. The last part is the software's name on your systems, such as the name of its container image |
+| `smm sources remove argoproj/argo-cd` | stops following a project |
 | `smm doctor` | sees that it all works: the settings, the Claude login, each system and the public sources |
 
 - editing by hand is fine too. These commands leave the rest of the file as it was, with its comments
@@ -69,14 +69,16 @@ defaults:
 - each has a variable for a single run: `SMM_CLAUDE_MODEL` for `claude.model`. `SMM_PROFILE` picks the profile and `SMM_CONFIG` the file
 - verdicts are kept for good, with their evidence
 
-### Without a Login, GitHub Is Slow
-It answers 60 requests an hour for each address. Every project you follow takes one for each check, so about 40 fit. `smm sources suggest` can need more. With `GITHUB_TOKEN` or `GH_TOKEN` set it's 5,000:
+### Raising GitHub's Request Limit
+`smm` gets some of its information from GitHub, including the security advisories of any projects you've chosen to follow. GitHub only accepts 60 requests an hour from each internet address unless you're logged in. A check makes one request for every project you follow and a few more for other information, so you can follow roughly 40 projects before you reach the limit. `smm sources suggest` may reach it sooner because it looks at every project behind the software you run.
+
+If that happens, `smm` tells you that some projects couldn't be read and includes them again the next time you run it. You can raise the limit to 5,000 requests an hour by giving `smm` a GitHub access token, which it reads from the `GITHUB_TOKEN` or `GH_TOKEN` environment variable. If you already use `gh`, GitHub's own command-line tool, it can supply the token from your existing login:
 
 ```bash
 GITHUB_TOKEN=$(gh auth token) smm sources suggest
 ```
 
-- it's only sent to `api.github.com` and isn't stored. It needs no permissions
+This sets the token for that one command. `smm` only sends it to `api.github.com` and never stores it. If you'd rather create a separate token, it doesn't need any permissions because everything `smm` reads there is public.
 
 ## Every Morning
 `~/.config/systemd/user/smm-check.service`:
