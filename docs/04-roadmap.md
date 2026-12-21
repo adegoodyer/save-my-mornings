@@ -74,7 +74,7 @@ Phase 1 only checks when you run it and only reaches systems that your own machi
 | ✓ | # | Step |
 | --- | --- | --- |
 | ⬜ | 2.1 | server: storage, the hourly run, HTTPS |
-| ⬜ | 2.2 | investigator and assessor pods, with a Claude login. Answers [Q3](01-requirements.md#open-questions) |
+| ⬜ | 2.2 | investigator and assessor pods, with Claude Code installed at startup and your own login from `claude setup-token` or an API key, as [Q3 decided](02-design.md#how-the-server-uses-claude) |
 | ⬜ | 2.3 | joining: invite codes, collector keys, removing a collector |
 | ⬜ | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets |
 | ⬜ | 2.5 | `.deb`, `.rpm` and container, signed |

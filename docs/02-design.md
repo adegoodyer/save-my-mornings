@@ -28,6 +28,7 @@
   - [The Planned Server and Collectors](#the-planned-server-and-collectors)
     - [The Parts](#the-parts)
     - [The Server](#the-server)
+    - [How the Server Uses Claude](#how-the-server-uses-claude)
     - [The Collectors](#the-collectors)
     - [Alerts in Slack](#alerts-in-slack)
   - [Security](#security)
@@ -425,6 +426,21 @@ The server asks the investigator about a CVE number and never says why. Only the
 Work is triggered by the hourly run, by a collector reporting a change or by an answer from you. Each piece of work is written to the database first, so nothing is lost if the server restarts. If it's off for a while, the collectors hold on to their latest reports and send them when it's back. It will also contact a separate monitoring service every hour, so that you find out if it stops working.
 
 There will only be one copy of the server to begin with. Running several at once, so that one can take over from another, is left for later. It would use a shared PostgreSQL database and let Kubernetes choose which copy does the hourly run.
+
+### How the Server Uses Claude
+The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
+
+The server can use your plan, but only in the way that Anthropic documents for scripts and other places where nobody is there to log in:
+
+- **Claude Code as Anthropic publishes it.** The containers run the unmodified `claude` command. Claude Code's licence reserves all rights to Anthropic, so `smm`'s own image doesn't include a copy. Instead, the chart installs a fixed version with Anthropic's installer when a container starts.
+- **Your own login, made with Anthropic's tool.** You create it with `claude setup-token`, which Anthropic describes as being for "CI pipelines, scripts, or other environments where interactive browser login isn't available". It lasts a year and you put it in a Kubernetes Secret yourself. `smm` never asks for your Claude password and never handles the sign-in, because Anthropic doesn't allow other software to do that. The server tells you a month before the login runs out.
+- **One person's plan for that person's systems.** The Consumer Terms don't allow a plan's login to be shared with anyone else. A server that several people use, which is one of the ideas for [later](04-roadmap.md#later), would need an API key from the [Claude Console](https://platform.claude.com) instead.
+- **Pro, Max and Ultra for personal use.** Those plans come under the Consumer Terms. As shown in the UK, they include a clause saying "you agree not to use our Services for any commercial or business purposes", which sits beside UK consumer rights and may not appear in every country's version. Either way, Team and Enterprise plans and API keys are the ones meant for work and come under Anthropic's Commercial Terms, so use one of those for your employer's systems. This applies to the command-line tool as much as to the server.
+- **Ordinary amounts.** Anthropic says that a plan's limits "assume ordinary, individual usage". A server that checks every hour only looks at what's new each time, so it asks about as many questions in a day as one morning check. If a plan's limit is reached, the server reports what it couldn't assess and continues later, as the command-line tool does.
+
+The chart also accepts an API key in place of a plan's login. Use one if you'd rather not rely on the following point, which the rules leave open. The Consumer Terms forbid using Anthropic's services "through automated or non-human means" except with an API key or where Anthropic "otherwise explicitly permit[s] it". Anthropic's own instructions for `claude setup-token` describe this kind of use, which is the permission that the server relies on, but the terms don't mention it by name.
+
+One more rule applies to anybody who offers Claude Code as part of their own product or service: they have to accept Anthropic's Commercial Terms. That doesn't apply here, because you install `smm` yourself and run it with your own login, just as you would on your own machine. It would apply if somebody ran `smm` as a service for other people.
 
 ### The Collectors
 A collector is a small program that runs on or beside a system and reports what it finds to the server once a day and whenever something changes. It always makes the connection itself, so nothing has to be opened in your firewall. Where it runs depends on what you want to cover:

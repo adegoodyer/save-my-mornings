@@ -216,7 +216,7 @@ The server will check your systems continuously and send alerts to Slack, instea
 | Setting | Default | What it will control |
 | --- | --- | --- |
 | `slack.webhookSecret` | - | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
-| `claude.loginSecret` | - | the name of the Kubernetes Secret that holds your Claude login. You create the login with `claude setup-token` and it lasts a year |
+| `claude.loginSecret` | - | the name of the Kubernetes Secret that holds your Claude login or an API key. You create the login with `claude setup-token` and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
 | `alerts.on` | `urgent, soon` | how [urgent](02-design.md#alerts) something has to be before you're told about it |
 | `alerts.quiet_hours` | `22:00-07:00` | when to hold messages back. They're sent together when the quiet hours end |
 | `alerts.wake_for` | `urgent` | what is sent straight away, even during quiet hours |

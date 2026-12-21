@@ -176,10 +176,10 @@ These still need an answer before the part that depends on them can be built:
 
 | # | Question | Needed by |
 | --- | --- | --- |
-| Q3 | Whether a Helm chart may install Claude Code at startup under Anthropic's terms | Phase 2 |
 | Q4 | Whether one shared investigator could publish case files for everyone, so that each installation doesn't repeat the work | Later |
 
-Two have been answered:
+Three have been answered:
 
 - **Q1: how many alerts would there be?** About [14 messages in a busy week](measurements.md#how-many-alerts) on the setup that was measured.
 - **Q2: when do two sources count as one?** When they [got it from the same place](02-design.md#exploit-status), such as two articles about the same blog post.
+- **Q3: may a server run Claude Code with a Claude plan?** Yes, if it runs Claude Code as Anthropic publishes it, with the owner's own login from `claude setup-token`, for that person's own systems. The [design](02-design.md#how-the-server-uses-claude) explains the conditions, including that Pro, Max and Ultra plans are meant for personal use.
