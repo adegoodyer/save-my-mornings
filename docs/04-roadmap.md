@@ -74,7 +74,7 @@ Phase 1 only checks when you run it and only reaches systems that your own machi
 | ✓ | # | Step |
 | --- | --- | --- |
 | ✅ 2026-12-22 | 2.1 | server: storage, the hourly run, HTTPS. [What exists so far](02-design.md#what-exists-so-far): `smm server`, its image and Helm chart. It reads the CVE list every hour and answers a health check and an API that needs a token. It doesn't check systems until the collectors exist |
-| ⬜ | 2.2 | investigator and assessor pods, with Claude Code installed at startup and your own login from `claude setup-token` or an API key, as [Q3 decided](02-design.md#how-the-server-uses-claude) |
+| ✅ 2026-12-22 | 2.2 | investigator and assessor pods, with Claude Code installed at startup and your own login from `claude setup-token` or an API key, as [Q3 decided](02-design.md#how-the-server-uses-claude). The server tests them daily and can build a case file through its API |
 | ⬜ | 2.3 | joining: invite codes, collector keys, removing a collector |
 | ⬜ | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets |
 | ⬜ | 2.5 | `.deb`, `.rpm` and container, signed |

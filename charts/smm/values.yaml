@@ -69,7 +69,9 @@ networkPolicy:
   # ingress controller's, such as [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}}]
   from: []
   # where the assessor may connect, as NetworkPolicy peers. HTTPS to any public address when empty,
-  # as a NetworkPolicy can't name Anthropic's hosts. A Cilium or Calico policy can narrow it
+  # as a NetworkPolicy can't name Anthropic's hosts. A Cilium or Calico policy can narrow it to
+  # api.anthropic.com, platform.claude.com and claude.ai, plus downloads.claude.ai for its init
+  # container, which installs Claude Code when the pod starts
   assessorTo: []
 
 podAnnotations: {}

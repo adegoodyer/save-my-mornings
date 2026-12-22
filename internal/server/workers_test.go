@@ -145,3 +145,38 @@ func TestSelfTest(t *testing.T) {
 		t.Errorf("an investigator that's down: %d, %v", code, body)
 	}
 }
+
+// A self-test that fails, such as while the assessor is still starting, is tried again soon.
+func TestASelfTestThatFailsIsTriedAgain(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	calls := make(chan struct{}, 10)
+	m := &model{answer: func(in string) (string, error) {
+		calls <- struct{}{}
+		if len(calls) == 1 {
+			return "", errors.New("connection refused")
+		}
+		return affected(in)
+	}}
+	s.Assessor = assessor(t, m)
+	s.TestRetry = 50 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, "127.0.0.1:0") }()
+	deadline := time.After(5 * time.Second)
+	for passed := false; !passed; {
+		select {
+		case <-deadline:
+			t.Fatalf("not tried again: %+v", s.lastTest())
+		case <-time.After(20 * time.Millisecond):
+			passed = s.lastTest().OK
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("it stopped with %v", err)
+	}
+	if n := len(m.sent); n != 2 {
+		t.Errorf("asked %d times", n)
+	}
+}
