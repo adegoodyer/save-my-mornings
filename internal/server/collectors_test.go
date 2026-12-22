@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"strings"
 	"testing"
@@ -142,5 +143,37 @@ func TestCodes(t *testing.T) {
 	}
 	if hashCode("smm-K7QX-M2PF-9TRB-W4HJ") != hashCode(" k7qxm2pf9trbw4hj ") {
 		t.Error("the same code typed another way")
+	}
+}
+
+func TestTheClientIsOnlyTakenFromTrustedProxies(t *testing.T) {
+	s := &Server{Proxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+	for _, tt := range []struct {
+		remote, forwarded, want string
+	}{
+		{"203.0.113.50:4000", "198.51.100.9", "203.0.113.50"},              // not from a proxy, so the header is ignored
+		{"10.1.2.3:4000", "", "10.1.2.3"},                                  // a proxy that didn't say
+		{"10.1.2.3:4000", "198.51.100.9, 203.0.113.7", "203.0.113.7"},      // the client wrote the first one itself
+		{"10.1.2.3:4000", "203.0.113.7, 10.0.0.5", "203.0.113.7"},          // two proxies
+		{"10.1.2.3:4000", "10.0.0.9", "10.0.0.9"},                          // nothing but proxies
+		{"[::ffff:10.1.2.3]:4000", "2001:db8::7", "2001:db8::7"},           // IPv4 written as IPv6
+		{"10.1.2.3:4000", "not-an-address, 203.0.113.7", "203.0.113.7"},    // rubbish further back doesn't matter
+		{"10.1.2.3:4000", "203.0.113.7, not-an-address", "not-an-address"}, // nor does it get trusted
+	} {
+		r := httptest.NewRequest("POST", "/collector/v1/join", nil)
+		r.RemoteAddr = tt.remote
+		if tt.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", tt.forwarded)
+		}
+		if got := s.client(r); got != tt.want {
+			t.Errorf("from %s with %q: got %s, want %s", tt.remote, tt.forwarded, got, tt.want)
+		}
+	}
+	untrusting := &Server{}
+	r := httptest.NewRequest("POST", "/collector/v1/join", nil)
+	r.RemoteAddr = "10.1.2.3:4000"
+	r.Header.Set("X-Forwarded-For", "203.0.113.7")
+	if got := untrusting.client(r); got != "10.1.2.3" {
+		t.Errorf("with no trusted proxies the header should be ignored: %s", got)
 	}
 }

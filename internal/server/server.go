@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,10 @@ type Server struct {
 	// the old workers keep answering until the new ones have installed Claude Code. They may
 	// not know what the new server asks. 10 minutes when it's 0.
 	WorkersFor time.Duration
+	// Proxies are the ones in front of the server whose X-Forwarded-For header it believes, for
+	// telling one client from another. Without any, every request counts as coming from the
+	// address that connected.
+	Proxies []netip.Prefix
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)

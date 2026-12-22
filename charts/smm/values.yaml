@@ -63,6 +63,15 @@ ingress:
   host: smm.example.com
   tlsSecret: "" # HTTPS with the certificate in this Secret
 
+# a second Ingress that only passes what collectors use, /collector/v1/, for collectors outside
+# your network. The API stays behind the first one or behind none
+collectorIngress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: smm-collect.example.com
+  tlsSecret: ""
+
 networkPolicy:
   enabled: true
   # who may reach port 8080, as NetworkPolicy peers. Every namespace when empty: narrow it to the

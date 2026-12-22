@@ -103,6 +103,9 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if (s.Investigator != nil || s.Assessor != nil) && internal == "" {
 				return errors.New("--investigator and --assessor need --internal-token-file")
 			}
+			if s.Proxies, err = config.Prefixes(p.Get("server.trusted_proxies")); err != nil {
+				return err
+			}
 			if s.Investigator != nil && s.Assessor != nil {
 				s.Check = serverCheck(p, st, web, data, *s.Investigator, *s.Assessor, log, app.now)
 			}
