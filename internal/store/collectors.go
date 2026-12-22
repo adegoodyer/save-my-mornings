@@ -97,6 +97,11 @@ func (s *Store) Remove(ctx context.Context, name string, now time.Time) error {
 		return sql.ErrNoRows
 	}
 	_, err = s.db.ExecContext(ctx, "UPDATE invites SET used = ? WHERE name = ? AND used = ''", stamp(now), name)
+	if err != nil {
+		return err
+	}
+	// without its report, its machine drops out of the next check and its verdicts are closed as gone
+	_, err = s.db.ExecContext(ctx, "DELETE FROM reports WHERE collector = ?; DELETE FROM questions WHERE collector = ?", name, name)
 	return err
 }
 

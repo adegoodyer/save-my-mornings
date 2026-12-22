@@ -51,6 +51,13 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 	}, nil
 }
 
+// Public is the public sources with case files built by b, for an engine put together
+// elsewhere, such as on the server.
+func Public(b investigate.Builder) Sources { return public{b} }
+
+// NamesFile keeps what packages are called in a file.
+func NamesFile(path string) Names { return file(path) }
+
 // For gives the options for a check that a profile's settings ask for.
 func For(p config.Profile, now time.Time) Options {
 	return Options{CatchUp: p.Lasting("find.catch_up"), DailyLimit: p.Int("claude.daily_limit"), KeepRuns: p.Lasting("keep.runs"), Now: now}

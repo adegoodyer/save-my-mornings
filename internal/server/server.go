@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
@@ -47,7 +48,11 @@ type Server struct {
 	// TestRetry is how soon a self-test that failed is tried again, such as when the assessor
 	// was still starting. 5 minutes when it's 0.
 	TestRetry time.Duration
+	// Check checks the systems that collectors report on, as smm check does. Without it, a run
+	// only reads what the CVE list published.
+	Check func(ctx context.Context, systems []config.System) (store.Run, error)
 
+	poll  time.Duration // how often a held request for questions looks again: a second when 0
 	mu    sync.Mutex
 	last  store.Run // the latest run that finished
 	test  SelfTest
@@ -116,6 +121,9 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 // Once does one run: it reads what the CVE list published since the last run. Matching it with
 // what runs needs collectors, which aren't built yet.
 func (s *Server) Once(ctx context.Context) (store.Run, error) {
+	if s.Check != nil {
+		return s.checkCollectors(ctx)
+	}
 	now := s.Now()
 	since := now.Add(-s.CatchUp)
 	if last := s.lastRun(); !last.Finished.IsZero() && last.Error == "" && last.Finished.After(since) {
@@ -184,7 +192,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/collectors/{name}", s.api(s.remove))
 	// collectors: join with a code, then everything else with their key
 	mux.HandleFunc("POST /collector/v1/join", s.join)
-	mux.HandleFunc("GET /collector/v1/check", s.check)
+	mux.HandleFunc("GET /collector/v1/check", s.collector(s.check))
+	mux.HandleFunc("POST /collector/v1/report", s.collector(s.report))
+	mux.HandleFunc("GET /collector/v1/questions", s.collector(s.questions))
+	mux.HandleFunc("POST /collector/v1/answers/{id}", s.collector(s.answer))
 	return headers(mux)
 }
 
@@ -286,4 +297,22 @@ func reply(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// checkCollectors checks every machine whose collector has reported. A removed collector's
+// machine isn't among them, so the check closes what was open on it as gone.
+func (s *Server) checkCollectors(ctx context.Context) (store.Run, error) {
+	reports, err := s.Store.Reports(ctx)
+	if err != nil {
+		return store.Run{}, err
+	}
+	systems := make([]config.System, 0, len(reports))
+	for _, r := range reports {
+		systems = append(systems, config.System{Name: r.Collector, Collector: r.Collector})
+	}
+	r, err := s.Check(ctx, systems)
+	if !r.Finished.IsZero() {
+		s.setLast(r)
+	}
+	return r, err
 }

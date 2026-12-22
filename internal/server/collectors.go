@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -12,10 +13,13 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
 
@@ -132,19 +136,112 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 }
 
 // check is a collector saying hello: it shows that its key works and when it was last heard from.
-func (s *Server) check(w http.ResponseWriter, r *http.Request) {
-	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	c, err := s.Store.Heard(r.Context(), hashOf(key), s.Now())
+// collector passes a request on with the collector its key belongs to, which counts as hearing
+// from it. Anything else it answers itself.
+func (s *Server) collector(next func(http.ResponseWriter, *http.Request, store.Collector)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		c, err := s.Store.Heard(r.Context(), hashOf(key), s.Now())
+		switch {
+		case errors.Is(err, sql.ErrNoRows) && key != "" && s.Store.Removed(r.Context(), hashOf(key)):
+			reply(w, http.StatusForbidden, map[string]string{"error": "this collector was removed from the server. To join again: smm server invite <name>, then smm collector join"})
+		case errors.Is(err, sql.ErrNoRows):
+			w.Header().Set("WWW-Authenticate", `Bearer realm="smm collectors"`)
+			reply(w, http.StatusUnauthorized, map[string]string{"error": "the server doesn't know this collector's key"})
+		case err != nil:
+			reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		default:
+			next(w, r, c)
+		}
+	}
+}
+
+func (s *Server) check(w http.ResponseWriter, _ *http.Request, c store.Collector) {
+	reply(w, http.StatusOK, map[string]string{"name": c.Name, "server": s.Version})
+}
+
+// MaxReport is the most a collector may send about its machine. A busy server with thousands
+// of packages sends well under 1 MB.
+const MaxReport = 16 << 20
+
+func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collector) {
+	var in struct{ Machine, Version string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxReport)).Decode(&in); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send what the machine script printed, of at most 16 MB"})
+		return
+	}
+	if _, err := collect.ParseMachine(c.Name, in.Machine); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.Store.Report(r.Context(), store.Report{Collector: c.Name, At: s.Now(), Version: in.Version, Machine: in.Machine}); err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.Log.Info("a collector reported", "name", c.Name, "version", in.Version)
+	reply(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// QuestionsFor is how long a question waits for an answer before the check gives up on it.
+const QuestionsFor = 10 * time.Minute
+
+// questions gives what the server is waiting for the collector to answer. With ?wait=50s it
+// holds the request open until there's a question or the time is up, so an answer comes in
+// seconds without the collector asking all the time.
+func (s *Server) questions(w http.ResponseWriter, r *http.Request, c store.Collector) {
+	wait, _ := time.ParseDuration(r.URL.Query().Get("wait"))
+	wait = min(max(wait, 0), time.Minute)
+	ctx, cancel := context.WithTimeout(r.Context(), wait)
+	defer cancel()
+	tick := time.NewTicker(cmpOr(s.poll, time.Second))
+	defer tick.Stop()
+	for {
+		qs, err := s.Store.Waiting(r.Context(), c.Name, s.Now().Add(-QuestionsFor))
+		if err != nil {
+			reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if len(qs) > 0 || ctx.Err() != nil {
+			if qs == nil {
+				qs = []store.Question{}
+			}
+			reply(w, http.StatusOK, map[string]any{"questions": qs})
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-tick.C:
+		}
+	}
+}
+
+func (s *Server) answer(w http.ResponseWriter, r *http.Request, c store.Collector) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var in struct {
+		Fact  *assess.Fact
+		Error string
+	}
+	if err != nil || json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in) != nil || (in.Fact == nil) == (in.Error == "") {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send a fact or why it couldn't be found out"})
+		return
+	}
+	fact := ""
+	if in.Fact != nil {
+		b, err := json.Marshal(in.Fact)
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		fact = string(b)
+	}
+	err = s.Store.Answer(r.Context(), c.Name, id, fact, in.Error, s.Now())
 	switch {
-	case errors.Is(err, sql.ErrNoRows) && key != "" && s.Store.Removed(r.Context(), hashOf(key)):
-		reply(w, http.StatusForbidden, map[string]string{"error": "this collector was removed from the server. To join again: smm server invite <name>, then smm collector join"})
-	case errors.Is(err, sql.ErrNoRows):
-		w.Header().Set("WWW-Authenticate", `Bearer realm="smm collectors"`)
-		reply(w, http.StatusUnauthorized, map[string]string{"error": "the server doesn't know this collector's key"})
+	case errors.Is(err, store.ErrAnswered):
+		reply(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case err != nil:
 		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	default:
-		reply(w, http.StatusOK, map[string]string{"name": c.Name, "server": s.Version})
+		reply(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }
 

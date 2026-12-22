@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,6 +24,21 @@ import (
 type remote struct {
 	server, token string
 	client        *http.Client
+	headers       map[string]string // for whatever checks requests before the server, such as an access proxy
+}
+
+// statusError is a server's refusal, with its reason.
+type statusError struct {
+	code int
+	why  string
+}
+
+func (e statusError) Error() string { return e.why }
+
+// refused reports whether the server won't have this collector any more, so trying again is pointless.
+func refused(err error) bool {
+	var s statusError
+	return errors.As(err, &s) && (s.code == http.StatusUnauthorized || s.code == http.StatusForbidden)
 }
 
 func (r remote) do(ctx context.Context, method, path string, body, out any) error {
@@ -39,6 +55,9 @@ func (r remote) do(ctx context.Context, method, path string, body, out any) erro
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	for k, v := range r.headers {
+		req.Header.Set(k, v)
+	}
 	if r.token != "" {
 		req.Header.Set("Authorization", "Bearer "+r.token)
 	}
@@ -54,9 +73,9 @@ func (r remote) do(ctx context.Context, method, path string, body, out any) erro
 	if resp.StatusCode != http.StatusOK {
 		var e struct{ Error string }
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			return errors.New(e.Error)
+			return statusError{resp.StatusCode, e.Error}
 		}
-		return fmt.Errorf("%s answered %s", r.server, resp.Status)
+		return statusError{resp.StatusCode, fmt.Sprintf("%s answered %s", r.server, resp.Status)}
 	}
 	if out == nil {
 		return nil
@@ -209,9 +228,95 @@ func newRemove(app *App) *cobra.Command {
 // joined is what a collector keeps: where its server is, its name and its key. Only its own user
 // can read it.
 type joined struct {
-	Server string `json:"server"`
-	Name   string `json:"name"`
-	Key    string `json:"key"`
+	Server  string   `json:"server"`
+	Name    string   `json:"name"`
+	Key     string   `json:"key"`
+	Headers []header `json:"headers,omitempty"`
+}
+
+// header is one that every request carries, for whatever checks requests before they reach the
+// server. Its value is read from a file or an environment variable each time, so that the
+// secret it usually is stays out of this file.
+type header struct {
+	Name string `json:"name"`
+	File string `json:"file,omitempty"`
+	Env  string `json:"env,omitempty"`
+}
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
+
+// parseHeader reads Name=file:/path or Name=env:VARIABLE.
+func parseHeader(s string) (header, error) {
+	name, from, _ := strings.Cut(s, "=")
+	kind, where, _ := strings.Cut(from, ":")
+	h := header{Name: name}
+	switch {
+	case !headerName.MatchString(name):
+		return h, fmt.Errorf("--header %q: give it as Name=file:/path or Name=env:VARIABLE", s)
+	case strings.EqualFold(name, "Authorization"):
+		return h, errors.New("--header: Authorization carries the collector's key, so it can't be set")
+	case kind == "file" && where != "":
+		h.File = where
+	case kind == "env" && where != "":
+		h.Env = where
+	default:
+		return h, fmt.Errorf("--header %q: give it as Name=file:/path or Name=env:VARIABLE", s)
+	}
+	return h, nil
+}
+
+func resolve(hs []header) (map[string]string, error) {
+	out := map[string]string{}
+	for _, h := range hs {
+		var v string
+		if h.File != "" {
+			b, err := os.ReadFile(h.File)
+			if err != nil {
+				return nil, fmt.Errorf("the %s header: %w", h.Name, err)
+			}
+			v = strings.TrimSpace(string(b))
+		} else {
+			v = os.Getenv(h.Env)
+		}
+		if v == "" {
+			return nil, fmt.Errorf("the %s header would be empty: put its value in %s", h.Name, cmpOr(h.File, "$"+h.Env))
+		}
+		out[h.Name] = v
+	}
+	return out, nil
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// load reads what smm collector join wrote and gives a client for the server.
+func load(file string, client *http.Client) (joined, remote, error) {
+	path, err := collectorFile(file)
+	if err != nil {
+		return joined{}, remote{}, err
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return joined{}, remote{}, fmt.Errorf("this machine hasn't joined a server, as there's no %s. To join: smm collector join <server> <code>", path)
+	} else if err != nil {
+		return joined{}, remote{}, err
+	}
+	var j joined
+	if err := json.Unmarshal(b, &j); err != nil || j.Key == "" {
+		return joined{}, remote{}, fmt.Errorf("%s isn't what smm collector join wrote", path)
+	}
+	if err := checkServer(j.Server); err != nil {
+		return joined{}, remote{}, err
+	}
+	headers, err := resolve(j.Headers)
+	if err != nil {
+		return joined{}, remote{}, err
+	}
+	return j, remote{server: j.Server, token: j.Key, client: client, headers: headers}, nil
 }
 
 func collectorFile(file string) (string, error) {
@@ -227,20 +332,29 @@ func collectorFile(file string) (string, error) {
 
 func newCollector(app *App) *cobra.Command {
 	var file string
+	var headers []string
 	cmd := &cobra.Command{
 		Use:   "collector",
 		Short: "Report on the machine it runs on to a server",
-		Long: `Report on the machine it runs on to a server. So far it can join a server and check that its key
-works. Reporting what the machine runs comes next.`,
+		Long: `Report on the machine it runs on to a server. Join once with a code from smm server invite, then
+leave smm collector run running, such as with systemd.`,
 	}
 	cmd.PersistentFlags().StringVar(&file, "file", "", "where it keeps its server, name and key (default ~/.config/smm/collector.json or $SMM_COLLECTOR_FILE)")
 	client := &http.Client{Timeout: time.Minute}
 
 	join := &cobra.Command{
-		Use:     "join <server> <code>",
-		Short:   "Join a server with a code from smm server invite",
-		Example: `  smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ`,
-		Args:    cobra.ExactArgs(2),
+		Use:   "join <server> <code>",
+		Short: "Join a server with a code from smm server invite",
+		Long: `Join a server with a code from smm server invite. The key it gets is kept in a file that only
+this user can read.
+
+If something checks requests before they reach the server, such as an access proxy, give the
+headers it needs with --header. Each value is read from a file or an environment variable
+whenever the collector talks to the server, so the secret isn't copied anywhere.`,
+		Example: `  smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
+  smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ \
+    --header CF-Access-Client-Id=env:ACCESS_ID --header CF-Access-Client-Secret=file:/etc/smm/access-secret`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path, err := collectorFile(file)
 			if err != nil {
@@ -252,12 +366,24 @@ works. Reporting what the machine runs comes next.`,
 			if err := checkServer(args[0]); err != nil {
 				return err
 			}
+			var hs []header
+			for _, h := range headers {
+				parsed, err := parseHeader(h)
+				if err != nil {
+					return err
+				}
+				hs = append(hs, parsed)
+			}
+			extra, err := resolve(hs)
+			if err != nil {
+				return err
+			}
 			var got joined
-			r := remote{server: args[0], client: client}
+			r := remote{server: args[0], client: client, headers: extra}
 			if err := r.do(cmd.Context(), http.MethodPost, "/collector/v1/join", map[string]string{"code": args[1]}, &got); err != nil {
 				return err
 			}
-			got.Server = strings.TrimSuffix(args[0], "/")
+			got.Server, got.Headers = strings.TrimSuffix(args[0], "/"), hs
 			b, err := json.MarshalIndent(got, "", "  ")
 			if err != nil {
 				return err
@@ -278,28 +404,78 @@ works. Reporting what the machine runs comes next.`,
 		Short: "See that this collector's key works",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			path, err := collectorFile(file)
+			j, r, err := load(file, client)
 			if err != nil {
 				return err
 			}
-			b, err := os.ReadFile(path)
-			if errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("this machine hasn't joined a server, as there's no %s. To join: smm collector join <server> <code>", path)
-			} else if err != nil {
-				return err
-			}
-			var j joined
-			if err := json.Unmarshal(b, &j); err != nil || j.Key == "" {
-				return fmt.Errorf("%s isn't what smm collector join wrote", path)
-			}
 			var out struct{ Name, Server string }
-			if err := (remote{server: j.Server, token: j.Key, client: client}).do(cmd.Context(), http.MethodGet, "/collector/v1/check", nil, &out); err != nil {
+			if err := r.do(cmd.Context(), http.MethodGet, "/collector/v1/check", nil, &out); err != nil {
 				return err
 			}
 			fmt.Fprintf(app.Out, "✓ %s knows this collector as %s\n", j.Server, out.Name)
 			return nil
 		},
 	}
-	cmd.AddCommand(join, check)
+	join.Flags().StringArrayVar(&headers, "header", nil, "a header every request carries, as Name=file:/path or Name=env:VARIABLE")
+
+	var once bool
+	run := &cobra.Command{
+		Use:   "run",
+		Short: "Report what this machine runs and answer the server's questions, until stopped",
+		Long: `Report what this machine runs to the server once a day and whenever its packages change. It also
+answers the server's questions about settings from the fixed list built into smm.
+
+It only reads and needs no administrator rights. What it sends is the same as smm check reads
+over SSH: names and versions, the kernel and its modules, which programs are running and which
+ports are open, but never their arguments or anything from a settings file beyond the lines asked for.
+
+With --once it reports, answers anything waiting and stops, such as for a timer instead of a service.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, r, err := load(file, &http.Client{Timeout: 2 * time.Minute}) // a held request for questions lasts 50 seconds
+			if err != nil {
+				return err
+			}
+			c := &collecting{remote: r, version: app.Version, say: func(format string, a ...any) { fmt.Fprintf(app.Err, format+"\n", a...) }}
+			if once {
+				return c.once(cmd.Context())
+			}
+			return c.run(cmd.Context())
+		},
+	}
+	run.Flags().BoolVar(&once, "once", false, "report and answer once, then stop")
+	cmd.AddCommand(join, check, run)
+	return cmd
+}
+
+func newServerStatus(app *App) *cobra.Command {
+	var f serverFlags
+	var all bool
+	var s shape
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "Show what needs you on the systems the server checks",
+		Long: `Show what's open on the systems whose collectors report to the server, the same way as smm status.
+
+Exit codes: 0 nothing needs you, 1 something does, 2 it isn't known.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			r, err := f.remote()
+			if err != nil {
+				return err
+			}
+			var sum Summary
+			if err := r.do(cmd.Context(), http.MethodGet, "/api/v1/status", nil, &sum); err != nil {
+				return err
+			}
+			if err := app.show(sum, s, all); err != nil {
+				return err
+			}
+			return sum.outcome()
+		},
+	}
+	f.add(cmd)
+	cmd.Flags().BoolVarP(&all, "all", "a", false, "also show what can wait")
+	s.flags(cmd)
 	return cmd
 }

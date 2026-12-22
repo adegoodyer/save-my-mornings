@@ -1,0 +1,90 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/store"
+	"github.com/adegoodyer/save-my-mornings/internal/triage"
+)
+
+// Reader is how a check on the server reads systems: from what their collectors reported. A
+// setting is the one thing it has to ask for, by leaving the collector a question.
+type Reader struct {
+	Store *store.Store
+	Now   func() time.Time
+	Wait  time.Duration // for an answer: 10 minutes when 0
+	Stale time.Duration // a report older than this isn't used: 3 days when 0
+	Poll  time.Duration // how often to look for an answer: a second when 0
+}
+
+var _ triage.Reader = Reader{}
+
+// Read gives the machine as its collector last reported it.
+func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []string, error) {
+	rep, err := r.Store.LatestReport(ctx, s.Collector)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, fmt.Errorf("%s's collector hasn't reported yet", s.Name)
+	} else if err != nil {
+		return nil, nil, err
+	}
+	if age := r.Now().Sub(rep.At); age > cmpOr(r.Stale, 72*time.Hour) {
+		return nil, nil, fmt.Errorf("%s's collector last reported on %s, which is too long ago to go by", s.Name, rep.At.Format("2 January at 15:04 MST"))
+	}
+	m, err := collect.ParseMachine(s.Name, rep.Machine)
+	if err != nil {
+		return nil, nil, err
+	}
+	m.Name = s.Name
+	return []triage.Found{{From: s, Inventory: m.Inventory, Machine: &m}}, m.Gaps, nil
+}
+
+// Setting asks the collector for one setting and waits for its answer.
+func (r Reader) Setting(ctx context.Context, s config.System, what collect.Setting) (assess.Fact, error) {
+	id, err := r.Store.Ask(ctx, s.Collector, what.Program+" "+what.Name, r.Now())
+	if err != nil {
+		return assess.Fact{}, err
+	}
+	wait := cmpOr(r.Wait, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	tick := time.NewTicker(cmpOr(r.Poll, time.Second))
+	defer tick.Stop()
+	for {
+		q, err := r.Store.Asked(ctx, id)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			return assess.Fact{}, err
+		case err == nil && !q.Answered.IsZero() && q.Error != "":
+			return assess.Fact{}, fmt.Errorf("%s's collector couldn't read %s's settings: %s", s.Name, what.Program, q.Error)
+		case err == nil && !q.Answered.IsZero():
+			var f assess.Fact
+			if err := json.Unmarshal([]byte(q.Fact), &f); err != nil || f.Kind != "setting" {
+				return assess.Fact{}, fmt.Errorf("%s's collector answered with something that isn't a setting", s.Name)
+			}
+			return f, nil
+		}
+		select {
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return assess.Fact{}, fmt.Errorf("%s's collector didn't answer within %s, so %s's settings weren't seen. The next check asks again", s.Name, wait, what.Program)
+			}
+			return assess.Fact{}, ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+func cmpOr(d, or time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return or
+}
