@@ -39,9 +39,14 @@ type Server struct {
 	Log     *slog.Logger
 	Now     func() time.Time
 	Version string
+	// Investigator and Assessor are the pods that use Claude. Without them, the endpoints that need
+	// them say so and there's no self-test.
+	Investigator, Assessor *Remote
+	TestEvery              time.Duration // between self-tests
 
 	mu   sync.Mutex
 	last store.Run // the latest run that finished
+	test SelfTest
 }
 
 // Run serves the API on listen and runs every s.Every until ctx ends.
@@ -63,8 +68,17 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 
 	timer := time.NewTimer(0) // the first run straight away
 	defer timer.Stop()
+	tests := time.NewTicker(max(s.TestEvery, time.Hour))
+	defer tests.Stop()
+	if s.Assessor != nil {
+		go s.logTest(ctx)
+	}
 	for {
 		select {
+		case <-tests.C:
+			if s.Assessor != nil {
+				go s.logTest(ctx)
+			}
 		case err := <-served:
 			return fmt.Errorf("the API stopped: %w", err)
 		case <-ctx.Done():
@@ -118,6 +132,18 @@ func (s *Server) Once(ctx context.Context) (store.Run, error) {
 	return r, err
 }
 
+func (s *Server) logTest(ctx context.Context) {
+	t := s.Test(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if t.OK {
+		s.Log.Info("self-test passed", "verdict", string(t.Verdict), "seconds", t.Seconds)
+	} else {
+		s.Log.Error("self-test failed: Claude or its login doesn't work", "error", t.Error)
+	}
+}
+
 func (s *Server) setLast(r store.Run) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -136,6 +162,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/status", s.api(s.status))
 	mux.HandleFunc("GET /api/v1/runs/latest", s.api(s.latest))
+	mux.HandleFunc("GET /api/v1/casefile/{id}", s.api(s.caseFile))
+	mux.HandleFunc("GET /api/v1/selftest", s.api(s.selfTest))
 	return headers(mux)
 }
 
@@ -144,6 +172,9 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	last := s.lastRun()
 	body := map[string]any{"ok": true, "version": s.Version}
+	if t := s.lastTest(); !t.At.IsZero() {
+		body["self_test"] = t
+	}
 	if !last.Finished.IsZero() {
 		body["last_run"] = last.Finished.UTC().Format(time.RFC3339)
 		if last.Error != "" {
@@ -169,6 +200,38 @@ func (s *Server) latest(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"started": last.Started, "finished": last.Finished, "since": last.Since, "published": last.Published, "error": last.Error})
+}
+
+// caseFile asks the investigator about one CVE. It's only told the number.
+func (s *Server) caseFile(w http.ResponseWriter, r *http.Request) {
+	id := cve.Tidy(r.PathValue("id"))
+	switch {
+	case s.Investigator == nil:
+		reply(w, http.StatusServiceUnavailable, map[string]string{"error": "there's no investigator: the chart starts one when it has a Claude login"})
+	case !isID(id):
+		reply(w, http.StatusBadRequest, map[string]string{"error": "that isn't a CVE number or a GitHub advisory"})
+	default:
+		c, err := s.Investigator.CaseFile(r.Context(), id)
+		if err != nil {
+			reply(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, c)
+	}
+}
+
+// selfTest runs it now.
+func (s *Server) selfTest(w http.ResponseWriter, r *http.Request) {
+	if s.Assessor == nil {
+		reply(w, http.StatusServiceUnavailable, map[string]string{"error": "there's no assessor: the chart starts one when it has a Claude login"})
+		return
+	}
+	t := s.Test(r.Context())
+	code := http.StatusOK
+	if !t.OK {
+		code = http.StatusBadGateway
+	}
+	reply(w, code, t)
 }
 
 // api lets a request through only with the token.

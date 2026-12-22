@@ -25,4 +25,10 @@ spec:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
       ports: [{port: 443, protocol: TCP}]
+    {{- if include "smm.claude" . }}
+    - to: # the investigator and the assessor
+        - podSelector: {matchLabels: {app.kubernetes.io/name: smm-investigator, app.kubernetes.io/instance: {{ .Release.Name }}}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: smm-assessor, app.kubernetes.io/instance: {{ .Release.Name }}}}
+      ports: [{port: 8080, protocol: TCP}]
+    {{- end }}
 {{- end }}

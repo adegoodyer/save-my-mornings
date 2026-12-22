@@ -14,6 +14,30 @@ token:
   existingSecret: ""
   key: token
 
+# Claude, for the investigator and the assessor. Both start only when loginSecret is set: a Secret
+# with your login from claude setup-token under "oauth-token" or a Claude Console API key under
+# "api-key". The design's "How the Server Uses Claude" says which to use.
+claude:
+  loginSecret: ""
+  version: "2.1.355" # the Claude Code release, downloaded from Anthropic when a pod starts. It never updates itself
+  model: "" # smm's claude.model when empty: sonnet
+
+# The token that the server and the investigator and assessor share, under the key "token". The
+# chart makes one when existingSecret is empty, but Argo CD would make a new one on every sync,
+# so with Argo CD give your own, of at least 32 characters.
+internalToken:
+  existingSecret: ""
+  key: token
+
+investigator:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+assessor:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
 # smm's settings, as environment variables, such as SMM_FIND_CATCH_UP: 2d. See docs/configuration.md.
 settings: {}
 
@@ -44,6 +68,9 @@ networkPolicy:
   # who may reach port 8080, as NetworkPolicy peers. Every namespace when empty: narrow it to the
   # ingress controller's, such as [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}}]
   from: []
+  # where the assessor may connect, as NetworkPolicy peers. HTTPS to any public address when empty,
+  # as a NetworkPolicy can't name Anthropic's hosts. A Cilium or Calico policy can narrow it
+  assessorTo: []
 
 podAnnotations: {}
 nodeSelector: {}

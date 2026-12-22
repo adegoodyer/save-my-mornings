@@ -400,7 +400,7 @@ Run `smm <command> --help` for the options each one takes.
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
 | `smm sources` | choose which GitHub projects to follow, because many of their advisories never get a CVE number |
-| `smm server` | run as the server in a Kubernetes cluster, from the [Helm chart](charts/smm). So far it reads the CVE list every hour and answers a health check and an API |
+| `smm server` | run as the server in a Kubernetes cluster, from the [Helm chart](charts/smm). So far it reads the CVE list every hour and answers a health check and an API. Its investigator and assessor test themselves daily |
 | **Planned** | |
 | `smm login <server>` | connect the CLI to a server |
 | `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM |
