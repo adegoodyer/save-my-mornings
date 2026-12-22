@@ -240,7 +240,7 @@ These are the chart's settings:
 | `claude.version` | a fixed release | the release of Claude Code that the investigator and the assessor download from Anthropic when they start. It never updates by itself |
 | `claude.model` | `sonnet` | the Claude model that they use |
 | `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
-| `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs` |
+| `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
 
 These are planned for later steps:
 

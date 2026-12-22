@@ -3,6 +3,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -43,6 +44,9 @@ type Server struct {
 	// them say so and there's no self-test.
 	Investigator, Assessor *Remote
 	TestEvery              time.Duration // between self-tests
+	// TestRetry is how soon a self-test that failed is tried again, such as when the assessor
+	// was still starting. 5 minutes when it's 0.
+	TestRetry time.Duration
 
 	mu   sync.Mutex
 	last store.Run // the latest run that finished
@@ -68,17 +72,25 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 
 	timer := time.NewTimer(0) // the first run straight away
 	defer timer.Stop()
-	tests := time.NewTicker(max(s.TestEvery, time.Hour))
-	defer tests.Stop()
+	// the self-test: straight away and then daily, sooner after a failure. Never without an assessor
+	var tests *time.Timer
+	var testing <-chan time.Time
 	if s.Assessor != nil {
-		go s.logTest(ctx)
+		tests = time.NewTimer(0)
+		defer tests.Stop()
+		testing = tests.C
 	}
+	tested := make(chan bool, 1)
 	for {
 		select {
-		case <-tests.C:
-			if s.Assessor != nil {
-				go s.logTest(ctx)
+		case <-testing:
+			go func() { tested <- s.logTest(ctx) }()
+		case ok := <-tested:
+			next := max(s.TestEvery, time.Hour)
+			if !ok {
+				next = cmp.Or(s.TestRetry, 5*time.Minute)
 			}
+			tests.Reset(next)
 		case err := <-served:
 			return fmt.Errorf("the API stopped: %w", err)
 		case <-ctx.Done():
@@ -132,16 +144,18 @@ func (s *Server) Once(ctx context.Context) (store.Run, error) {
 	return r, err
 }
 
-func (s *Server) logTest(ctx context.Context) {
+// logTest runs a self-test and says how it went.
+func (s *Server) logTest(ctx context.Context) bool {
 	t := s.Test(ctx)
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	if t.OK {
 		s.Log.Info("self-test passed", "verdict", string(t.Verdict), "seconds", t.Seconds)
 	} else {
-		s.Log.Error("self-test failed: Claude or its login doesn't work", "error", t.Error)
+		s.Log.Error("self-test failed: Claude or its login doesn't work. It's tried again soon", "error", t.Error)
 	}
+	return t.OK
 }
 
 func (s *Server) setLast(r store.Run) {
