@@ -236,13 +236,17 @@ These are the chart's settings:
 | `persistence.storageClass` | the cluster's default | the kind of volume |
 | `ingress.enabled` | `false` | an Ingress for the API from outside the cluster, with `ingress.host`, `ingress.className`, `ingress.annotations` and, for HTTPS, `ingress.tlsSecret` |
 | `networkPolicy.from` | every namespace | which pods may reach the server, as NetworkPolicy peers. Narrow it to your ingress controller's namespace |
+| `claude.loginSecret` | - | the Secret with your Claude login under the key `oauth-token` or a Claude Console API key under `api-key`. The investigator and the assessor only start when this is set. You make the login with `claude setup-token` on your own machine and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
+| `claude.version` | a fixed release | the release of Claude Code that the investigator and the assessor download from Anthropic when they start. It never updates by itself |
+| `claude.model` | `sonnet` | the Claude model that they use |
+| `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
+| `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs` |
 
 These are planned for later steps:
 
 | Setting | What it will control |
 | --- | --- |
 | `slack.webhookSecret` | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
-| `claude.loginSecret` | the name of the Kubernetes Secret that holds your Claude login or an API key. You create the login with `claude setup-token` and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
 | `alerts.on` | how [urgent](02-design.md#alerts) something has to be before you're told about it. `urgent, soon` by default |
 | `alerts.quiet_hours` | when to hold messages back. They're sent together when the quiet hours end. `22:00-07:00` by default |
 | `alerts.wake_for` | what is sent straight away, even during quiet hours. `urgent` by default |

@@ -1,0 +1,168 @@
+{{- if include "smm.claude" . }}
+{{- range $role := list "investigator" "assessor" }}
+{{- $name := printf "%s-%s" (include "smm.name" $) $role }}
+{{- $values := index $.Values $role }}
+---
+# The {{ $role }}: one of the two parts that use Claude, in a pod of its own that only the server reaches
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "smm.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: smm-{{ $role }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: smm-{{ $role }}
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+    spec:
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "smm.name" $ }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Claude Code as Anthropic publishes it, checked against its manifest. Its licence doesn't let the image include it
+        - name: install-claude
+          image: "{{ $.Values.image.repository }}:{{ include "smm.tag" $ }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: [install-claude, --version={{ $.Values.claude.version }}, --to=/opt/claude]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext: &secure
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: claude, mountPath: /opt/claude}
+      containers:
+        - name: smm
+          image: "{{ $.Values.image.repository }}:{{ include "smm.tag" $ }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args:
+            - server
+            - --role={{ $role }}
+            - --listen=:8080
+            - --data=/data
+            - --internal-token-file=/run/secrets/smm-internal/token
+            - --claude=/opt/claude/claude
+          env:
+            - {name: HOME, value: /home/smm}
+            # nothing reaches Anthropic but the questions: no updates, telemetry or error reports
+            - {name: DISABLE_AUTOUPDATER, value: "1"}
+            - {name: DISABLE_UPDATES, value: "1"}
+            - {name: DISABLE_TELEMETRY, value: "1"}
+            - {name: DISABLE_ERROR_REPORTING, value: "1"}
+            - {name: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, value: "1"}
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ $.Values.claude.loginSecret }}, key: oauth-token, optional: true}}
+            - name: ANTHROPIC_API_KEY
+              valueFrom: {secretKeyRef: {name: {{ $.Values.claude.loginSecret }}, key: api-key, optional: true}}
+            {{- with $.Values.claude.model }}
+            - {name: SMM_CLAUDE_MODEL, value: {{ . | quote }}}
+            {{- end }}
+            {{- range $k, $v := $.Values.settings }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8080}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources: {{- toYaml $values.resources | nindent 12 }}
+          securityContext: *secure
+          volumeMounts:
+            - {name: claude, mountPath: /opt/claude, readOnly: true}
+            - {name: home, mountPath: /home/smm}
+            - {name: tmp, mountPath: /tmp}
+            - {name: data, mountPath: /data}
+            - {name: internal, mountPath: /run/secrets/smm-internal, readOnly: true}
+      volumes:
+        - name: claude
+          emptyDir: {sizeLimit: 1Gi}
+        - name: home
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}
+        - name: data
+          emptyDir: {sizeLimit: 512Mi}
+        - name: internal
+          secret:
+            secretName: {{ include "smm.internalSecret" $ }}
+            items: [{key: {{ $.Values.internalToken.key }}, path: token}]
+      {{- with $.Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "smm.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  selector:
+    app.kubernetes.io/name: smm-{{ $role }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+{{- if $.Values.networkPolicy.enabled }}
+---
+# In: only the server. Out: DNS, and HTTPS to public addresses (the assessor's narrowed by networkPolicy.assessorTo)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "smm.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: smm-{{ $role }}
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: smm, app.kubernetes.io/instance: {{ $.Release.Name }}}}
+      ports: [{port: 8080, protocol: TCP}]
+  egress:
+    - to: [{namespaceSelector: {}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- if and (eq $role "assessor") $.Values.networkPolicy.assessorTo }}
+    - to: {{- toYaml $.Values.networkPolicy.assessorTo | nindent 8 }}
+      ports: [{port: 443, protocol: TCP}]
+    {{- else }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16]
+      ports: [{port: 443, protocol: TCP}]
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -18,3 +18,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "smm.tag" -}}
 {{- default .Chart.AppVersion .Values.image.tag -}}
 {{- end -}}
+
+{{- define "smm.claude" -}}
+{{- if .Values.claude.loginSecret }}true{{ end -}}
+{{- end -}}
+
+{{- define "smm.internalSecret" -}}
+{{- default (printf "%s-internal" (include "smm.name" .)) .Values.internalToken.existingSecret -}}
+{{- end -}}

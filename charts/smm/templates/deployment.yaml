@@ -40,6 +40,11 @@ spec:
             {{- if .Values.token.existingSecret }}
             - --token-file=/run/secrets/smm/token
             {{- end }}
+            {{- if include "smm.claude" . }}
+            - --internal-token-file=/run/secrets/smm-internal/token
+            - --investigator=http://{{ include "smm.name" . }}-investigator:8080
+            - --assessor=http://{{ include "smm.name" . }}-assessor:8080
+            {{- end }}
           env:
             - name: HOME
               value: /tmp
@@ -68,6 +73,9 @@ spec:
             {{- if .Values.token.existingSecret }}
             - {name: token, mountPath: /run/secrets/smm, readOnly: true}
             {{- end }}
+            {{- if include "smm.claude" . }}
+            - {name: internal, mountPath: /run/secrets/smm-internal, readOnly: true}
+            {{- end }}
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -79,6 +87,12 @@ spec:
           secret:
             secretName: {{ .Values.token.existingSecret }}
             items: [{key: {{ .Values.token.key }}, path: token}]
+        {{- end }}
+        {{- if include "smm.claude" . }}
+        - name: internal
+          secret:
+            secretName: {{ include "smm.internalSecret" . }}
+            items: [{key: {{ .Values.internalToken.key }}, path: token}]
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}

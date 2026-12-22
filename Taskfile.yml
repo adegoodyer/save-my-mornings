@@ -42,7 +42,7 @@ tasks:
     desc: Lint the Helm chart and render it with every option on
     cmds:
       - mise exec -- helm lint --strict charts/smm --set image.tag=test
-      - mise exec -- helm template smm charts/smm --set image.tag=test --set token.existingSecret=t --set ingress.enabled=true --set ingress.tlsSecret=t --set settings.SMM_FIND_CATCH_UP=1d >/dev/null
+      - mise exec -- helm template smm charts/smm --set image.tag=test --set token.existingSecret=t --set ingress.enabled=true --set ingress.tlsSecret=t --set settings.SMM_FIND_CATCH_UP=1d --set claude.loginSecret=c --set claude.model=opus >/dev/null
 
   diagrams:
     desc: Draw the diagrams again

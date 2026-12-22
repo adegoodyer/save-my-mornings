@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/adegoodyer/save-my-mornings/internal/claude"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/investigate"
 	"github.com/adegoodyer/save-my-mornings/internal/server"
@@ -19,7 +21,7 @@ import (
 )
 
 func newServer(app *App) *cobra.Command {
-	var profile, listen, data, every, tokenFile string
+	var profile, listen, data, every, tokenFile, role, internalFile, investigator, assessor, claudePath string
 	cmd := &cobra.Command{
 		Use:   "server",
 		Short: "Run all the time, as the server",
@@ -30,7 +32,11 @@ Collectors, which tell it what each system runs, aren't built yet, so it doesn't
 anything with your systems so far.
 
 The API answers only requests that send the token in --token-file, because what it shows is a
-list of weak spots. /healthz needs no token.`,
+list of weak spots. /healthz needs no token.
+
+With --role investigator or --role assessor it's one of the two parts that use Claude, each in a
+pod of its own that only the server talks to. The investigator researches a CVE on the web and is
+never told about a system. The assessor weighs one system's facts and can only reach Claude.`,
 		Example: `  smm server --data /data --token-file /run/secrets/smm/token`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -51,9 +57,29 @@ list of weak spots. /healthz needs no token.`,
 					return err
 				}
 			}
+			internal, err := readToken(internalFile)
+			if err != nil {
+				return fmt.Errorf("--internal-token-file: %w", err)
+			}
+			log := slog.New(slog.NewJSONHandler(app.Err, nil))
+			code := claude.Code{Command: claudePath, ConfigDir: p.Get("claude.config_dir"), Model: p.Get("claude.model"), Timeout: p.Lasting("claude.timeout")}
+			switch role {
+			case "investigator":
+				searching := code
+				searching.Search = true
+				web := investigate.NewWeb(filepath.Join(data, "web"), p.Lasting("fresh_for.sources"))
+				w := &server.Worker{Investigator: &investigate.Builder{Web: web, Search: searching, Read: code}, Token: internal, Log: log, Version: app.Version}
+				return w.Serve(cmd.Context(), listen)
+			case "assessor":
+				w := &server.Worker{Assessor: code, Token: internal, Log: log, Version: app.Version}
+				return w.Serve(cmd.Context(), listen)
+			case "server":
+			default:
+				return fmt.Errorf("--role %q: it's server, investigator or assessor", role)
+			}
 			token, err := readToken(tokenFile)
 			if err != nil {
-				return err
+				return fmt.Errorf("--token-file: %w", err)
 			}
 			st, err := store.Open(data)
 			if err != nil {
@@ -64,10 +90,20 @@ list of weak spots. /healthz needs no token.`,
 			web.Keep = p.Lasting("keep.downloads")
 			s := &server.Server{
 				Store: st, News: web, Every: between, CatchUp: p.Lasting("find.catch_up"), KeepRuns: p.Lasting("keep.runs"),
-				Token: token, Log: slog.New(slog.NewJSONHandler(app.Err, nil)), Now: app.now, Version: app.Version,
+				Token: token, Log: log, Now: app.now, Version: app.Version, TestEvery: 24 * time.Hour,
 				Status: func(ctx context.Context, at time.Time) (any, error) {
 					return Load(ctx, st, p.Lasting("fresh_for.checks"), at)
 				},
+			}
+			workers := &http.Client{Timeout: 10 * time.Minute} // a case file with a web search can take minutes
+			if investigator != "" {
+				s.Investigator = &server.Remote{URL: investigator, Token: internal, Client: workers}
+			}
+			if assessor != "" {
+				s.Assessor = &server.Remote{URL: assessor, Token: internal, Client: workers}
+			}
+			if (s.Investigator != nil || s.Assessor != nil) && internal == "" {
+				return errors.New("--investigator and --assessor need --internal-token-file")
 			}
 			return s.Run(cmd.Context(), listen)
 		},
@@ -77,6 +113,34 @@ list of weak spots. /healthz needs no token.`,
 	cmd.Flags().StringVar(&data, "data", "", "the folder for its database and downloads (default ~/.local/state/smm/server)")
 	cmd.Flags().StringVar(&every, "every", "1h", "how long between runs")
 	cmd.Flags().StringVar(&tokenFile, "token-file", "", "a file with the token that the API asks for. Without it the API is off")
+	cmd.Flags().StringVar(&role, "role", "server", "server, investigator or assessor")
+	cmd.Flags().StringVar(&internalFile, "internal-token-file", "", "a file with the token that the server and the parts that use Claude share")
+	cmd.Flags().StringVar(&investigator, "investigator", "", "the investigator's address, such as http://smm-investigator:8080")
+	cmd.Flags().StringVar(&assessor, "assessor", "", "the assessor's address, such as http://smm-assessor:8080")
+	cmd.Flags().StringVar(&claudePath, "claude", "claude", "the claude command, for the investigator and the assessor")
+	return cmd
+}
+
+func newInstallClaude() *cobra.Command {
+	var version, to string
+	cmd := &cobra.Command{
+		Use:    "install-claude",
+		Hidden: true, // for the chart's init containers
+		Short:  "Download one release of Claude Code, checked against Anthropic's manifest",
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			path, err := claude.Install(cmd.Context(), &http.Client{Timeout: 20 * time.Minute}, claude.Downloads, version, claude.Platform(), to)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "installed", path)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&version, "version", "", "the release, such as 2.1.355")
+	cmd.Flags().StringVar(&to, "to", "", "the folder to put it in")
+	_ = cmd.MarkFlagRequired("version")
+	_ = cmd.MarkFlagRequired("to")
 	return cmd
 }
 
@@ -87,11 +151,11 @@ func readToken(file string) (string, error) {
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return "", fmt.Errorf("--token-file: %w", err)
+		return "", err
 	}
 	token := strings.TrimSpace(string(b))
 	if len(token) < 32 {
-		return "", errors.New("--token-file: the token has to be at least 32 characters, such as from: openssl rand -hex 32")
+		return "", errors.New("the token has to be at least 32 characters, such as from: openssl rand -hex 32")
 	}
 	return token, nil
 }

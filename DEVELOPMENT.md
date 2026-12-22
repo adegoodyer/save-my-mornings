@@ -10,7 +10,7 @@
 cmd/smm/             terminal, signals, version -> internal/cli
 internal/
   assess/            the assessor: its rules for Claude and the code that checks the answer
-  claude/            runs Claude Code with no tools or only web search
+  claude/            runs Claude Code with no tools or only web search. Also installs a release of it for the server
   cli/               the commands
   collect/           what a repo, image, Linux machine or cluster runs
     show/            prints it, for trying things out
@@ -28,7 +28,7 @@ internal/
   store/             the database: verdicts, runs and what code dropped
   triage/            joins them all up: one CVE or everything new to a verdict for each system
   ask/               tries out the Claude Code skill on made-up systems
-  server/            the server: its hourly run and HTTP API
+  server/            the server with its hourly run and HTTP API, plus the investigator and assessor it calls
 charts/smm/          the Helm chart for the server
 Dockerfile           the server's image, built by .github/workflows/image.yml
 docs/                requirements, design, acceptance tests, roadmap
