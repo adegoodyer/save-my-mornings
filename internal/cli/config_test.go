@@ -186,3 +186,24 @@ func TestDoctor(t *testing.T) {
 		t.Errorf("exit %d, %v\n%s", code, err, out)
 	}
 }
+
+func TestTheServersToken(t *testing.T) {
+	dir := t.TempDir()
+	for name, tt := range map[string]struct {
+		content, want string
+		ok            bool
+	}{
+		"long enough": {"  0123456789abcdef0123456789abcdef\n", "0123456789abcdef0123456789abcdef", true},
+		"too short":   {"hunter2", "", false},
+	} {
+		file := filepath.Join(dir, name)
+		must(t, os.WriteFile(file, []byte(tt.content), 0o600))
+		got, err := readToken(file)
+		if got != tt.want || (err == nil) != tt.ok {
+			t.Errorf("%s: got %q, %v", name, got, err)
+		}
+	}
+	if got, err := readToken(""); got != "" || err != nil {
+		t.Errorf("none: %q, %v", got, err)
+	}
+}

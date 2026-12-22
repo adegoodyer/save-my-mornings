@@ -1,0 +1,91 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "smm.name" . }}
+  labels: {{- include "smm.labels" . | nindent 4 }}
+spec:
+  replicas: 1 # one SQLite file, so never two
+  strategy:
+    type: Recreate # the old one lets go of the volume before the new one starts
+  selector:
+    matchLabels: {{- include "smm.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "smm.selector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "smm.name" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: smm
+          image: "{{ .Values.image.repository }}:{{ include "smm.tag" . }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - server
+            - --data=/data
+            - --listen=:8080
+            - --every={{ .Values.every }}
+            {{- if .Values.token.existingSecret }}
+            - --token-file=/run/secrets/smm/token
+            {{- end }}
+          env:
+            - name: HOME
+              value: /tmp
+            {{- range $k, $v := .Values.settings }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.token.existingSecret }}
+            - {name: token, mountPath: /run/secrets/smm, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "smm.name" . }}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- if .Values.token.existingSecret }}
+        - name: token
+          secret:
+            secretName: {{ .Values.token.existingSecret }}
+            items: [{key: {{ .Values.token.key }}, path: token}]
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

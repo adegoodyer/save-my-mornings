@@ -209,20 +209,46 @@ If something needs your attention, `smm` finishes with exit code 1. The service 
 
 ## Server Settings
 > [!NOTE]
-> The server isn't available yet. This section describes how it's planned to work and the [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
+> The server is in its first stage. It reads the CVE list every hour and answers a health check and an API, but it doesn't check your systems yet, because the collectors that report on them aren't built. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
 
-The server will check your systems continuously and send alerts to Slack, instead of waiting for you to run a command. It will run in a Kubernetes cluster and be installed with Helm, a tool that installs software on Kubernetes from a package called a chart. You'll set its options in the chart's values. It will use the settings above as well as these:
+The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. The chart is in this repository's [`charts/smm`](../charts/smm) folder.
 
-| Setting | Default | What it will control |
+The server's API shows what it has found, which is a list of weak spots, so it needs a token. Create one in a Kubernetes Secret first, then install the chart from the repository:
+
+```bash
+kubectl create namespace smm
+kubectl -n smm create secret generic smm-token --from-literal=token="$(openssl rand -hex 32)"
+git clone https://github.com/adegoodyer/save-my-mornings
+helm install smm ./save-my-mornings/charts/smm --namespace smm --set image.tag=sha-<commit> --set token.existingSecret=smm-token
+```
+
+There's no release of the server yet, so `image.tag` chooses an image built from a change on `master`. Each one is named after its commit, such as `sha-2a2b49d`. They're listed on the [package's page](https://github.com/adegoodyer/save-my-mornings/pkgs/container/save-my-mornings).
+
+These are the chart's settings:
+
+| Setting | Default | What it controls |
 | --- | --- | --- |
-| `slack.webhookSecret` | - | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
-| `claude.loginSecret` | - | the name of the Kubernetes Secret that holds your Claude login or an API key. You create the login with `claude setup-token` and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
-| `alerts.on` | `urgent, soon` | how [urgent](02-design.md#alerts) something has to be before you're told about it |
-| `alerts.quiet_hours` | `22:00-07:00` | when to hold messages back. They're sent together when the quiet hours end |
-| `alerts.wake_for` | `urgent` | what is sent straight away, even during quiet hours |
-| `alerts.remind_after` | `never` | how long to wait before reminding you about something that hasn't been fixed |
-| `collectors.silent_after` | `1d` | how long a collector, the part that reports on each system, can be silent before you're told |
-| `heartbeat.url` | - | the address of a separate monitoring service to contact after each run, so that you find out if the server itself stops working |
+| `image.tag` | the chart's version | which image to run |
+| `every` | `1h` | how long between runs |
+| `token.existingSecret` | - | the Secret with the API's token, under the key `token`. It has to be at least 32 characters. Without it the API is off and only `/healthz` answers |
+| `settings` | - | `smm`'s [settings](#settings) as environment variables, such as `SMM_FIND_CATCH_UP: 7d` |
+| `persistence.size` | `2Gi` | the size of the volume for its database and downloads |
+| `persistence.storageClass` | the cluster's default | the kind of volume |
+| `ingress.enabled` | `false` | an Ingress for the API from outside the cluster, with `ingress.host`, `ingress.className`, `ingress.annotations` and, for HTTPS, `ingress.tlsSecret` |
+| `networkPolicy.from` | every namespace | which pods may reach the server, as NetworkPolicy peers. Narrow it to your ingress controller's namespace |
+
+These are planned for later steps:
+
+| Setting | What it will control |
+| --- | --- |
+| `slack.webhookSecret` | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
+| `claude.loginSecret` | the name of the Kubernetes Secret that holds your Claude login or an API key. You create the login with `claude setup-token` and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
+| `alerts.on` | how [urgent](02-design.md#alerts) something has to be before you're told about it. `urgent, soon` by default |
+| `alerts.quiet_hours` | when to hold messages back. They're sent together when the quiet hours end. `22:00-07:00` by default |
+| `alerts.wake_for` | what is sent straight away, even during quiet hours. `urgent` by default |
+| `alerts.remind_after` | how long to wait before reminding you about something that hasn't been fixed. `never` by default |
+| `collectors.silent_after` | how long a collector, the part that reports on each system, can be silent before you're told. `1d` by default |
+| `heartbeat.url` | the address of a separate monitoring service to contact after each run, so that you find out if the server itself stops working |
 
 ## What You Can't Change
 Some things are deliberately not settings. If they were, you'd have to read somebody's configuration before you could trust a verdict. These are always true:

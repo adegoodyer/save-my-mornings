@@ -1,0 +1,51 @@
+# The image from ghcr.io. Each change on master is sha-<commit>, a release is its version.
+image:
+  repository: ghcr.io/adegoodyer/save-my-mornings
+  tag: "" # the chart's appVersion when empty
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# How long between runs.
+every: 1h
+
+# The Secret with the API's token, under the key "token": at least 32 characters, such as from
+# openssl rand -hex 32. Without it the API is off and only /healthz answers.
+token:
+  existingSecret: ""
+  key: token
+
+# smm's settings, as environment variables, such as SMM_FIND_CATCH_UP: 2d. See docs/configuration.md.
+settings: {}
+
+# One SQLite file. Only one copy may run, so the volume is ReadWriteOnce.
+persistence:
+  size: 2Gi
+  storageClass: "" # the cluster's default when empty
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+service:
+  port: 8080
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {} # such as cert-manager.io/cluster-issuer
+  host: smm.example.com
+  tlsSecret: "" # HTTPS with the certificate in this Secret
+
+networkPolicy:
+  enabled: true
+  # who may reach port 8080, as NetworkPolicy peers. Every namespace when empty: narrow it to the
+  # ingress controller's, such as [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: traefik}}}]
+  from: []
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -28,6 +28,7 @@
   - [The Planned Server and Collectors](#the-planned-server-and-collectors)
     - [The Parts](#the-parts)
     - [The Server](#the-server)
+      - [What Exists So Far](#what-exists-so-far)
     - [How the Server Uses Claude](#how-the-server-uses-claude)
     - [The Collectors](#the-collectors)
     - [Alerts in Slack](#alerts-in-slack)
@@ -388,7 +389,7 @@ It does decide how soon you need to know. This depends on the verdict, what an a
 
 ## The Planned Server and Collectors
 > [!NOTE]
-> Nothing in this section is built yet. It describes the plan and may change. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the order of the work.
+> Most of this section isn't built yet. It describes the plan and may change. [What Exists So Far](#what-exists-so-far) says which parts are built. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the order of the work.
 
 Running `smm` from your own machine works well once a day. The plan is to add a server that looks for new vulnerabilities every hour and sends you a message when something needs doing, even when your machine is off.
 
@@ -426,6 +427,13 @@ The server asks the investigator about a CVE number and never says why. Only the
 Work is triggered by the hourly run, by a collector reporting a change or by an answer from you. Each piece of work is written to the database first, so nothing is lost if the server restarts. If it's off for a while, the collectors hold on to their latest reports and send them when it's back. It will also contact a separate monitoring service every hour, so that you find out if it stops working.
 
 There will only be one copy of the server to begin with. Running several at once, so that one can take over from another, is left for later. It would use a shared PostgreSQL database and let Kubernetes choose which copy does the hourly run.
+
+#### What Exists So Far
+The first step was built on 2026-12-22. `smm server` runs in one container, installed with the [Helm chart](../charts/smm). Every hour it reads what the CVE list published since the last run and keeps a record of each run in a SQLite database on its volume. The hourly run is started by the server itself rather than by Kubernetes, because SQLite works best when one program writes to it.
+
+The server answers on port 8080. `/healthz` says that it's running and how the last run went. It stays healthy when the CVE list can't be reached, so that Kubernetes doesn't restart it for something that a restart can't fix. The API at `/api/v1/` shows the same as `smm status`. It only answers requests that send the server's token, because what it shows is a list of weak spots. It's off if no token is given. HTTPS comes from whatever sits in front of it in the cluster, such as Traefik with a certificate from cert-manager.
+
+Nothing is matched with your systems yet, because that needs the collectors, which come in step 2.4. The investigator and the assessor come in step 2.2.
 
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.

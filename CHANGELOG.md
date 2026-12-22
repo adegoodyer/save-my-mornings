@@ -10,5 +10,6 @@
 - `smm sources`: follows the security advisories that projects publish on GitHub, because about half of them never get a CVE number and so aren't in the public CVE list. `smm sources suggest` finds projects worth following based on what you run
 - a Claude Code skill to ask about your vulnerabilities in chat, such as "which CVEs affect my infrastructure?". It answers from what `smm` has already found
 - `smm mute`: hides something you've dealt with. It comes back when there's a fix, when it gets worse or when the time is up
+- `smm server` and its Helm chart, the start of the server: it reads the CVE list every hour, keeps its data in one SQLite file on a volume and answers a health check and an API that needs a token. Each change on `master` gets a signed container image
 - requirements, design, acceptance tests and roadmap, for a local CLI first, then a server with collectors
 - how Claude is used, the measurements behind the design, a walkthrough and the configuration

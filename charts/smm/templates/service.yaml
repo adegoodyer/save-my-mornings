@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "smm.name" . }}
+  labels: {{- include "smm.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "smm.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

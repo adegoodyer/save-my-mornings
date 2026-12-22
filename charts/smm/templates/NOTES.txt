@@ -1,0 +1,8 @@
+smm runs every {{ .Values.every }}. To see how the last run went:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "smm.name" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/healthz
+{{- if not .Values.token.existingSecret }}
+
+The API is off because token.existingSecret isn't set. Only /healthz answers.
+{{- end }}
