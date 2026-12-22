@@ -67,14 +67,9 @@ never told about a system. The assessor weighs one system's facts and can only r
 			log := slog.New(slog.NewJSONHandler(app.Err, nil))
 			code := claude.Code{Command: claudePath, ConfigDir: p.Get("claude.config_dir"), Model: p.Get("claude.model"), Timeout: p.Lasting("claude.timeout")}
 			switch role {
-			case "investigator":
-				searching := code
-				searching.Search = true
-				web := investigate.NewWeb(filepath.Join(data, "web"), p.Lasting("fresh_for.sources"))
-				w := &server.Worker{Investigator: &investigate.Builder{Web: web, Search: searching, Read: code}, Token: internal, Log: log, Version: app.Version}
-				return w.Serve(cmd.Context(), listen)
-			case "assessor":
-				w := &server.Worker{Assessor: code, Token: internal, Log: log, Version: app.Version}
+			case "investigator", "assessor":
+				w := worker(role, code, investigate.NewWeb(filepath.Join(data, "web"), p.Lasting("fresh_for.sources")))
+				w.Token, w.Log, w.Version = internal, log, app.Version
 				return w.Serve(cmd.Context(), listen)
 			case "server":
 			default:
@@ -203,4 +198,16 @@ type noSuggestions struct{}
 
 func (noSuggestions) Ask(context.Context, string, string, string) (json.RawMessage, error) {
 	return nil, errors.New("the server doesn't suggest projects to follow. Use smm sources on your own machine")
+}
+
+// worker sets up the investigator or the assessor. Both also answer the server's own questions
+// while it checks systems: the investigator's Claude can search the web and the assessor's has
+// no tools.
+func worker(role string, code claude.Code, web *investigate.Web) *server.Worker {
+	if role == "investigator" {
+		searching := code
+		searching.Search = true
+		return &server.Worker{Investigator: &investigate.Builder{Web: web, Search: searching, Read: code}, Model: searching}
+	}
+	return &server.Worker{Assessor: code, Model: code}
 }
