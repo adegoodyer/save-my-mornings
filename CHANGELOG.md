@@ -12,5 +12,6 @@
 - `smm mute`: hides something you've dealt with. It comes back when there's a fix, when it gets worse or when the time is up
 - `smm server` and its Helm chart, the start of the server: it reads the CVE list every hour, keeps its data in one SQLite file on a volume and answers a health check and an API that needs a token. Each change on `master` gets a signed container image
 - the server's investigator and assessor, in pods of their own that only the server reaches. They download a pinned release of Claude Code from Anthropic when they start and check it against Anthropic's checksums. The server tests them once a day with a made-up system and can build a case file for any CVE through its API
+- joining: `smm server invite <name>` makes a code that works once within an hour, `smm collector join <server> <code>` turns it into a key that only the collector holds and `smm server collectors` and `smm server remove` list and remove them. The server keeps only hashes of codes and keys and limits how often joining can be tried
 - requirements, design, acceptance tests and roadmap, for a local CLI first, then a server with collectors
 - how Claude is used, the measurements behind the design, a walkthrough and the configuration

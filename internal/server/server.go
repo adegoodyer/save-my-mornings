@@ -48,9 +48,10 @@ type Server struct {
 	// was still starting. 5 minutes when it's 0.
 	TestRetry time.Duration
 
-	mu   sync.Mutex
-	last store.Run // the latest run that finished
-	test SelfTest
+	mu    sync.Mutex
+	last  store.Run // the latest run that finished
+	test  SelfTest
+	joins limiter
 }
 
 // Run serves the API on listen and runs every s.Every until ctx ends.
@@ -178,6 +179,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/runs/latest", s.api(s.latest))
 	mux.HandleFunc("GET /api/v1/casefile/{id}", s.api(s.caseFile))
 	mux.HandleFunc("GET /api/v1/selftest", s.api(s.selfTest))
+	mux.HandleFunc("POST /api/v1/invites", s.api(s.invite))
+	mux.HandleFunc("GET /api/v1/collectors", s.api(s.collectors))
+	mux.HandleFunc("DELETE /api/v1/collectors/{name}", s.api(s.remove))
+	// collectors: join with a code, then everything else with their key
+	mux.HandleFunc("POST /collector/v1/join", s.join)
+	mux.HandleFunc("GET /collector/v1/check", s.check)
 	return headers(mux)
 }
 

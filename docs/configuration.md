@@ -224,6 +224,16 @@ helm install smm ./save-my-mornings/charts/smm --namespace smm --set image.tag=s
 
 There's no release of the server yet, so `image.tag` chooses an image built from a change on `master`. Each one is named after its commit, such as `sha-2a2b49d`. They're listed on the [package's page](https://github.com/adegoodyer/save-my-mornings/pkgs/container/save-my-mornings).
 
+To manage the server from your machine, such as to invite a collector, give `smm` its address and API token. The commands read them from `SMM_SERVER` and `SMM_SERVER_TOKEN` or from `--server` and `--token-file`:
+
+```bash
+export SMM_SERVER=https://smm.example.com
+read -rs SMM_SERVER_TOKEN; export SMM_SERVER_TOKEN
+smm server invite monitor
+```
+
+`smm server invite` prints a code that works once, within an hour, with the command to run on the machine that the collector will run on. They only send the token over `https`, apart from to `localhost`.
+
 These are the chart's settings:
 
 | Setting | Default | What it controls |
