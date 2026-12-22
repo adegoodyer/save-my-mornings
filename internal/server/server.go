@@ -48,6 +48,11 @@ type Server struct {
 	// TestRetry is how soon a self-test that failed is tried again, such as when the assessor
 	// was still starting. 5 minutes when it's 0.
 	TestRetry time.Duration
+	// WorkersFor is how long the first run and self-test wait for the investigator and the
+	// assessor to run the server's own version. A new version replaces the server at once, but
+	// the old workers keep answering until the new ones have installed Claude Code. They may
+	// not know what the new server asks. 10 minutes when it's 0.
+	WorkersFor time.Duration
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)
@@ -75,6 +80,7 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
 	s.Log.Info("serving", "address", listen, "version", s.Version, "every", s.Every.String(), "api", s.Token != "")
+	s.waitForWorkers(ctx)
 
 	timer := time.NewTimer(0) // the first run straight away
 	defer timer.Stop()
@@ -225,13 +231,24 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, out)
 }
 
-func (s *Server) latest(w http.ResponseWriter, _ *http.Request) {
-	last := s.lastRun()
-	if last.Finished.IsZero() {
+func (s *Server) latest(w http.ResponseWriter, r *http.Request) {
+	runs, err := s.Store.Runs(r.Context(), 1)
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if len(runs) == 0 {
 		reply(w, http.StatusServiceUnavailable, map[string]string{"error": "no run has finished yet"})
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"started": last.Started, "finished": last.Finished, "since": last.Since, "published": last.Published, "error": last.Error})
+	last := runs[0]
+	day, err := s.Store.Used(r.Context(), s.Now())
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"started": last.Started, "finished": last.Finished, "since": last.Since, "published": last.Published, "error": last.Error,
+		"questions_to_claude": last.Calls, "questions_in_a_day": day})
 }
 
 // caseFile asks the investigator about one CVE. It's only told the number.
@@ -315,4 +332,54 @@ func (s *Server) checkCollectors(ctx context.Context) (store.Run, error) {
 		s.setLast(r)
 	}
 	return r, err
+}
+
+// waitForWorkers waits until every worker answers with the server's own version or until
+// WorkersFor has passed. It carries on either way: a check that can't ask Claude leaves its CVEs to the
+// next run rather than getting anything wrong.
+func (s *Server) waitForWorkers(ctx context.Context) {
+	var workers []*Remote
+	for _, w := range []*Remote{s.Investigator, s.Assessor} {
+		if w != nil {
+			workers = append(workers, w)
+		}
+	}
+	if len(workers) == 0 {
+		return
+	}
+	deadline := time.Now().Add(cmpOr(s.WorkersFor, 10*time.Minute))
+	said := false
+	for {
+		var behind []string
+		for _, w := range workers {
+			if v, err := w.Health(ctx); err != nil || v != s.Version {
+				behind = append(behind, w.URL+" ("+cmpString(v, "not answering")+")")
+			}
+		}
+		switch {
+		case len(behind) == 0:
+			if said {
+				s.Log.Info("the investigator and the assessor are ready")
+			}
+			return
+		case time.Now().After(deadline):
+			s.Log.Warn("going ahead without the investigator and the assessor on this version", "behind", strings.Join(behind, ", "))
+			return
+		case !said:
+			s.Log.Info("waiting for the investigator and the assessor to run this version", "version", s.Version, "behind", strings.Join(behind, ", "))
+			said = true
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(cmpOr(s.poll*5, 5*time.Second)):
+		}
+	}
+}
+
+func cmpString(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

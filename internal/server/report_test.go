@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,5 +175,68 @@ func TestEachRunChecksWhatCollectorsReported(t *testing.T) {
 	}
 	if s.lastRun().ID != 7 {
 		t.Errorf("the run isn't remembered: %+v", s.lastRun())
+	}
+}
+
+func TestTheLatestRunSaysHowManyQuestions(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	id, err := s.Store.Start(t.Context(), noon, noon.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.Store.Call(t.Context(), id, 0, noon); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Store.Finish(store.Run{ID: id, Started: noon, Since: noon.Add(-time.Hour), Finished: noon.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	code, body := call(t, s.Handler(), "GET", "/api/v1/runs/latest", s.Token, nil)
+	if code != http.StatusOK || body["questions_to_claude"] != 2.0 || body["questions_in_a_day"] != 2.0 {
+		t.Errorf("latest: %d, %v", code, body)
+	}
+}
+
+// worker answers its health check with whatever version a test sets.
+type worker struct {
+	mu      sync.Mutex
+	version string
+}
+
+func (w *worker) ServeHTTP(rw http.ResponseWriter, _ *http.Request) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	reply(rw, http.StatusOK, map[string]any{"ok": true, "version": w.version})
+}
+
+func (w *worker) set(v string) { w.mu.Lock(); w.version = v; w.mu.Unlock() }
+
+func TestTheFirstRunWaitsForWorkersOnTheSameVersion(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.poll = 10 * time.Millisecond
+	old := &worker{version: "1.2.2"}
+	srv := httptest.NewServer(old)
+	t.Cleanup(srv.Close)
+	s.Investigator = &Remote{URL: srv.URL, Client: srv.Client()}
+	s.Assessor = &Remote{URL: srv.URL, Client: srv.Client()}
+
+	s.WorkersFor = 5 * time.Second
+	go func() { time.Sleep(200 * time.Millisecond); old.set("1.2.3") }()
+	began := time.Now()
+	s.waitForWorkers(t.Context())
+	if waited := time.Since(began); waited < 150*time.Millisecond || waited > 3*time.Second {
+		t.Errorf("it should wait until the workers run 1.2.3, but waited %s", waited)
+	}
+
+	old.set("1.2.2")
+	s.WorkersFor = 100 * time.Millisecond
+	began = time.Now()
+	s.waitForWorkers(t.Context())
+	if waited := time.Since(began); waited > 2*time.Second {
+		t.Errorf("it should go ahead once WorkersFor has passed, but waited %s", waited)
 	}
 }

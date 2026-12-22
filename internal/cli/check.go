@@ -173,7 +173,7 @@ func Load(ctx context.Context, st *store.Store, fresh time.Duration, at time.Tim
 		return Summary{}, err
 	}
 	r := summary(runs[0], now, pending, mutes)
-	r.Old = at.Sub(runs[0].Finished) > fresh
+	r.Old, r.Asked = at.Sub(runs[0].Finished) > fresh, runs[0].Calls
 	return r, nil
 }
 
@@ -262,7 +262,7 @@ type Summary struct {
 	Gaps      []string  `json:"gaps"`
 	Published int       `json:"published"`
 	Dropped   int       `json:"taken_for_fixed"`
-	Asked     int       `json:"questions_to_claude"` // by this check
+	Asked     int       `json:"questions_to_claude"` // by the check it shows
 }
 
 func detail(v store.Verdict) (d triage.Verdict) {

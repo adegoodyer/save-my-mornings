@@ -353,6 +353,7 @@ type Run struct {
 	ID                                    int64
 	Started, Finished, Since              time.Time
 	Published, Matched, Assessed, Systems int
+	Calls                                 int // questions to Claude, counted as they're asked
 	Unseen, Gaps, Kernels                 []string
 	Error                                 string
 }
@@ -383,7 +384,7 @@ func (s *Store) Finish(r Run) error {
 
 // Runs gives the last few that finished, the newest first.
 func (s *Store) Runs(ctx context.Context, most int) ([]Run, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, started, finished, since, published, matched, assessed, systems, unseen, gaps, kernels, error
+	rows, err := s.db.QueryContext(ctx, `SELECT id, started, finished, since, published, matched, assessed, calls, systems, unseen, gaps, kernels, error
 		FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT ?`, most)
 	if err != nil {
 		return nil, err
@@ -393,7 +394,7 @@ func (s *Store) Runs(ctx context.Context, most int) ([]Run, error) {
 	for rows.Next() {
 		var r Run
 		var started, finished, since, unseen, gaps, kernels string
-		if err := rows.Scan(&r.ID, &started, &finished, &since, &r.Published, &r.Matched, &r.Assessed, &r.Systems, &unseen, &gaps, &kernels, &r.Error); err != nil {
+		if err := rows.Scan(&r.ID, &started, &finished, &since, &r.Published, &r.Matched, &r.Assessed, &r.Calls, &r.Systems, &unseen, &gaps, &kernels, &r.Error); err != nil {
 			return nil, err
 		}
 		r.Started, r.Finished, r.Since = parse(started), parse(finished), parse(since)
