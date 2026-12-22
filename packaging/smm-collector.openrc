@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# smm's collector on Alpine. Join first, as the smm user:
+#   su -s /bin/sh smm -c 'smm collector join --file /var/lib/smm/collector.json <server> <code>'
+# then: rc-update add smm-collector && rc-service smm-collector start
+
+description="smm collector"
+command="/usr/bin/smm"
+command_args="collector run"
+command_user="smm:smm"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/smm-collector.log"
+error_log="/var/log/smm-collector.log"
+export SMM_COLLECTOR_FILE=/var/lib/smm/collector.json
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	if [ ! -f "$SMM_COLLECTOR_FILE" ]; then
+		eerror "This machine hasn't joined a server. As the smm user, run: smm collector join --file $SMM_COLLECTOR_FILE <server> <code>"
+		return 1
+	fi
+	checkpath --file --owner smm:smm --mode 0640 /var/log/smm-collector.log
+}

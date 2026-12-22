@@ -253,15 +253,39 @@ These are the chart's settings:
 | `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
 
 ### Running a Collector
-A collector is `smm` running on a Linux server or virtual machine, where it reports what the machine runs to the server and answers the server's questions about settings. It needs no administrator rights and the server never connects to it, so no port has to be opened. There are no packages for it yet, so for now you copy the `smm` binary onto the machine, such as by building it with Go on your own machine for that machine's processor.
+A collector is `smm` running on a Linux server or virtual machine, where it reports what the machine runs to the server and answers the server's questions about settings. It needs no administrator rights and the server never connects to it, so no port has to be opened in a firewall.
 
-The collector runs as a user of its own, so that it can't read anything that ordinary users can't. Make the user and a folder for its key on the machine:
+#### Installing It
+Each release has packages for Debian and Ubuntu (`.deb`), Rocky Linux, Fedora and RHEL (`.rpm`) and Alpine (`.apk`), for both amd64 and arm64 processors. They're on the [releases page](https://github.com/adegoodyer/save-my-mornings/releases). There's no release yet, so until there is, build the packages on your own machine with `task release:snapshot` in a copy of this repository. They're written to the `dist/` folder.
+
+Every package from a release is signed by the workflow that built it, through GitHub's attestations. Before you install one, check it with the GitHub CLI. It should say that verification succeeded:
 
 ```bash
-sudo useradd --system --create-home --home-dir /var/lib/smm --shell /usr/sbin/nologin smm
-sudo install -m 0755 smm /usr/local/bin/smm
+gh attestation verify smm_1.1.0_amd64.deb -R adegoodyer/save-my-mornings
 ```
 
+Then install it with the system's own package manager:
+
+```bash
+sudo apt install ./smm_1.1.0_amd64.deb          # Debian and Ubuntu
+sudo dnf install ./smm-1.1.0-1.x86_64.rpm        # Rocky Linux, Fedora and RHEL
+sudo apk add --allow-untrusted smm_1.1.0_x86_64.apk   # Alpine
+```
+
+`--allow-untrusted` is needed on Alpine because `apk` only knows the signing keys of Alpine's own packages. The attestation is what shows that the file came from this repository.
+
+The package sets up these things and nothing else:
+
+| What | Why |
+| --- | --- |
+| `/usr/bin/smm` | the program itself |
+| a system user called `smm`, which can't log in and has no administrator rights | so the collector can't read anything that ordinary users can't |
+| `/var/lib/smm`, which only that user can read | where the collector keeps its key |
+| the `smm-collector` service, for systemd or for OpenRC on Alpine | runs the collector all the time. It's left off, because it can't do anything until the machine has joined a server |
+
+The systemd service makes the whole filesystem read-only for the collector, which is all it needs. It also stops the collector from gaining any privileges. Upgrading the package restarts the collector if it's running. Removing it stops the collector but keeps the key and the user, so reinstalling carries on where it left off. On Debian and Ubuntu, `sudo apt purge smm` deletes those too. On other systems, delete `/var/lib/smm` and the `smm` user yourself.
+
+#### Joining and Starting It
 On your own machine, get a code for it. The name is how the machine appears in what `smm` shows, so use something you'll recognise, such as `web-server`:
 
 ```bash
@@ -271,52 +295,42 @@ smm server invite web-server
 Back on the machine, join the server with that code as the `smm` user. It should say that it joined and where it keeps its key:
 
 ```bash
-sudo -u smm SMM_COLLECTOR_FILE=/var/lib/smm/collector.json smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
+sudo -u smm smm collector join --file /var/lib/smm/collector.json https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
 ```
 
-If something checks requests before they reach your server, such as Cloudflare Access, an OAuth proxy or a company gateway, add the headers it needs with `--header`. Each one is `Name=file:/path` or `Name=env:VARIABLE`. The collector reads the value from there every time it talks to the server, so the secret isn't copied into its settings. For example, for a Cloudflare Access service token whose secret is in a file only the `smm` user can read:
+On Alpine without `sudo`, use `su -s /bin/sh smm -c 'smm collector join --file /var/lib/smm/collector.json https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ'` instead.
+
+If something checks requests before they reach your server, such as Cloudflare Access, an OAuth proxy or a company gateway, add the headers it needs with `--header`. Each one is `Name=file:/path` or `Name=env:VARIABLE`. The collector reads the value from there every time it talks to the server, so the secret isn't copied into its settings. For example, for a Cloudflare Access service token whose ID and secret are in files that only the `smm` user can read:
 
 ```bash
-sudo -u smm SMM_COLLECTOR_FILE=/var/lib/smm/collector.json smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ \
+sudo -u smm smm collector join --file /var/lib/smm/collector.json https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ \
   --header CF-Access-Client-Id=file:/var/lib/smm/access-id --header CF-Access-Client-Secret=file:/var/lib/smm/access-secret
 ```
 
 If the machine can only reach the internet through a proxy, set `HTTPS_PROXY` as you would for any other program and the collector uses it.
 
-Then run it as a service. Save this as `/etc/systemd/system/smm-collector.service`:
-
-```ini
-[Unit]
-Description=smm collector
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-User=smm
-Environment=SMM_COLLECTOR_FILE=/var/lib/smm/collector.json
-ExecStart=/usr/local/bin/smm collector run
-Restart=on-failure
-RestartSec=60
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
-```
-
-`ProtectSystem=strict` makes the whole filesystem read-only for the collector, which is all it needs. Start it and look at what it says:
+Then start the collector and look at what it says:
 
 ```bash
-sudo systemctl daemon-reload
 sudo systemctl enable --now smm-collector
 journalctl -u smm-collector -n 20
 ```
 
-You should see `reported this machine to https://smm.example.com`. On your own machine, `smm server collectors` should show it as last heard from just now. After the server's next hourly run, `smm server status` includes it. If the collector stops with "this collector was removed", it was removed with `smm server remove` and has to join again with a new code. If it says the server doesn't know its key, check that `SMM_COLLECTOR_FILE` points to the file that `join` wrote.
+On Alpine, use `rc-update add smm-collector && rc-service smm-collector start` and look in `/var/log/smm-collector.log`.
+
+You should see `reported this machine to https://smm.example.com`. On your own machine, `smm server collectors` should show it as last heard from just now. After the server's next hourly run, `smm server status` includes it. If the collector stops with "this collector was removed", it was removed with `smm server remove` and has to join again with a new code. If it says the server doesn't know its key, check that the join used `--file /var/lib/smm/collector.json`, which is where the service looks.
 
 `smm collector run --once` reports, answers anything waiting and stops, if you'd rather start it from a timer than keep it running. Questions about settings then wait until the timer next runs, so verdicts that need a setting stay inconclusive for longer.
+
+#### Without a Package
+On a Linux system that none of the packages suit, copy the `smm` binary from a release's `.tar.gz` download to `/usr/local/bin`, then make the same user and folder that a package would:
+
+```bash
+sudo useradd --system --user-group --home-dir /var/lib/smm --shell /usr/sbin/nologin smm
+sudo install -d -m 0700 -o smm -g smm /var/lib/smm
+```
+
+The systemd service that the packages install is in this repository's [`packaging`](../packaging) folder. Copy `smm-collector.service` to `/etc/systemd/system/`, change `/usr/bin/smm` in it to `/usr/local/bin/smm` and run `sudo systemctl daemon-reload` before joining and starting it as above.
 
 These are planned for later steps:
 

@@ -1,0 +1,30 @@
+# smm's collector: reports what this machine runs to an smm server and answers its questions
+# about settings. Join first, as the smm user:
+#   sudo -u smm smm collector join --file /var/lib/smm/collector.json <server> <code>
+# then: sudo systemctl enable --now smm-collector
+[Unit]
+Description=smm collector
+Documentation=https://github.com/adegoodyer/save-my-mornings/blob/master/docs/configuration.md#running-a-collector
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/smm/collector.json
+
+[Service]
+User=smm
+Group=smm
+Environment=SMM_COLLECTOR_FILE=/var/lib/smm/collector.json
+ExecStart=/usr/bin/smm collector run
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
