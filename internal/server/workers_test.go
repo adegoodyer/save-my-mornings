@@ -180,3 +180,22 @@ func TestASelfTestThatFailsIsTriedAgain(t *testing.T) {
 		t.Errorf("asked %d times", n)
 	}
 }
+
+func TestAWorkerAnswersTheServersOwnQuestions(t *testing.T) {
+	m := &model{answer: func(input string) (string, error) { return `{"names":["` + input + `"]}`, nil }}
+	w := &Worker{Model: m, Token: internalToken, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "1.2.3"}
+	srv := httptest.NewServer(w.Handler())
+	t.Cleanup(srv.Close)
+	r := Remote{URL: srv.URL, Token: internalToken, Client: srv.Client()}
+	raw, err := r.Ask(t.Context(), "what is it called?", `{"type":"object"}`, "libssl3")
+	if err != nil || string(raw) != `{"names":["libssl3"]}` {
+		t.Fatalf("ask: %s, %v", raw, err)
+	}
+	wrong := Remote{URL: srv.URL, Token: strings.Repeat("x", 32), Client: srv.Client()}
+	if _, err := wrong.Ask(t.Context(), "s", "{}", "i"); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Errorf("a question without the internal token: %v", err)
+	}
+	if _, err := r.Ask(t.Context(), "", "", "i"); err == nil || !strings.Contains(err.Error(), "400") {
+		t.Errorf("a question without what to do: %v", err)
+	}
+}

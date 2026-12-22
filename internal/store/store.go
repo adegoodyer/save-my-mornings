@@ -41,6 +41,13 @@ var upgrades = []string{
 	CREATE TABLE collectors (
 		name TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, joined TEXT NOT NULL, seen TEXT NOT NULL DEFAULT '', removed TEXT NOT NULL DEFAULT ''
 	);`,
+	// what each collector's machine runs and the fixed checks the server is waiting on. Ids are
+	// never used again, so a late answer can't land on a newer question
+	`CREATE TABLE reports (collector TEXT PRIMARY KEY REFERENCES collectors, at TEXT NOT NULL, version TEXT NOT NULL, machine TEXT NOT NULL);
+	CREATE TABLE questions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, collector TEXT NOT NULL REFERENCES collectors, setting TEXT NOT NULL, asked TEXT NOT NULL,
+		answered TEXT NOT NULL DEFAULT '', fact TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT ''
+	);`,
 }
 
 // Store is one profile's database.

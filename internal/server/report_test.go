@@ -1,0 +1,177 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/store"
+)
+
+func ubuntu(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("../collect/testdata/machine-ubuntu.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// joined makes a collector and gives its key.
+func joined(t *testing.T, s *Server, name string) string {
+	t.Helper()
+	h := s.Handler()
+	_, body := call(t, h, "POST", "/api/v1/invites", s.Token, map[string]string{"name": name})
+	_, body = call(t, h, "POST", "/collector/v1/join", "", map[string]string{"code": body["code"].(string)})
+	key, _ := body["key"].(string)
+	if key == "" {
+		t.Fatalf("%s didn't join: %v", name, body)
+	}
+	return key
+}
+
+func TestACollectorReportsAndAnswers(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token, s.poll = strings.Repeat("t", 32), 10*time.Millisecond
+	h := s.Handler()
+	key := joined(t, s, "web")
+
+	if code, _ := call(t, h, "POST", "/collector/v1/report", "smmk_nobody", map[string]string{"machine": ubuntu(t)}); code != http.StatusUnauthorized {
+		t.Errorf("a report with a key nobody has: %d", code)
+	}
+	if code, body := call(t, h, "POST", "/collector/v1/report", key, map[string]string{"machine": "@@os\nhalf of it"}); code != http.StatusBadRequest || !strings.Contains(body["error"].(string), "cut short") {
+		t.Errorf("a report that was cut short: %d, %v", code, body)
+	}
+	if code, body := call(t, h, "POST", "/collector/v1/report", key, map[string]string{"machine": ubuntu(t), "version": "1.2.3"}); code != http.StatusOK {
+		t.Fatalf("report: %d, %v", code, body)
+	}
+	r, err := s.Store.LatestReport(t.Context(), "web")
+	if err != nil || r.Version != "1.2.3" || !r.At.Equal(noon) {
+		t.Fatalf("the report kept: %+v, %v", r, err)
+	}
+
+	if code, body := call(t, h, "GET", "/collector/v1/questions?wait=0s", key, nil); code != http.StatusOK || len(body["questions"].([]any)) != 0 {
+		t.Errorf("no questions: %d, %v", code, body)
+	}
+	// a held request answers as soon as there's a question
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = s.Store.Ask(context.Background(), "web", "nginx server_tokens", noon)
+	}()
+	began := time.Now()
+	code, body := call(t, h, "GET", "/collector/v1/questions?wait=5s", key, nil)
+	qs, _ := body["questions"].([]any)
+	if code != http.StatusOK || len(qs) != 1 || time.Since(began) > 3*time.Second {
+		t.Fatalf("held questions: %d, %v after %s", code, body, time.Since(began))
+	}
+	q := qs[0].(map[string]any)
+	if q["setting"] != "nginx server_tokens" {
+		t.Errorf("question: %v", q)
+	}
+	path := fmt.Sprintf("/collector/v1/answers/%.0f", q["id"].(float64))
+
+	other := joined(t, s, "db")
+	if code, _ := call(t, h, "POST", path, other, map[string]any{"fact": map[string]string{"Kind": "setting", "Text": "x"}}); code != http.StatusConflict {
+		t.Errorf("another collector's answer: %d", code)
+	}
+	if code, _ := call(t, h, "POST", path, key, map[string]any{}); code != http.StatusBadRequest {
+		t.Errorf("an answer with neither a fact nor an error: %d", code)
+	}
+	if code, body := call(t, h, "POST", path, key, map[string]any{"fact": map[string]string{"Kind": "setting", "Text": "server_tokens off;"}}); code != http.StatusOK {
+		t.Fatalf("answer: %d, %v", code, body)
+	}
+	if code, _ := call(t, h, "POST", path, key, map[string]any{"error": "again"}); code != http.StatusConflict {
+		t.Errorf("answered twice: %d", code)
+	}
+
+	if code, _ := call(t, h, "DELETE", "/api/v1/collectors/web", s.Token, nil); code != http.StatusOK {
+		t.Fatal("remove")
+	}
+	if code, _ := call(t, h, "POST", "/collector/v1/report", key, map[string]string{"machine": ubuntu(t)}); code != http.StatusForbidden {
+		t.Errorf("a report from a removed collector: %d", code)
+	}
+}
+
+func TestTheReaderUsesReports(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	joined(t, s, "web")
+	rd := Reader{Store: s.Store, Now: func() time.Time { return clock }, Wait: 300 * time.Millisecond, Poll: 10 * time.Millisecond}
+	web := config.System{Name: "web", Collector: "web"}
+
+	if _, _, err := rd.Read(t.Context(), web); err == nil || !strings.Contains(err.Error(), "hasn't reported yet") {
+		t.Errorf("before a report: %v", err)
+	}
+	if err := s.Store.Report(t.Context(), store.Report{Collector: "web", At: noon, Machine: ubuntu(t)}); err != nil {
+		t.Fatal(err)
+	}
+	found, _, err := rd.Read(t.Context(), web)
+	if err != nil || len(found) != 1 || found[0].Name != "web" || found[0].Machine == nil || len(found[0].Packages) == 0 {
+		t.Fatalf("read: %+v, %v", found, err)
+	}
+	clock = noon.Add(4 * 24 * time.Hour)
+	if _, _, err := rd.Read(t.Context(), web); err == nil || !strings.Contains(err.Error(), "too long ago") {
+		t.Errorf("a report four days old: %v", err)
+	}
+
+	nginx := collect.Setting{Program: "nginx", Name: "server_tokens"}
+	if _, err := rd.Setting(t.Context(), web, nginx); err == nil || !strings.Contains(err.Error(), "didn't answer within") {
+		t.Errorf("nobody answers: %v", err)
+	}
+	go func() {
+		for {
+			// the question that nobody answered is still there, so answer the newest
+			qs, _ := s.Store.Waiting(context.Background(), "web", time.Time{})
+			if len(qs) == 2 {
+				_ = s.Store.Answer(context.Background(), "web", qs[1].ID, `{"Kind":"setting","Text":"server_tokens off;"}`, "", noon)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	rd.Wait = 5 * time.Second
+	f, err := rd.Setting(t.Context(), web, nginx)
+	if err != nil || f.Text != "server_tokens off;" {
+		t.Errorf("answered: %+v, %v", f, err)
+	}
+}
+
+func TestEachRunChecksWhatCollectorsReported(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	for _, name := range []string{"web", "db", "quiet"} {
+		joined(t, s, name)
+	}
+	for _, name := range []string{"web", "db"} {
+		if err := s.Store.Report(t.Context(), store.Report{Collector: name, At: noon, Machine: ubuntu(t)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Store.Remove(t.Context(), "db", noon); err != nil {
+		t.Fatal(err)
+	}
+	var got []config.System
+	s.Check = func(_ context.Context, systems []config.System) (store.Run, error) {
+		got = systems
+		return store.Run{ID: 7, Started: noon, Finished: noon.Add(time.Minute)}, nil
+	}
+	r, err := s.Once(t.Context())
+	if err != nil || r.ID != 7 {
+		t.Fatalf("run: %+v, %v", r, err)
+	}
+	if len(got) != 1 || got[0].Name != "web" || got[0].Collector != "web" {
+		t.Errorf("only collectors that reported and weren't removed are checked: %+v", got)
+	}
+	if s.lastRun().ID != 7 {
+		t.Errorf("the run isn't remembered: %+v", s.lastRun())
+	}
+}

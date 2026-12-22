@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,8 +17,10 @@ import (
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/investigate"
+	"github.com/adegoodyer/save-my-mornings/internal/match"
 	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
+	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
 
 func newServer(app *App) *cobra.Command {
@@ -105,6 +108,9 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if (s.Investigator != nil || s.Assessor != nil) && internal == "" {
 				return errors.New("--investigator and --assessor need --internal-token-file")
 			}
+			if s.Investigator != nil && s.Assessor != nil {
+				s.Check = serverCheck(p, st, web, data, *s.Investigator, *s.Assessor, log, app.now)
+			}
 			return s.Run(cmd.Context(), listen)
 		},
 	}
@@ -118,7 +124,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 	cmd.Flags().StringVar(&investigator, "investigator", "", "the investigator's address, such as http://smm-investigator:8080")
 	cmd.Flags().StringVar(&assessor, "assessor", "", "the assessor's address, such as http://smm-assessor:8080")
 	cmd.Flags().StringVar(&claudePath, "claude", "claude", "the claude command, for the investigator and the assessor")
-	cmd.AddCommand(newInvite(app), newCollectors(app), newRemove(app))
+	cmd.AddCommand(newServerStatus(app), newInvite(app), newCollectors(app), newRemove(app))
 	return cmd
 }
 
@@ -159,4 +165,42 @@ func readToken(file string) (string, error) {
 		return "", errors.New("the token has to be at least 32 characters, such as from: openssl rand -hex 32")
 	}
 	return token, nil
+}
+
+// serverCheck checks the machines that collectors report on, with the same engine as smm check.
+// Claude's questions go to the workers: the investigator searches the web about public records
+// and the assessor, which has no tools, does everything else.
+func serverCheck(p config.Profile, st *store.Store, web *investigate.Web, data string, investigator, assessor server.Remote, log *slog.Logger, now func() time.Time) func(context.Context, []config.System) (store.Run, error) {
+	var projects []match.Project
+	for _, src := range p.Sources {
+		if !src.Off {
+			projects = append(projects, match.Project{Repo: src.GitHub, Names: src.For})
+		}
+	}
+	gate := triage.NewGate(p.Int("claude.parallel"))
+	read, search := gate.Through(assessor), gate.Through(investigator)
+	engine := triage.Engine{
+		Sources:  triage.Public(investigate.Builder{Web: web, Search: search, Read: read, Projects: projects}),
+		Searcher: noSuggestions{},
+		Projects: projects,
+		Reader:   server.Reader{Store: st, Now: now},
+		Model:    read,
+		Gate:     gate,
+		Tidy:     web.Tidy,
+		Names:    triage.NamesFile(filepath.Join(data, "names.json")),
+		Parallel: p.Int("claude.parallel"),
+		Say:      func(format string, a ...any) { log.Info(fmt.Sprintf(format, a...)) },
+	}
+	return func(ctx context.Context, systems []config.System) (store.Run, error) {
+		c, err := engine.Check(ctx, st, systems, triage.For(p, now()))
+		return c.Run, err
+	}
+}
+
+// noSuggestions stands in for the model that suggests projects to follow, which the server
+// doesn't do: it would tell the investigator what the systems run.
+type noSuggestions struct{}
+
+func (noSuggestions) Ask(context.Context, string, string, string) (json.RawMessage, error) {
+	return nil, errors.New("the server doesn't suggest projects to follow. Use smm sources on your own machine")
 }

@@ -209,7 +209,7 @@ If something needs your attention, `smm` finishes with exit code 1. The service 
 
 ## Server Settings
 > [!NOTE]
-> The server is in its first stage. It reads the CVE list every hour and answers a health check and an API, but it doesn't check your systems yet, because the collectors that report on them aren't built. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
+> The server is still being built. It checks the Linux servers and virtual machines whose collectors report to it, but it can't send alerts yet, so you look at the result with `smm server status`. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
 
 The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. The chart is in this repository's [`charts/smm`](../charts/smm) folder.
 
@@ -251,6 +251,72 @@ These are the chart's settings:
 | `claude.model` | `sonnet` | the Claude model that they use |
 | `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
 | `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
+
+### Running a Collector
+A collector is `smm` running on a Linux server or virtual machine, where it reports what the machine runs to the server and answers the server's questions about settings. It needs no administrator rights and the server never connects to it, so no port has to be opened. There are no packages for it yet, so for now you copy the `smm` binary onto the machine, such as by building it with Go on your own machine for that machine's processor.
+
+The collector runs as a user of its own, so that it can't read anything that ordinary users can't. Make the user and a folder for its key on the machine:
+
+```bash
+sudo useradd --system --create-home --home-dir /var/lib/smm --shell /usr/sbin/nologin smm
+sudo install -m 0755 smm /usr/local/bin/smm
+```
+
+On your own machine, get a code for it. The name is how the machine appears in what `smm` shows, so use something you'll recognise, such as `web-server`:
+
+```bash
+smm server invite web-server
+```
+
+Back on the machine, join the server with that code as the `smm` user. It should say that it joined and where it keeps its key:
+
+```bash
+sudo -u smm SMM_COLLECTOR_FILE=/var/lib/smm/collector.json smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
+```
+
+If something checks requests before they reach your server, such as Cloudflare Access, an OAuth proxy or a company gateway, add the headers it needs with `--header`. Each one is `Name=file:/path` or `Name=env:VARIABLE`. The collector reads the value from there every time it talks to the server, so the secret isn't copied into its settings. For example, for a Cloudflare Access service token whose secret is in a file only the `smm` user can read:
+
+```bash
+sudo -u smm SMM_COLLECTOR_FILE=/var/lib/smm/collector.json smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ \
+  --header CF-Access-Client-Id=file:/var/lib/smm/access-id --header CF-Access-Client-Secret=file:/var/lib/smm/access-secret
+```
+
+If the machine can only reach the internet through a proxy, set `HTTPS_PROXY` as you would for any other program and the collector uses it.
+
+Then run it as a service. Save this as `/etc/systemd/system/smm-collector.service`:
+
+```ini
+[Unit]
+Description=smm collector
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=smm
+Environment=SMM_COLLECTOR_FILE=/var/lib/smm/collector.json
+ExecStart=/usr/local/bin/smm collector run
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`ProtectSystem=strict` makes the whole filesystem read-only for the collector, which is all it needs. Start it and look at what it says:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now smm-collector
+journalctl -u smm-collector -n 20
+```
+
+You should see `reported this machine to https://smm.example.com`. On your own machine, `smm server collectors` should show it as last heard from just now. After the server's next hourly run, `smm server status` includes it. If the collector stops with "this collector was removed", it was removed with `smm server remove` and has to join again with a new code. If it says the server doesn't know its key, check that `SMM_COLLECTOR_FILE` points to the file that `join` wrote.
+
+`smm collector run --once` reports, answers anything waiting and stops, if you'd rather start it from a timer than keep it running. Questions about settings then wait until the timer next runs, so verdicts that need a setting stay inconclusive for longer.
 
 These are planned for later steps:
 

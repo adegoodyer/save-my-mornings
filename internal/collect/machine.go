@@ -73,14 +73,31 @@ func (m Machines) ssh(ctx context.Context, host, run string) (*exec.Cmd, error) 
 }
 
 func read(cmd *exec.Cmd, name string) (Machine, error) {
+	out, err := run(cmd, name)
+	if err != nil {
+		return Machine{}, err
+	}
+	return parseMachine(name, out)
+}
+
+func run(cmd *exec.Cmd, name string) (string, error) {
 	cmd.Stdin = strings.NewReader(machineScript)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return Machine{}, fmt.Errorf("%s: %w: %s", name, err, lastLine(stderr.String()))
+		return "", fmt.Errorf("%s: %w: %s", name, err, lastLine(stderr.String()))
 	}
-	return parseMachine(name, stdout.String())
+	return stdout.String(), nil
 }
+
+// Snapshot runs the machine script here and gives what it printed, for a collector to send.
+// The script only collects names and versions, so there's nothing secret in it.
+func (m Machines) Snapshot(ctx context.Context) (string, error) {
+	return run(exec.CommandContext(ctx, "sh", "-s"), "this machine")
+}
+
+// ParseMachine reads what the machine script printed on a machine called name.
+func ParseMachine(name, out string) (Machine, error) { return parseMachine(name, out) }
 
 var oldKernel = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?|kernel-core$|kernel$|linux-(?:lts|virt)$)`)
 

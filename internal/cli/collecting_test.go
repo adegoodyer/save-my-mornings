@@ -1,0 +1,177 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/server"
+	"github.com/adegoodyer/save-my-mornings/internal/store"
+)
+
+// behind stands in for whatever checks requests before the server, such as an access proxy:
+// it refuses any request without its header.
+func behind(next http.Handler, want string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Access") != want {
+			http.Error(w, "no access", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// A collector joins through an access proxy, reports this machine, answers a question and the
+// server's status is shown, as somebody would type it.
+func TestACollectorReportsFromTheCommandLine(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the collector reads a Linux machine")
+	}
+	st, err := store.Open(t.TempDir())
+	must(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	const token = "0123456789abcdef0123456789abcdef"
+	s := &server.Server{Store: st, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return noon }, Version: "1.2.3",
+		Status: func(ctx context.Context, at time.Time) (any, error) { return Load(ctx, st, 25*time.Hour, at) }}
+	srv := httptest.NewServer(behind(s.Handler(), "let-me-in"))
+	t.Cleanup(srv.Close)
+	url := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	dir := t.TempDir()
+	t.Setenv("SMM_SERVER", url)
+	t.Setenv("SMM_SERVER_TOKEN", token)
+	t.Setenv("SMM_COLLECTOR_FILE", filepath.Join(dir, "collector.json"))
+	must(t, os.WriteFile(filepath.Join(dir, "access"), []byte("let-me-in\n"), 0o600))
+
+	// the API's own commands go round the proxy here, by asking the server directly
+	direct := httptest.NewServer(s.Handler())
+	t.Cleanup(direct.Close)
+	t.Setenv("SMM_SERVER", strings.Replace(direct.URL, "127.0.0.1", "localhost", 1))
+	_, out, _ := typed(t, noon, "server", "invite", "web")
+	invite := regexp.MustCompile(`smm(-[0-9A-Z]{4}){4}`).FindString(out)
+
+	if code, _, errs := typed(t, noon, "collector", "join", url, invite); code != ExitError || !strings.Contains(errs, "403") {
+		t.Errorf("joining without the proxy's header: exit %d, %s", code, errs)
+	}
+	if code, _, errs := typed(t, noon, "collector", "join", url, invite, "--header", "Authorization=env:X"); code != ExitError || !strings.Contains(errs, "can't be set") {
+		t.Errorf("a header that would replace the key: exit %d, %s", code, errs)
+	}
+	if code, out, errs := typed(t, noon, "collector", "join", url, invite, "--header", "X-Access=file:"+filepath.Join(dir, "access")); code != ExitOK {
+		t.Fatalf("join: exit %d, %s%s", code, out, errs)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, "collector.json"))
+	must(t, err)
+	if strings.Contains(string(saved), "let-me-in") || !strings.Contains(string(saved), `"file": "`+filepath.Join(dir, "access")) {
+		t.Errorf("the header's secret was copied or where it's kept wasn't:\n%s", saved)
+	}
+
+	_, err = st.Ask(t.Context(), "web", "nginx server_tokens", noon)
+	must(t, err)
+	if code, _, errs := typed(t, noon, "collector", "run", "--once"); code != ExitOK || !strings.Contains(errs, "reported this machine") || !strings.Contains(errs, "answered about nginx server_tokens") {
+		t.Fatalf("run --once: exit %d, %s", code, errs)
+	}
+	r, err := st.LatestReport(t.Context(), "web")
+	if err != nil || !strings.Contains(r.Machine, "@@end") || r.Version == "" {
+		t.Errorf("the report: %v, version %q", err, r.Version)
+	}
+	waiting, _ := st.Waiting(t.Context(), "web", time.Time{})
+	if len(waiting) != 0 {
+		t.Errorf("the question wasn't answered: %+v", waiting)
+	}
+
+	id, err := st.Start(t.Context(), noon, noon.Add(-time.Hour))
+	must(t, err)
+	must(t, st.Finish(store.Run{ID: id, Started: noon, Since: noon.Add(-time.Hour), Finished: noon}))
+	if code, out, errs := typed(t, noon, "server", "status"); code != ExitOK || out == "" {
+		t.Errorf("server status: exit %d, %s%s", code, out, errs)
+	}
+	if code, out, _ := typed(t, noon, "server", "status", "--json"); code != ExitOK || !json.Valid([]byte(out)) {
+		t.Errorf("server status --json: exit %d, %s", code, out)
+	}
+}
+
+// fakeServer answers a collector the way the server does and keeps what it was sent.
+type fakeServer struct {
+	mu        sync.Mutex
+	reports   int
+	answered  []string
+	questions []store.Question
+	gone      bool
+}
+
+func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"this collector was removed from the server"}`))
+		return
+	}
+	switch {
+	case r.URL.Path == "/collector/v1/report":
+		f.reports++
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	case r.URL.Path == "/collector/v1/questions":
+		qs := f.questions
+		f.questions = nil
+		_ = json.NewEncoder(w).Encode(map[string]any{"questions": append([]store.Question{}, qs...)})
+	case strings.HasPrefix(r.URL.Path, "/collector/v1/answers/"):
+		var in struct {
+			Fact  *struct{ Kind, Text string }
+			Error string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.answered = append(f.answered, strings.TrimPrefix(r.URL.Path, "/collector/v1/answers/")+":"+in.Error)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+}
+
+func TestRunStopsWhenTheCollectorIsRemoved(t *testing.T) {
+	f := &fakeServer{questions: []store.Question{{ID: 4, Setting: "notepad colour"}}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	var said []string
+	var mu sync.Mutex
+	c := &collecting{
+		remote: remote{server: srv.URL, token: "k", client: srv.Client()}, version: "1.2.3", wait: "0s",
+		say:      func(format string, a ...any) { mu.Lock(); said = append(said, format); mu.Unlock() },
+		snapshot: func(context.Context) (string, error) { return "@@end\n", nil },
+		every:    time.Hour, look: 20 * time.Millisecond, retry: 10 * time.Millisecond,
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.run(t.Context()) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f.mu.Lock()
+		ready := f.reports >= 1 && len(f.answered) == 1
+		f.mu.Unlock()
+		if ready || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	f.mu.Lock()
+	if len(f.answered) != 1 || !strings.Contains(f.answered[0], "4:smm can't read the settings of") {
+		t.Errorf("a setting outside the fixed list wasn't refused: %v", f.answered)
+	}
+	f.gone = true
+	f.mu.Unlock()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "removed") {
+			t.Errorf("run ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run kept going after the collector was removed")
+	}
+}

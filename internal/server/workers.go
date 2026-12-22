@@ -25,9 +25,13 @@ import (
 type Worker struct {
 	Investigator *investigate.Builder // only for the investigator
 	Assessor     assess.Model         // only for the assessor
-	Token        string               // the server's internal token
-	Log          *slog.Logger
-	Version      string
+	// Model answers the server's own questions while it checks systems: the assessor's has no
+	// tools and the investigator's can search the web. The server only sends the investigator
+	// questions about public records, never what a system runs.
+	Model   assess.Model
+	Token   string // the server's internal token
+	Log     *slog.Logger
+	Version string
 }
 
 // Result is the assessor's answer, with what its JSON leaves out.
@@ -72,6 +76,9 @@ func (w *Worker) Handler() http.Handler {
 	}
 	if w.Assessor != nil {
 		mux.HandleFunc("POST /internal/v1/assess", w.internal(w.assess))
+	}
+	if w.Model != nil {
+		mux.HandleFunc("POST /internal/v1/ask", w.internal(w.ask))
 	}
 	return headers(mux)
 }
@@ -119,6 +126,29 @@ func (w *Worker) assess(rw http.ResponseWriter, r *http.Request) {
 	reply(rw, http.StatusOK, Result{Assessment: a, Overruled: a.Overruled, Claimed: a.Claimed, Unlikely: a.Unlikely})
 }
 
+// asked is one question for Claude: what to do, the shape of the answer and the input.
+type asked struct {
+	System string `json:"system"`
+	Schema string `json:"schema"`
+	Input  string `json:"input"`
+}
+
+func (w *Worker) ask(rw http.ResponseWriter, r *http.Request) {
+	var in asked
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&in); err != nil || in.System == "" || in.Schema == "" {
+		reply(rw, http.StatusBadRequest, map[string]string{"error": "send what to do, the shape of the answer and the input"})
+		return
+	}
+	raw, err := w.Model.Ask(r.Context(), in.System, in.Schema, in.Input)
+	if err != nil {
+		reply(rw, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	rw.WriteHeader(http.StatusOK)
+	_, _ = rw.Write(raw)
+}
+
 func isID(id string) bool { return cve.IsNumber(id) || cve.IsAdvisory(id) }
 
 // Remote is the server's side of a worker.
@@ -143,6 +173,12 @@ func (r Remote) Assess(ctx context.Context, req assess.Request) (assess.Assessme
 	a := res.Assessment
 	a.Overruled, a.Claimed, a.Unlikely = res.Overruled, res.Claimed, res.Unlikely
 	return a, nil
+}
+
+// Ask sends one question to the worker's Claude, so that a Remote can stand in for a model.
+func (r Remote) Ask(ctx context.Context, system, schema, input string) (json.RawMessage, error) {
+	var out json.RawMessage
+	return out, r.post(ctx, "/internal/v1/ask", asked{System: system, Schema: schema, Input: input}, &out)
 }
 
 func (r Remote) post(ctx context.Context, path string, body, out any) error {

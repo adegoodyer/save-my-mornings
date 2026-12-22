@@ -69,6 +69,9 @@ type System struct {
 	Machine string `yaml:"machine"` // a name in the SSH config or "local"
 	Repo    string `yaml:"repo"`
 	Image   string `yaml:"image"`
+	// Collector is the server's own kind: a machine that reports by itself. It can't be in a
+	// settings file.
+	Collector string `yaml:"-" json:"-"`
 }
 
 // Source is a project on GitHub whose advisories are followed. Half of them never get a CVE
