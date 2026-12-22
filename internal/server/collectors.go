@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -112,7 +113,7 @@ func (s *Server) remove(w http.ResponseWriter, r *http.Request) {
 // join turns a code into a key. It's the one call that needs neither the server's token nor a
 // key, so tries are limited.
 func (s *Server) join(w http.ResponseWriter, r *http.Request) {
-	if !s.joins.allow(client(r), s.Now()) {
+	if !s.joins.allow(s.client(r), s.Now()) {
 		reply(w, http.StatusTooManyRequests, map[string]string{"error": "too many tries. Wait a minute"})
 		return
 	}
@@ -125,7 +126,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 	name, err := s.Store.Join(r.Context(), hashCode(in.Code), hashOf(key), s.Now())
 	switch {
 	case errors.Is(err, store.ErrCode), errors.Is(err, store.ErrTaken):
-		s.Log.Warn("a join was refused", "client", client(r), "why", err.Error())
+		s.Log.Warn("a join was refused", "client", s.client(r), "why", err.Error())
 		reply(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 	case err != nil:
 		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -246,15 +247,46 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, c store.Collecto
 }
 
 // client is who a request came from. Behind Traefik that's the first address it was forwarded for.
-func client(r *http.Request) string {
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		return strings.TrimSpace(strings.Split(f, ",")[0])
-	}
+// client is who's asking. The X-Forwarded-For header is only believed when the request comes
+// from one of the trusted proxies, because anybody can write one. Each proxy adds the address it
+// was reached from, so the client is the last address that isn't another trusted proxy.
+func (s *Server) client(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if !s.trusted(host) {
+		return host
+	}
+	var chain []string
+	for _, h := range r.Header.Values("X-Forwarded-For") {
+		for _, part := range strings.Split(h, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				chain = append(chain, part)
+			}
+		}
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		if !s.trusted(chain[i]) {
+			return chain[i]
+		}
+		host = chain[i]
 	}
 	return host
+}
+
+func (s *Server) trusted(addr string) bool {
+	a, err := netip.ParseAddr(addr)
+	if err != nil {
+		return false
+	}
+	a = a.Unmap()
+	for _, p := range s.Proxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // limiter allows so many tries a minute from each client and from everyone together.

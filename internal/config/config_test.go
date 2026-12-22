@@ -289,3 +289,16 @@ func TestSources(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixes(t *testing.T) {
+	got, err := Prefixes("10.0.0.0/8, 192.168.1.5 ,2001:db8::/32")
+	if err != nil || len(got) != 3 || got[1].String() != "192.168.1.5/32" {
+		t.Errorf("got %v, %v", got, err)
+	}
+	if got, err := Prefixes("none"); err != nil || got != nil {
+		t.Errorf("none: %v, %v", got, err)
+	}
+	if _, err := Prefixes("10.0.0.0/8, proxy.local"); err == nil {
+		t.Error("a name isn't an address")
+	}
+}

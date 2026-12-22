@@ -126,6 +126,7 @@ The defaults suit most people, so you only need this section if you want to chan
 | `mute.longest` | `90d` | the longest that `smm mute` can hide something, so that nothing is hidden for good |
 | `keep.runs` | `90d` | how long to keep the record of when each check ran and what it covered |
 | `keep.downloads` | `30d` | how long to keep downloaded pages and lists that are no longer being used |
+| `server.trusted_proxies` | `none` | only for `smm server`: the addresses of the proxies in front of it, such as `10.0.0.0/8` for a cluster's pods. The server only believes the `X-Forwarded-For` header from these, so that it can tell collectors apart when it limits attempts to join. [Reaching the Server From Outside](#reaching-the-server-from-outside) explains when you need it |
 
 The verdicts and their evidence are always kept, whatever you choose for `keep.runs`, so that you can look back at what happened with `smm history`.
 
@@ -245,12 +246,48 @@ These are the chart's settings:
 | `persistence.size` | `2Gi` | the size of the volume for its database and downloads |
 | `persistence.storageClass` | the cluster's default | the kind of volume |
 | `ingress.enabled` | `false` | an Ingress for the API from outside the cluster, with `ingress.host`, `ingress.className`, `ingress.annotations` and, for HTTPS, `ingress.tlsSecret` |
+| `collectorIngress.enabled` | `false` | a second Ingress that only passes what collectors use, `/collector/v1/`, on a hostname of its own. It takes `collectorIngress.host`, `.className`, `.annotations` and `.tlsSecret`. [Reaching the Server From Outside](#reaching-the-server-from-outside) explains when to use it |
 | `networkPolicy.from` | every namespace | which pods may reach the server, as NetworkPolicy peers. Narrow it to your ingress controller's namespace |
 | `claude.loginSecret` | - | the Secret with your Claude login under the key `oauth-token` or a Claude Console API key under `api-key`. The investigator and the assessor only start when this is set. You make the login with `claude setup-token` on your own machine and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
 | `claude.version` | a fixed release | the release of Claude Code that the investigator and the assessor download from Anthropic when they start. It never updates by itself |
 | `claude.model` | `sonnet` | the Claude model that they use |
 | `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
 | `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
+
+### Reaching the Server From Outside
+A collector always connects to the server and never the other way round. If the server and every collector are on the same network or the collectors can reach the server through a VPN, there's nothing more to do. This section is for collectors that can't, such as a virtual machine with a cloud provider reporting to a server in your office or at home.
+
+Only one kind of request that the server answers should be reachable from outside:
+
+| Path | Used by | Reachable from outside? |
+| --- | --- | --- |
+| `/collector/v1/` | collectors, to join, report and answer questions | yes, if collectors are outside your network |
+| `/api/v1/` | you, with `smm server` commands and the API token | no. It shows your list of weak spots, so keep it on your own network or VPN |
+| `/healthz` | Kubernetes and monitoring | only if your monitoring is outside |
+
+A collector already proves who it is with its own key, which the server checks on every request. It can't get anything from the server except its own questions. Even so, putting something in front of the server that turns away anybody without a second secret keeps strangers from reaching it at all. These are the usual ways, roughly from least to most work:
+
+| Way | What it costs | How the collector fits |
+| --- | --- | --- |
+| a VPN or a private link between the networks, such as WireGuard or Tailscale | a VPN client on each machine, which can reach more than `smm` unless you limit it | nothing extra: use the server's private address |
+| a reverse proxy or Ingress that only passes `/collector/v1/` on its own hostname | a public address. The collector's key is the only check | nothing extra. On Kubernetes, the chart's `collectorIngress` does this |
+| an access proxy in front of that, which wants its own token, such as Cloudflare Access with a service token or oauth2-proxy | an account with the provider or a proxy to run | `smm collector join --header` sends the token's headers, read from files or environment variables |
+| client certificates at the reverse proxy, called mutual TLS | a certificate authority and a certificate on each machine | not supported yet. Use one of the others |
+
+If the machine can only reach the internet through an outbound proxy, set `HTTPS_PROXY` and the collector uses it.
+
+When there's a proxy in front of the server, tell the server its addresses with the `server.trusted_proxies` setting, such as `SMM_SERVER_TRUSTED_PROXIES: 10.0.0.0/8` in the chart's `settings`, so that it covers the cluster's pods. The server uses the address that a request comes from to limit how often each client can try to join. Behind a proxy, every request comes from the proxy, so the server needs the `X-Forwarded-For` header that the proxy adds to tell clients apart. It only believes that header from the addresses you list, because anybody can write one. Without the setting, every collector counts as the same client, which only matters if several of them join in the same minute.
+
+#### An Example With a Cloudflare Tunnel
+This example uses Cloudflare, which can carry traffic from the internet into your network through a tunnel that your network opens, so no port is opened in your firewall. Cloudflare Access is its login service. A service token is a pair of values that a program sends instead of a person logging in. Any similar service works the same way.
+
+1. In Cloudflare's Zero Trust dashboard, make a service token under **Access > Service credentials** and keep its Client ID and Client Secret.
+2. Add a public hostname to your tunnel, such as `smm-collect.example.com`, that sends requests to your Ingress controller. If your tunnel lets you set a path, give it `^/collector/v1/`.
+3. Add an Access application for that hostname whose only policy lets in that service token, with the action Service Auth. No person needs to log in there.
+4. Install the chart with `collectorIngress.enabled=true` and `collectorIngress.host=smm-collect.example.com`. Set `SMM_SERVER_TRUSTED_PROXIES` to your cluster's pod range.
+5. On the collector's machine, save the Client ID and Client Secret in two files that only the `smm` user can read, such as `/var/lib/smm/access-id` and `/var/lib/smm/access-secret`. Then join with `--header`, as [Joining and Starting It](#joining-and-starting-it) shows.
+
+A request without the token never reaches your network. One with the token still needs a collector's key to do anything.
 
 ### Running a Collector
 A collector is `smm` running on a Linux server or virtual machine, where it reports what the machine runs to the server and answers the server's questions about settings. It needs no administrator rights and the server never connects to it, so no port has to be opened in a firewall.

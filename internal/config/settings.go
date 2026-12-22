@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"regexp"
 	"slices"
@@ -32,6 +33,31 @@ var Settings = []Setting{
 	{"mute.longest", "90d", "the longest that smm mute can hide something", atLeast(24 * time.Hour)},
 	{"keep.runs", "90d", "what each check did and when", atLeast(24 * time.Hour)},
 	{"keep.downloads", "30d", "copies of public pages", atLeast(24 * time.Hour)},
+	{"server.trusted_proxies", "none", "for smm server: the proxies in front of it, such as 10.0.0.0/8, whose X-Forwarded-For header it believes", orNone(prefixes)},
+}
+
+func prefixes(v string) error {
+	_, err := Prefixes(v)
+	return err
+}
+
+// Prefixes reads a list of addresses and ranges, such as "10.0.0.0/8, 192.168.1.5". None is empty.
+func Prefixes(v string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	if v == "none" || strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	for _, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+		} else if a, err := netip.ParseAddr(part); err == nil {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		} else {
+			return nil, fmt.Errorf("%q isn't an address or a range such as 10.0.0.0/8", part)
+		}
+	}
+	return out, nil
 }
 
 func word(v string) error {
