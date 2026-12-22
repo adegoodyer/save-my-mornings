@@ -69,7 +69,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✓ | # | Test | For |
 | --- | --- | --- | --- |
 | ⬜ | 2.1 | The server installs from its Helm chart with a Claude login and a Slack webhook, with nothing else required | R3 |
-| ⬜ | 2.2 | A collector joins with a code from `smm server invite`. The same code fails a second time and after an hour `[A]` | L2 |
+| ✅ 2026-12-22 | 2.2 | A collector joins with a code from `smm server invite`. The same code fails a second time and after an hour `[A]` | L2 |
 | ⬜ | 2.3 | A collector behind a firewall that allows nothing in reports normally | L2, N5 |
 | ⬜ | 2.4 | A replayed vulnerability that affects one machine gives one Slack message within two hours of the CVE being published. The next hourly run sends nothing `[A]` | N2, T4 |
 | ⬜ | 2.5 | A vulnerability that affects nothing sends nothing and is in `smm history` `[A]` | T2 |
