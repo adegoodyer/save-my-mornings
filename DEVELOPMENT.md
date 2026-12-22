@@ -28,6 +28,9 @@ internal/
   store/             the database: verdicts, runs and what code dropped
   triage/            joins them all up: one CVE or everything new to a verdict for each system
   ask/               tries out the Claude Code skill on made-up systems
+  server/            the server: its hourly run and HTTP API
+charts/smm/          the Helm chart for the server
+Dockerfile           the server's image, built by .github/workflows/image.yml
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
 plugin/              the Claude Code plugin, with the skill that answers questions in chat
@@ -47,6 +50,7 @@ task check               # everything CI runs - before pushing
 task build               # bin/smm
 task install             # ~/go/bin/smm
 task diagrams            # after changing docs/images/src/diagrams.py
+task chart               # lint the Helm chart and render it with every option on
 task release:snapshot    # the release archives, in dist/
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
@@ -76,10 +80,13 @@ task ask                 # try out the Claude Code skill. Uses your Claude login
 ## Releasing
 1. rename `[Unreleased]` in the changelog to the version, such as `## [0.1.0] - 2027-01-31`, then start a new one above it
 2. if anything in `plugin/` changed, raise `version` in `plugin/.claude-plugin/plugin.json`, as nobody gets the change without that
-3. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
-4. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`
+3. set `appVersion` in `charts/smm/Chart.yaml` to the version and raise the chart's own `version`
+4. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
+5. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`. To check the image: `gh attestation verify oci://ghcr.io/adegoodyer/save-my-mornings:0.1.0 -R adegoodyer/save-my-mornings`
+
+Every change on `master` also gets an image, `ghcr.io/adegoodyer/save-my-mornings:sha-<commit>`, signed the same way, so the server can be tried before a release.
 
 ## Dependencies
-- [renovate.json](renovate.json) covers Go modules, `mise.toml`, `tools/go.mod` and the GitHub Actions
+- [renovate.json](renovate.json) covers Go modules, `mise.toml`, `tools/go.mod`, the GitHub Actions and the Dockerfile's base images
 - merged once CI passes, 3 days after the upstream release. Majors are merged by hand
 - GitHub Actions are pinned to a commit, not a tag

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: smm
+description: The save-my-mornings server, which checks for new vulnerabilities every hour
+type: application
+version: 0.1.0
+appVersion: "0.0.0" # the release, set when releasing (DEVELOPMENT.md). Until the first one, set image.tag
+home: https://github.com/adegoodyer/save-my-mornings
+sources:
+  - https://github.com/adegoodyer/save-my-mornings

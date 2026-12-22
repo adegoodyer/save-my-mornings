@@ -38,6 +38,12 @@ tasks:
     cmds:
       - python3 scripts/check-docs.py
 
+  chart:
+    desc: Lint the Helm chart and render it with every option on
+    cmds:
+      - mise exec -- helm lint --strict charts/smm --set image.tag=test
+      - mise exec -- helm template smm charts/smm --set image.tag=test --set token.existingSecret=t --set ingress.enabled=true --set ingress.tlsSecret=t --set settings.SMM_FIND_CATCH_UP=1d >/dev/null
+
   diagrams:
     desc: Draw the diagrams again
     cmds:
@@ -84,6 +90,7 @@ tasks:
       - task: lint
       - task: test
       - task: docs
+      - task: chart
       - task: vuln
 
   release:snapshot:

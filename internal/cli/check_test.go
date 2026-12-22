@@ -113,7 +113,11 @@ func TestStatusIsQuick(t *testing.T) {
 	})
 	start := time.Now()
 	_, out, _ := typed(t, noon, "status")
-	if took := time.Since(start); took > time.Second || !strings.Contains(out, "10 of 10 systems") {
+	limit := time.Second
+	if race {
+		limit = 20 * time.Second // the detector, not smm, is what's slow then. go test without -race checks the second
+	}
+	if took := time.Since(start); took > limit || !strings.Contains(out, "10 of 10 systems") {
 		t.Errorf("it took %s:\n%.300s", took, out)
 	}
 }

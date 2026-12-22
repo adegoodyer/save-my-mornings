@@ -135,31 +135,46 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	runs, err := st.Runs(ctx, 1)
-	if err != nil {
-		return err
-	}
-	if len(runs) == 0 {
+	r, err := Load(ctx, st, p.Lasting("fresh_for.checks"), app.now())
+	if errors.Is(err, ErrNothingYet) {
 		return errors.New("nothing has been checked yet. Run: smm check")
-	}
-	now, err := st.Current(ctx)
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
-	pending, err := st.Pending(ctx)
-	if err != nil {
-		return err
-	}
-	mutes, err := st.Mutes(ctx, app.now())
-	if err != nil {
-		return err
-	}
-	r := summary(runs[0], now, pending, mutes)
-	r.Old = app.now().Sub(runs[0].Finished) > p.Lasting("fresh_for.checks")
 	if err := app.show(r, s, all); err != nil {
 		return err
 	}
 	return r.outcome()
+}
+
+// ErrNothingYet means that no run has finished.
+var ErrNothingYet = errors.New("nothing has been checked yet")
+
+// Load gives what's open after the last run, as smm status shows it. fresh is how old that run
+// may be before it counts as out of date.
+func Load(ctx context.Context, st *store.Store, fresh time.Duration, at time.Time) (Summary, error) {
+	runs, err := st.Runs(ctx, 1)
+	if err != nil {
+		return Summary{}, err
+	}
+	if len(runs) == 0 {
+		return Summary{}, ErrNothingYet
+	}
+	now, err := st.Current(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	pending, err := st.Pending(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
+	mutes, err := st.Mutes(ctx, at)
+	if err != nil {
+		return Summary{}, err
+	}
+	r := summary(runs[0], now, pending, mutes)
+	r.Old = at.Sub(runs[0].Finished) > fresh
+	return r, nil
 }
 
 // unmuted adds what came back because its mute ended to what changed.
