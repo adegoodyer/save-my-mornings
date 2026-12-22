@@ -463,7 +463,9 @@ A collector is a small program that runs on or beside a system and reports what 
 | the nodes of a cluster | one collector on each node | none beyond an ordinary container's |
 | anything else | no collector. You send a list of packages with `smm upload` | none |
 
-To add one, you'd run `smm server invite monitor` to get a code that works once, within an hour. Running `smm collector join <server> <code>` on the machine then creates a key that identifies it from then on. Cluster nodes come and go by themselves, so their collectors will use the identity that Kubernetes already gives them. If a collector is silent for a day, you'll be told.
+To add one, you run `smm server invite monitor` to get a code that works once, within an hour, such as `smm-K7QX-M2PF-9TRB-W4HJ`. Running `smm collector join <server> <code>` on the machine then gets a key that identifies the collector from then on. The collector keeps its key in a file that only its own user can read. The server only keeps a hash of it, so a copy of the server's database can't be used to pretend to be a collector. Joining is the one request that needs neither the server's token nor a key, so the server limits how often each address and everybody together can try. `smm server collectors` shows when each collector was last heard from and `smm server remove <name>` takes a collector's key away at once, while keeping its history. This much was built on 2026-12-22, along with `smm collector check`, which shows that a collector's key works.
+
+Cluster nodes come and go by themselves, so their collectors will use the identity that Kubernetes already gives them. If a collector is silent for a day, you'll be told.
 
 If the server needs one more detail, a collector can answer it with one of the [fixed checks](#fixed-checks). That list is built into the collector, so even somebody who took over the server couldn't use it to run commands on your systems.
 

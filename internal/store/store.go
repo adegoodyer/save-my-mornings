@@ -36,6 +36,11 @@ var upgrades = []string{
 	);`,
 	// which rules its open verdicts were judged by, so that better ones reach them too
 	"ALTER TABLE cves ADD COLUMN rules TEXT NOT NULL DEFAULT '';",
+	// the server's collectors and the codes that let them join. Only hashes are kept
+	`CREATE TABLE invites (hash TEXT PRIMARY KEY, name TEXT NOT NULL, made TEXT NOT NULL, expires TEXT NOT NULL, used TEXT NOT NULL DEFAULT '');
+	CREATE TABLE collectors (
+		name TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, joined TEXT NOT NULL, seen TEXT NOT NULL DEFAULT '', removed TEXT NOT NULL DEFAULT ''
+	);`,
 }
 
 // Store is one profile's database.

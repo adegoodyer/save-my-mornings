@@ -118,6 +118,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 	cmd.Flags().StringVar(&investigator, "investigator", "", "the investigator's address, such as http://smm-investigator:8080")
 	cmd.Flags().StringVar(&assessor, "assessor", "", "the assessor's address, such as http://smm-assessor:8080")
 	cmd.Flags().StringVar(&claudePath, "claude", "claude", "the claude command, for the investigator and the assessor")
+	cmd.AddCommand(newInvite(app), newCollectors(app), newRemove(app))
 	return cmd
 }
 

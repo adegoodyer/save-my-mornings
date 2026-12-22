@@ -401,10 +401,11 @@ Run `smm <command> --help` for the options each one takes.
 | `smm doctor` | diagnose configuration and access problems |
 | `smm sources` | choose which GitHub projects to follow, because many of their advisories never get a CVE number |
 | `smm server` | run as the server in a Kubernetes cluster, from the [Helm chart](charts/smm). So far it reads the CVE list every hour and answers a health check and an API. Its investigator and assessor test themselves daily |
+| `smm server invite <name>` | make a code that lets one collector join the server, with `smm server collectors` and `smm server remove` to manage them |
+| `smm collector join <server> <code>` | join a server, with `smm collector check` to see that its key works. Reporting what the machine runs comes next |
 | **Planned** | |
 | `smm login <server>` | connect the CLI to a server |
 | `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM |
-| `smm collector` | report on the system it runs on to a server |
 
 ## Installation
 There are two parts to install. `smm` itself is the command-line tool that does all the work. The plugin for Claude Code is optional and lets you ask questions about what `smm` has found.
