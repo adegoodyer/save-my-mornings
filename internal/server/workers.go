@@ -175,6 +175,27 @@ func (r Remote) Assess(ctx context.Context, req assess.Request) (assess.Assessme
 	return a, nil
 }
 
+// Health gives the version that the worker answers its health check with.
+func (r Remote) Health(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(r.URL, "/")+"/healthz", nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := r.Client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct{ Version string }
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&out); err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return out.Version, fmt.Errorf("%s answered %s", r.URL, resp.Status)
+	}
+	return out.Version, nil
+}
+
 // Ask sends one question to the worker's Claude, so that a Remote can stand in for a model.
 func (r Remote) Ask(ctx context.Context, system, schema, input string) (json.RawMessage, error) {
 	var out json.RawMessage

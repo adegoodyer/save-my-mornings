@@ -92,7 +92,7 @@ func TestACollectorReportsFromTheCommandLine(t *testing.T) {
 	id, err := st.Start(t.Context(), noon, noon.Add(-time.Hour))
 	must(t, err)
 	must(t, st.Finish(store.Run{ID: id, Started: noon, Since: noon.Add(-time.Hour), Finished: noon}))
-	if code, out, errs := typed(t, noon, "server", "status"); code != ExitOK || out == "" {
+	if code, out, errs := typed(t, noon, "server", "status"); code != ExitOK || !strings.Contains(out, "The server's last check asked Claude 0 questions. It asked 0 questions in the last 24 hours.") {
 		t.Errorf("server status: exit %d, %s%s", code, out, errs)
 	}
 	if code, out, _ := typed(t, noon, "server", "status", "--json"); code != ExitOK || !json.Valid([]byte(out)) {

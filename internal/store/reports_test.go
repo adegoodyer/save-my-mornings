@@ -78,3 +78,24 @@ func TestReportsAndQuestions(t *testing.T) {
 		t.Errorf("a question over a day old is kept: %v", err)
 	}
 }
+
+func TestARunKeepsItsQuestionCount(t *testing.T) {
+	s, _ := open(t)
+	ctx := t.Context()
+	id, err := s.Start(ctx, noon, noon.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := s.Call(ctx, id, 0, noon); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Finish(Run{ID: id, Started: noon, Since: noon.Add(-time.Hour), Finished: noon.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.Runs(ctx, 1)
+	if err != nil || len(runs) != 1 || runs[0].Calls != 3 {
+		t.Errorf("runs: %+v, %v", runs, err)
+	}
+}

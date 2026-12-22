@@ -471,6 +471,13 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it isn't known.`,
 			if err := app.show(sum, s, all); err != nil {
 				return err
 			}
+			var last struct {
+				Asked int `json:"questions_to_claude"`
+				Day   int `json:"questions_in_a_day"`
+			}
+			if !s.json && r.do(cmd.Context(), http.MethodGet, "/api/v1/runs/latest", nil, &last) == nil {
+				fmt.Fprintf(app.Out, "\nThe server's last check asked Claude %s. It asked %s in the last 24 hours.\n", questions(last.Asked), questions(last.Day))
+			}
 			return sum.outcome()
 		},
 	}
@@ -478,4 +485,11 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it isn't known.`,
 	cmd.Flags().BoolVarP(&all, "all", "a", false, "also show what can wait")
 	s.flags(cmd)
 	return cmd
+}
+
+func questions(n int) string {
+	if n == 1 {
+		return "1 question"
+	}
+	return fmt.Sprintf("%d questions", n)
 }

@@ -188,6 +188,7 @@ func serverCheck(p config.Profile, st *store.Store, web *investigate.Web, data s
 	}
 	return func(ctx context.Context, systems []config.System) (store.Run, error) {
 		c, err := engine.Check(ctx, st, systems, triage.For(p, now()))
+		c.Calls = c.Asked
 		return c.Run, err
 	}
 }
