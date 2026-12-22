@@ -22,3 +22,37 @@ archives:
 
 checksum:
   name_template: checksums.txt
+
+# the collector, for servers and virtual machines. It's the same binary, with a user, a folder
+# for its key and a service that's left off until the machine has joined a server
+nfpms:
+  - package_name: smm
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: save-my-mornings
+    homepage: https://github.com/adegoodyer/save-my-mornings
+    maintainer: adegoodyer <adegoodyer@users.noreply.github.com>
+    description: Finds out whether new vulnerabilities affect the systems you look after. On a server it reports the machine to an smm server.
+    license: MIT
+    formats: [deb, rpm, apk]
+    bindir: /usr/bin
+    contents:
+      - src: packaging/smm-collector.service
+        dst: /usr/lib/systemd/system/smm-collector.service
+        packager: deb
+      - src: packaging/smm-collector.service
+        dst: /usr/lib/systemd/system/smm-collector.service
+        packager: rpm
+      - src: packaging/smm-collector.openrc
+        dst: /etc/init.d/smm-collector
+        packager: apk
+        file_info:
+          mode: 0755
+      - src: LICENSE
+        dst: /usr/share/doc/smm/LICENSE
+    overrides:
+      rpm:
+        dependencies: [shadow-utils] # useradd, which a minimal install can leave out
+    scripts:
+      postinstall: packaging/postinstall.sh
+      preremove: packaging/preremove.sh
+      postremove: packaging/postremove.sh

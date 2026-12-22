@@ -51,7 +51,8 @@ task build               # bin/smm
 task install             # ~/go/bin/smm
 task diagrams            # after changing docs/images/src/diagrams.py
 task chart               # lint the Helm chart and render it with every option on
-task release:snapshot    # the release archives, in dist/
+task release:snapshot    # the release archives and packages, in dist/
+task packages            # the same, then installs each package in a clean Debian, Rocky Linux and Alpine container (needs Docker)
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster

@@ -25,7 +25,7 @@ jobs:
       - run: task test
       - run: task docs
       - run: task chart
-      - run: task release:snapshot
+      - run: task packages
 
   macos:
     runs-on: macos-latest

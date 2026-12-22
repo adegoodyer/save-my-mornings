@@ -94,7 +94,13 @@ tasks:
       - task: vuln
 
   release:snapshot:
-    desc: Build the release archives into dist/ without publishing
+    desc: Build the release archives and packages into dist/ without publishing
     cmds:
       - mise exec -- goreleaser check
       - mise exec -- goreleaser release --snapshot --clean
+
+  packages:
+    desc: Build the packages and install each one in a clean Debian, Rocky Linux and Alpine container
+    cmds:
+      - task: release:snapshot
+      - bash scripts/test-packages.sh
