@@ -70,6 +70,12 @@ slack:
   webhookSecret: ""
   key: webhook-url
 
+# the outside monitor: a Secret with the address the server contacts after each run, such as an
+# Uptime Kuma push URL or a healthchecks.io check. It usually holds a token, so it's kept in a Secret
+heartbeat:
+  existingSecret: ""
+  key: url
+
 # a second Ingress that only passes what collectors use, /collector/v1/, for collectors outside
 # your network. The API stays behind the first one or behind none
 collectorIngress:

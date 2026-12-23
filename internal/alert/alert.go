@@ -41,12 +41,15 @@ type Alerter struct {
 	Now     func() time.Time
 	Log     *slog.Logger
 	Version string
+	// Problems gives what's wrong with smm itself. Nil when nothing tells.
+	Problems func(ctx context.Context) ([]Problem, error)
 }
 
 const (
 	started = "alerts.started"
-	morning = "alerts.morning" // when the last morning message was due
-	closed  = "alerts.closed"  // how many that were sent have closed since then
+	morning = "alerts.morning"  // when the last morning message was due
+	closed  = "alerts.closed"   // how many that were sent have closed since then
+	raised  = "alerts.problems" // the problems with smm itself that were sent, as JSON
 )
 
 // Run sends what's new or has changed: urgent ones at once, unless quiet hours hold them, and
@@ -90,7 +93,86 @@ func (a *Alerter) Run(ctx context.Context) error {
 			}
 		}
 	}
-	return a.morning(ctx, soon, now)
+	waiting, err := a.problems(ctx, now)
+	if err != nil {
+		return err
+	}
+	return a.morning(ctx, soon, waiting, now)
+}
+
+// problems sends each problem with smm itself once when it starts and once when it stops. They
+// wait during quiet hours, as none of them is worth waking anyone for. It gives those that wait
+// for the morning message.
+func (a *Alerter) problems(ctx context.Context, now time.Time) ([]Problem, error) {
+	if a.Problems == nil {
+		return nil, nil
+	}
+	open, err := a.Problems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sent, err := a.raisedBefore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	quiet := a.quiet(now)
+	still := map[string]bool{}
+	var morning []Problem
+	for _, p := range open {
+		still[p.Key] = true
+		if _, ok := sent[p.Key]; ok {
+			continue
+		}
+		if p.Morning {
+			morning = append(morning, p)
+			continue
+		}
+		if quiet {
+			continue
+		}
+		m := Message{Heading: "smm needs attention: " + p.Title, Command: "smm server status"}
+		if p.What != "" {
+			m.Lines = append(m.Lines, p.What)
+		}
+		m.Lines = append(m.Lines, "To fix it: "+p.Do)
+		if err := a.send(ctx, m, nil, now); err != nil {
+			return nil, err
+		}
+		sent[p.Key] = p
+	}
+	for key, p := range sent {
+		if still[key] {
+			continue
+		}
+		if !p.Morning {
+			if quiet {
+				continue
+			}
+			if err := a.send(ctx, Message{Heading: "smm: resolved", Lines: []string{"This has stopped: " + p.Title + "."}, Command: "smm server status"}, nil, now); err != nil {
+				return nil, err
+			}
+		}
+		delete(sent, key)
+	}
+	return morning, a.raise(ctx, sent)
+}
+
+func (a *Alerter) raisedBefore(ctx context.Context) (map[string]Problem, error) {
+	v, err := a.Store.State(ctx, raised)
+	out := map[string]Problem{}
+	if err != nil || v == "" {
+		return out, err
+	}
+	err = json.Unmarshal([]byte(v), &out)
+	return out, err
+}
+
+func (a *Alerter) raise(ctx context.Context, sent map[string]Problem) error {
+	b, err := json.Marshal(sent)
+	if err != nil {
+		return err
+	}
+	return a.Store.SetState(ctx, raised, string(b))
 }
 
 // changed reports whether an entry hasn't been sent, has become more urgent or now has a fix.
@@ -155,7 +237,7 @@ func (a *Alerter) first(ctx context.Context, open []Entry, now time.Time) error 
 }
 
 // morning sends the day's message once quiet hours have ended, if there's anything to say.
-func (a *Alerter) morning(ctx context.Context, soon []Entry, now time.Time) error {
+func (a *Alerter) morning(ctx context.Context, soon []Entry, waiting []Problem, now time.Time) error {
 	due := a.dueAt(now)
 	last, err := a.Store.State(ctx, morning)
 	if err != nil {
@@ -168,12 +250,18 @@ func (a *Alerter) morning(ctx context.Context, soon []Entry, now time.Time) erro
 	if err != nil {
 		return err
 	}
-	if len(soon) > 0 || gone > 0 {
+	if len(soon) > 0 || gone > 0 || len(waiting) > 0 {
 		m := Message{Heading: fmt.Sprintf("smm: %s to look at soon", plural(len(bySoftware(soon)), "piece of software", "pieces of software")), Command: "smm server status"}
 		if len(soon) == 0 {
 			m.Heading = "smm: nothing new needs you"
+			if len(waiting) > 0 {
+				m.Heading = "smm: a note about smm itself"
+			}
 		}
 		m.Lines = summary(soon)
+		for _, p := range waiting {
+			m.Lines = append(m.Lines, "smm itself: "+p.Title+". "+p.Do)
+		}
 		if gone > 0 {
 			verb := "have"
 			if gone == 1 {
@@ -183,6 +271,18 @@ func (a *Alerter) morning(ctx context.Context, soon []Entry, now time.Time) erro
 		}
 		if err := a.send(ctx, m, soon, now); err != nil {
 			return err
+		}
+		if len(waiting) > 0 {
+			sent, err := a.raisedBefore(ctx)
+			if err != nil {
+				return err
+			}
+			for _, p := range waiting {
+				sent[p.Key] = p
+			}
+			if err := a.raise(ctx, sent); err != nil {
+				return err
+			}
 		}
 	}
 	if err := a.Store.SetState(ctx, closed, "0"); err != nil {

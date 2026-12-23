@@ -130,6 +130,8 @@ The defaults suit most people, so you only need this section if you want to chan
 | `alerts.quiet_hours` | `22:00-07:00` | only for `smm server`: when messages wait, as from-until in `alerts.timezone`. The morning message goes when they end. With `none` it goes at 07:00 |
 | `alerts.wake_for` | `urgent` | only for `smm server`: whether urgent alerts are still sent during quiet hours. `none` holds them until quiet hours end. What's marked soon always waits for the morning message |
 | `alerts.timezone` | `UTC` | only for `smm server`: the time zone of the quiet hours, such as `Europe/London`. Servers usually run in UTC, so set this to your own |
+| `collectors.silent_after` | `1d` | only for `smm server`: how long a collector can go without reporting before you're told. Uploaded package lists don't count, because they only come with a release |
+| `heartbeat.url` | `none` | only for `smm server`: an address it contacts after each run, such as an Uptime Kuma push monitor or a healthchecks.io check. That service then tells you if the contacts stop, which catches the server itself stopping |
 | `server.trusted_proxies` | `none` | only for `smm server`: the addresses of the proxies in front of it, such as `10.0.0.0/8` for a cluster's pods. The server only believes the `X-Forwarded-For` header from these, so that it can tell collectors apart when it limits attempts to join. [Reaching the Server From Outside](#reaching-the-server-from-outside) explains when you need it |
 
 The verdicts and their evidence are always kept, whatever you choose for `keep.runs`, so that you can look back at what happened with `smm history`.
@@ -364,6 +366,23 @@ It should print "Sent 214 packages to https://smm.example.com as shop-api", with
 
 The server has no machine to ask about an uploaded system, so it can't run the fixed checks. A verdict that needs a setting stays inconclusive and says that it came from an uploaded list.
 
+### Knowing When smm Itself Stops Working
+The server tells you in Slack when something about `smm` itself goes wrong: a collector goes quiet, the hourly runs keep failing, Claude stops answering or a collector is out of date. Each message says what to do. The [design](02-design.md#alerts-in-slack) lists when each counts. `smm server status` shows the open ones too, under "smm itself".
+
+None of that helps if the server stops, so give it an outside monitor as well. It contacts the monitor's address after each run that finishes. The monitor alerts you if the contacts stop. Two that work:
+
+- **Uptime Kuma**, a monitor you run yourself. Add a monitor of the type **Push**, with **Heartbeat Interval** set to `4200` seconds, which is 70 minutes and a little longer than the server's hourly run. Copy its **Push URL**.
+- **healthchecks.io**, a hosted service. Add a check with **Period** `1 hour` and **Grace Time** `15 minutes`, then copy its ping URL.
+
+The address usually holds a token, so put it in a Secret and give the chart its name. Paste the address when asked:
+
+```bash
+read -rs -p 'Heartbeat address: ' T; echo; kubectl -n smm create secret generic smm-heartbeat --from-literal=url="$T"; unset T
+helm upgrade smm oci://ghcr.io/adegoodyer/charts/smm --version 1.1.0 --namespace smm --reuse-values --set heartbeat.existingSecret=smm-heartbeat
+```
+
+After the next run, the monitor should show it as up. If it stays down, look for "the heartbeat couldn't be sent" in the server's log, which says why without showing the address.
+
 ### Reaching the Server From Outside
 A collector always connects to the server and never the other way round. If the server and every collector are on the same network or the collectors can reach the server through a VPN, there's nothing more to do. This section is for collectors that can't, such as a virtual machine with a cloud provider reporting to a server in your office or at home.
 
@@ -484,8 +503,6 @@ These are planned for later steps:
 | Setting | What it will control |
 | --- | --- |
 | `alerts.remind_after` | how long to wait before reminding you about something that hasn't been fixed. `never` by default |
-| `collectors.silent_after` | how long a collector, the part that reports on each system, can be silent before you're told. `1d` by default |
-| `heartbeat.url` | the address of a separate monitoring service to contact after each run, so that you find out if the server itself stops working |
 
 ## What You Can't Change
 Some things are deliberately not settings. If they were, you'd have to read somebody's configuration before you could trust a verdict. These are always true:

@@ -113,12 +113,17 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if s.Proxies, err = config.Prefixes(p.Get("server.trusted_proxies")); err != nil {
 				return err
 			}
+			s.SilentAfter = p.Lasting("collectors.silent_after")
+			if h := p.Get("heartbeat.url"); h != "none" {
+				s.Heartbeat = h
+			}
 			s.History, s.Mute, s.Unmute = serverCommands(st, p, app)
 			if slackFile != "" {
 				a, err := alerter(p, st, slackFile, log, app)
 				if err != nil {
 					return err
 				}
+				a.Problems = s.Problems
 				s.Alert, s.TestAlert = a.Run, a.Test
 			}
 			if s.Investigator != nil && s.Assessor != nil {

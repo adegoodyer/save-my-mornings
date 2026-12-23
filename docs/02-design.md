@@ -496,7 +496,16 @@ Each message ends with the command that shows more detail, such as `smm explain 
 
 The text of an alert comes partly from advisories and collectors, which strangers could have written. Slack reads formatting in the text it shows in a notification, where `<!channel>` would wake everybody and `<https://…|text>` would hide a link. So that part is escaped. The rest of the message is sent as plain text that Slack shows exactly as written.
 
-Later, you'll also be told when `smm` itself needs attention, such as when a collector goes quiet or the Claude login is about to expire. That's step 2.10.
+You're also told when `smm` itself needs attention, with what to do about it:
+
+| Problem | When it counts |
+| --- | --- |
+| a collector has gone quiet | nothing from it for `collectors.silent_after`, 1 day by default. Uploaded package lists don't count, because they only come with a release |
+| the hourly runs keep failing | 3 in a row, such as when the CVE list can't be reached |
+| Claude isn't answering | the self-test failed twice in a row, which usually means the login has run out or was revoked |
+| a collector is out of date | it runs an older release of `smm` than the server. This one waits for the morning message |
+
+Each problem is sent once when it starts and once when it stops, never in between. It waits during quiet hours, because none of them is worth waking anyone for. `smm server status` lists the open ones under "smm itself", while `/healthz` lists them as `problems`. To find out if the server itself stops, it contacts an outside monitor after each run that finishes, as [ADR 0027](adr/0027-tell-an-outside-monitor-after-each-run.md) explains.
 
 ## Security
 `smm` reads text from the internet that anyone could have written and it knows where your weak spots are. This table lists the main risks and what protects you from each. The last three only apply once there's a server:
@@ -539,6 +548,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Reading from a server | a profile reads either from this machine or from one server, never both | [0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) |
 | Uploads | a package list is sent with a key like a collector's, not the API token | [0025](adr/0025-uploads-use-a-key-like-a-collectors.md) |
 | The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
+| Watching the server | it contacts an outside monitor after each run, which alerts when that stops | [0027](adr/0027-tell-an-outside-monitor-after-each-run.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

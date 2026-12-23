@@ -15,7 +15,8 @@ func TestEverySettingIsUsed(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	set := map[string]string{"claude.config_dir": login, "claude.model": "opus", "claude.parallel": "3", "claude.timeout": "45s", "claude.daily_limit": "7",
 		"find.catch_up": "5d", "fresh_for.sources": "3h", "fresh_for.checks": "50h", "mute.longest": "9d", "keep.runs": "12d", "keep.downloads": "11d",
-		"server.trusted_proxies": "10.0.0.0/8", "alerts.on": "urgent", "alerts.quiet_hours": "23:00-06:00", "alerts.wake_for": "none", "alerts.timezone": "Europe/London"}
+		"server.trusted_proxies": "10.0.0.0/8", "alerts.on": "urgent", "alerts.quiet_hours": "23:00-06:00", "alerts.wake_for": "none", "alerts.timezone": "Europe/London",
+		"collectors.silent_after": "6h", "heartbeat.url": "https://hc-ping.example.com/abc"}
 	for k, v := range set {
 		s, err := config.Find(k)
 		if err != nil {
@@ -51,6 +52,9 @@ func TestEverySettingIsUsed(t *testing.T) {
 		"alerts.quiet_hours": p.Get("alerts.quiet_hours") == "23:00-06:00",
 		"alerts.wake_for":    p.Get("alerts.wake_for") == "none",
 		"alerts.timezone":    p.Get("alerts.timezone") == "Europe/London",
+		// what they do: TestProblemsWithSmmItself and TestTheHeartbeat in internal/server
+		"collectors.silent_after": p.Lasting("collectors.silent_after") == 6*time.Hour,
+		"heartbeat.url":           p.Get("heartbeat.url") == "https://hc-ping.example.com/abc",
 		"server.trusted_proxies": func() bool { // what it does: TestTheClientIsOnlyTakenFromTrustedProxies
 			ps, err := config.Prefixes(p.Get("server.trusted_proxies"))
 			return err == nil && len(ps) == 1 && ps[0].String() == "10.0.0.0/8"

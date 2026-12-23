@@ -178,3 +178,29 @@ func TestUploadingAPackageList(t *testing.T) {
 		t.Errorf("collectors:\n%s", out)
 	}
 }
+
+// smm server status ends with what's wrong with smm itself and what to do about it.
+func TestServerStatusShowsProblemsWithSmmItself(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "server"))
+	must(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	ctx := t.Context()
+	must(t, st.Invite(ctx, "web", "code", noon, noon.Add(time.Hour)))
+	_, err = st.Join(ctx, "code", "key", noon)
+	must(t, err)
+	later := noon.Add(48 * time.Hour)
+	id, err := st.Start(ctx, later, later.Add(-time.Hour))
+	must(t, err)
+	must(t, st.Finish(store.Run{ID: id, Started: later, Since: later.Add(-time.Hour), Finished: later}))
+	const token = "0123456789abcdef0123456789abcdef"
+	s := &server.Server{Store: st, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return later }, Version: "1.2.3",
+		Status: func(ctx context.Context, at time.Time) (any, error) { return Load(ctx, st, 25*time.Hour, at) }}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	t.Setenv("SMM_SERVER", strings.Replace(srv.URL, "127.0.0.1", "localhost", 1))
+	t.Setenv("SMM_SERVER_TOKEN", token)
+	if code, out, errs := typed(t, later, "server", "status"); code != ExitOK || !strings.Contains(out, "smm itself") || !strings.Contains(out, "web hasn't reported since") || !strings.Contains(out, "To fix it: On that machine") {
+		t.Errorf("server status: exit %d\n%s%s", code, out, errs)
+	}
+}

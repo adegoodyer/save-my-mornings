@@ -36,5 +36,6 @@ The table lists every record, in the order the decisions were made:
 | [0024 - A profile reads either from this machine or from a server](0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) | accepted (2026-12-23) | a machine checked both ways would otherwise show twice under two names |
 | [0025 - Package list uploads use a key like a collector's, not the API token](0025-uploads-use-a-key-like-a-collectors.md) | accepted (2026-12-23) | a pipeline that leaks it can only replace its own list |
 | [0026 - Publish the Helm chart as an OCI artifact beside the image](0026-publish-the-chart-as-an-oci-artifact.md) | accepted (2026-12-23) | no chart site to look after, signed the same way as the image |
+| [0027 - Tell an outside monitor after each run instead of waiting to be asked](0027-tell-an-outside-monitor-after-each-run.md) | accepted (2026-12-23) | nothing has to reach into the cluster, while a failing run counts too |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

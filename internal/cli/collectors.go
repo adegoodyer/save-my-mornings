@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/adegoodyer/save-my-mornings/internal/alert"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
@@ -498,6 +499,9 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it isn't known.`,
 			if !s.json && r.do(cmd.Context(), http.MethodGet, "/api/v1/runs/latest", nil, &last) == nil {
 				fmt.Fprintf(app.Out, "\nThe server's last check asked Claude %s. It asked %s in the last 24 hours.\n", questions(last.Asked), questions(last.Day))
 			}
+			if !s.json {
+				showProblems(cmd.Context(), app, r)
+			}
 			return sum.outcome()
 		},
 	}
@@ -595,4 +599,21 @@ In CI, give the file with --file or SMM_COLLECTOR_FILE. Use - to read the list f
 	}
 	cmd.Flags().StringVar(&file, "file", "", "the key's file from smm collector join (default ~/.config/smm/collector.json or $SMM_COLLECTOR_FILE)")
 	return cmd
+}
+
+// showProblems lists what's wrong with smm itself on a server, with what to do about each.
+func showProblems(ctx context.Context, app *App, r remote) {
+	var ps []alert.Problem
+	if r.do(ctx, http.MethodGet, "/api/v1/problems", nil, &ps) != nil || len(ps) == 0 {
+		return
+	}
+	w := &page{out: app.Out, colour: app.Colour}
+	w.line("\n%s", w.paint(bold, "smm itself"))
+	for _, p := range ps {
+		w.line("%s  %s", w.paint(yellow, "!"), clean(p.Title))
+		if p.What != "" {
+			w.wrappedTo("   ", "   ", p.What)
+		}
+		w.wrappedTo("   ", "   ", "To fix it: "+p.Do)
+	}
 }
