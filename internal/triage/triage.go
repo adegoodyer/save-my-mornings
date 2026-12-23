@@ -35,6 +35,7 @@ type Engine struct {
 	Gate     *Gate                         // what every Claude call goes through
 	Tidy     func(time.Time) error         // forgets old downloads
 	Projects []match.Project               // on GitHub, whose advisories are followed
+	Settings *Settings                     // reads settings without asking anyone. Nil when a person decides
 }
 
 // Sources are the public ones. They're asked by CVE number and never learn what's here.
@@ -114,6 +115,8 @@ type Verdict struct {
 	Link string `json:"link,omitempty"` // to the advisory it's about
 	// Settled means that code decided, from the distribution's own words.
 	Settled bool `json:"settled_by_code,omitempty"`
+	// Read are the settings that a server read for it.
+	Read []Read `json:"read,omitempty"`
 
 	group *group
 }
@@ -164,6 +167,7 @@ type group struct {
 	project string // whose software it is, if that's a project that published the advisory
 	request assess.Request
 	checked map[string]bool
+	read    []Read // the settings that were asked for
 }
 
 // Explain checks one CVE on every system.
@@ -549,7 +553,7 @@ func (e Engine) assessGroup(ctx context.Context, g *group, exploit assess.Exploi
 	}
 	parts := g.apart()
 	if len(parts) == 1 || !v.personal(g.facts[0]) {
-		return []Verdict{v}
+		return e.settle(ctx, v, exploit, failed)
 	}
 	// It's safe for a reason of its own, such as a setting. That says nothing about the rest.
 	parts[0].request, parts[0].checked = g.request, g.checked
@@ -618,6 +622,8 @@ func (e Engine) assessOnce(ctx context.Context, groups []*group, exploit assess.
 // holdsFor reports whether a verdict is also true of systems with other versions.
 func (v Verdict) holdsFor(g, other *group) bool {
 	switch {
+	case len(v.Read) > 0:
+		return false // each machine has settings of its own
 	case v.Unlikely:
 		// the same packages are there, so the same one isn't. An option that's off here may be on there
 		return !v.personal(g.facts[0]) && parts(g) == parts(other)
@@ -675,7 +681,7 @@ func (g *group) apart() []*group {
 		k := key(g.facts[i])
 		p := byFacts[k]
 		if p == nil {
-			p = &group{hits: g.hits, checked: map[string]bool{}, request: assess.Request{CVE: g.request.CVE, Documents: g.request.Documents}}
+			p = &group{hits: g.hits, checked: map[string]bool{}, read: g.read, request: assess.Request{CVE: g.request.CVE, Documents: g.request.Documents}}
 			byFacts[k] = p
 			out = append(out, p)
 		}
@@ -765,7 +771,7 @@ var checkName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]{0,60}$`)
 // CanLook gives the setting that would settle a verdict, when smm is able to read it.
 func (v Verdict) CanLook() (collect.Setting, bool) {
 	name, ok := strings.CutPrefix(v.Check, "setting ")
-	if !ok || v.group == nil || v.group.systems[0].Machine == nil || v.group.checked[v.Check] {
+	if !ok || v.group == nil || v.group.systems[0].Machine == nil || v.group.checked[v.Check] || v.group.hasRead(v.Check) {
 		return collect.Setting{}, false
 	}
 	s, err := collect.ParseSetting(name)
@@ -787,19 +793,29 @@ func (r *Report) Swap(old Verdict, other Report) {
 	r.sort()
 }
 
-// Look reads that setting and assesses again.
-func (e Engine) Look(ctx context.Context, v Verdict, exploit assess.Exploit) (Verdict, error) {
-	s, ok := v.CanLook()
-	if !ok {
-		return v, errors.New("there's nothing smm can look at")
+// Look reads that setting on every system the verdict covers and assesses again. Systems with
+// different settings get verdicts of their own.
+func (e Engine) Look(ctx context.Context, v Verdict, exploit assess.Exploit) ([]Verdict, error) {
+	if _, ok := v.CanLook(); !ok {
+		return nil, errors.New("there's nothing smm can look at")
 	}
-	fact, err := e.Reader.Setting(ctx, v.group.systems[0].From, s)
-	if err != nil {
-		return v, err
+	e.Settings = &Settings{only: v.Check}
+	var mu sync.Mutex
+	var failed error
+	after := e.settle(ctx, v, exploit, func(_ *group, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		failed = err
+	})
+	if failed != nil {
+		return nil, failed
 	}
-	v.group.checked[v.Check] = true
-	v.group.request.Facts = append(slices.Clone(v.group.request.Facts), fact)
-	return e.decide(ctx, v.group, exploit)
+	if len(after) == 1 && len(after[0].Read) > 0 {
+		if last := after[0].Read[len(after[0].Read)-1]; last.Error != "" {
+			return nil, errors.New(last.Error)
+		}
+	}
+	return after, nil
 }
 
 // restsOnLibrary reports whether an answer isn't sure because a project's program isn't here,
@@ -818,7 +834,7 @@ func (g *group) verdict(a assess.Assessment, exploit assess.Exploit) Verdict {
 	if exploited := exploit == assess.Likely || exploit == assess.Confirmed; urgency == assess.Urgent && !exploited && onlyPrivate(g.facts) {
 		urgency = assess.Soon // nobody gets woken for what only the network at home can reach
 	}
-	v := Verdict{Verdict: a.Verdict, Urgency: urgency, Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, Unlikely: a.Unlikely, group: g}
+	v := Verdict{Verdict: a.Verdict, Urgency: urgency, Gains: a.Gains, Reason: a.Reason, Fix: a.Fix, Unlikely: a.Unlikely, Read: g.read, group: g}
 	v.Systems = names(g.systems)
 	for _, f := range g.request.Facts {
 		if f.Kind == "package" {
@@ -878,11 +894,9 @@ func (r *Report) sort() {
 }
 
 // Replace puts a new verdict where an old one was.
-func (r *Report) Replace(old, v Verdict) {
-	for i := range r.Verdicts {
-		if r.Verdicts[i].group == old.group && old.group != nil {
-			r.Verdicts[i] = v
-		}
+func (r *Report) Replace(old Verdict, now ...Verdict) {
+	if i := slices.IndexFunc(r.Verdicts, func(v Verdict) bool { return old.group != nil && v.group == old.group }); i >= 0 {
+		r.Verdicts = slices.Replace(r.Verdicts, i, i+1, now...)
 	}
 	r.sort()
 }

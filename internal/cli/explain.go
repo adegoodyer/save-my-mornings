@@ -158,17 +158,19 @@ func offer(cmd *cobra.Command, app *App, engine triage.Engine, r *triage.Report,
 			w.systems(after)
 			continue
 		}
-		for {
+		for waiting := []triage.Verdict{v}; len(waiting) > 0; {
+			v := waiting[0]
+			waiting = waiting[1:]
 			s, ok := v.CanLook()
 			if !ok {
-				break
+				continue
 			}
-			line, there := ask("Check %s's %s setting on %s now? This only reads it. [Y/n] ", clean(s.Program), clean(s.Name), clean(v.Systems[0]))
+			line, there := ask("Check %s's %s setting on %s now? This only reads it. [Y/n] ", clean(s.Program), clean(s.Name), clean(and(v.Systems)))
 			if !there {
 				return nil
 			}
 			if a := strings.ToLower(line); a != "" && a != "y" && a != "yes" {
-				break
+				continue
 			}
 			after, err := engine.Look(cmd.Context(), v, r.Exploit)
 			if err != nil {
@@ -176,12 +178,14 @@ func offer(cmd *cobra.Command, app *App, engine triage.Engine, r *triage.Report,
 					return err
 				}
 				fmt.Fprintf(app.Err, "smm: %v\n", err)
-				break
+				continue
 			}
-			r.Replace(v, after)
+			r.Replace(v, after...)
 			fmt.Fprintln(app.Out)
-			w.verdict(after)
-			v = after
+			for _, a := range after {
+				w.verdict(a)
+			}
+			waiting = append(after, waiting...)
 		}
 	}
 	return nil
@@ -401,4 +405,12 @@ func clean(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// and lists names in a sentence: a, b and c.
+func and(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

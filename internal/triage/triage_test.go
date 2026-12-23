@@ -319,10 +319,10 @@ func TestLook(t *testing.T) {
 		t.Fatalf("it would look at %+v, %t", s, ok)
 	}
 	after, err := e.Look(context.Background(), v, r.Exploit)
-	if err != nil || after.Verdict != assess.Affected {
+	if err != nil || len(after) != 1 || after[0].Verdict != assess.Affected {
 		t.Errorf("got %+v, %v", after, err)
 	}
-	r.Replace(v, after)
+	r.Replace(v, after...)
 	if len(r.Verdicts) != 1 || r.Verdicts[0].Verdict != assess.Affected {
 		t.Errorf("the report still says %+v", r.Verdicts)
 	}

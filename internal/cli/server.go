@@ -209,7 +209,8 @@ func serverEngine(p config.Profile, st *store.Store, web *investigate.Web, data 
 		Sources:  triage.Public(investigate.Builder{Web: web, Search: search, Read: read, Projects: projects}),
 		Searcher: noSuggestions{},
 		Projects: projects,
-		Reader:   server.Reader{Store: st, Now: now},
+		// a collector hears of a question within a minute, so one that takes longer isn't there
+		Reader:   server.Reader{Store: st, Now: now, Wait: 2 * time.Minute},
 		Model:    read,
 		Gate:     gate,
 		Tidy:     web.Tidy,
@@ -223,6 +224,8 @@ func serverEngine(p config.Profile, st *store.Store, web *investigate.Web, data 
 // of its own, so smm explain on the server doesn't share the hourly check's count of questions.
 func serverCheck(p config.Profile, st *store.Store, engine triage.Engine, now func() time.Time) func(context.Context, []config.System) (store.Run, error) {
 	return func(ctx context.Context, systems []config.System) (store.Run, error) {
+		engine := engine
+		engine.Settings = &triage.Settings{} // new each time, as a setting can change
 		c, err := engine.Check(ctx, st, systems, triage.For(p, now()))
 		c.Calls = c.Asked
 		return c.Run, err
@@ -346,24 +349,9 @@ func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, 
 		if len(all) == 0 {
 			return nil, errors.New("no collector has reported to this server yet. To add one: smm server invite <name>")
 		}
-		r, err := engine.Explain(ctx, id, all)
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range slices.Clone(r.Verdicts) {
-			for range 3 { // each answer can raise one more question
-				if _, ok := v.CanLook(); !ok {
-					break
-				}
-				after, err := engine.Look(ctx, v, r.Exploit)
-				if err != nil {
-					break // the verdict stays as it was and says what it was waiting for
-				}
-				r.Replace(v, after)
-				v = after
-			}
-		}
-		return r, nil
+		engine := engine
+		engine.Settings = &triage.Settings{}
+		return engine.Explain(ctx, id, all)
 	}
 }
 

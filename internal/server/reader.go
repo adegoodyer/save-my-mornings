@@ -104,7 +104,7 @@ func (r Reader) Setting(ctx context.Context, s config.System, what collect.Setti
 		select {
 		case <-ctx.Done():
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return assess.Fact{}, fmt.Errorf("%s's collector didn't answer within %s, so %s's settings weren't seen. The next check asks again", s.Name, wait, what.Program)
+				return assess.Fact{}, fmt.Errorf("%s's collector didn't answer within %s, so %s's settings weren't seen. It's asked again once a day", s.Name, wait, what.Program)
 			}
 			return assess.Fact{}, ctx.Err()
 		case <-tick.C:

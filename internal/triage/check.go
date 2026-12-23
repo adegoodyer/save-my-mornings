@@ -363,6 +363,10 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 		have[c.record.CVEMetadata.CVEID] = true
 		out = append(out, c)
 	}
+	for _, c := range k.reread(ctx, have) {
+		have[c.record.CVEMetadata.CVEID] = true
+		out = append(out, c)
+	}
 	// last, so that what's new goes first if there's a limit and it's reached
 	return append(out, k.revisit(ctx, have)...), ctx.Err()
 }
