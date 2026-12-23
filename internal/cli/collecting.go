@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,23 +28,38 @@ type collecting struct {
 	wait               string        // how long the server holds a request for questions
 }
 
-// changes are files that change when packages are installed or removed, plus the kernel's
-// version. A collector reports again as soon as any of them changes.
+// changes are what changes when packages are installed or removed, plus the kernel's version. A
+// collector reports again as soon as any of them changes. A folder counts by the names in it: snaps
+// are watched by /var/lib/snapd/snaps, which has a file for each one installed, because snapd
+// rewrites its state.json whenever it's asked, which the collector's own snap list does.
 var changes = []string{
 	"/var/lib/dpkg/status", "/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages", "/usr/lib/sysimage/rpm/rpmdb.sqlite",
-	"/lib/apk/db/installed", "/var/lib/snapd/state.json", "/proc/sys/kernel/osrelease",
+	"/lib/apk/db/installed", "/var/lib/snapd/snaps/", "/proc/sys/kernel/osrelease",
 }
 
-func fingerprint() string {
+func fingerprint() string { return fingerprintUnder("/") }
+
+// fingerprintUnder is fingerprint with the paths under root, for tests.
+func fingerprintUnder(root string) string {
 	var b strings.Builder
 	for _, f := range changes {
-		if strings.HasPrefix(f, "/proc/") {
-			raw, _ := os.ReadFile(f)
+		path := filepath.Join(root, f)
+		switch {
+		case strings.HasPrefix(f, "/proc/"):
+			raw, _ := os.ReadFile(path)
 			b.Write(raw)
-			continue
-		}
-		if fi, err := os.Stat(f); err == nil {
-			fmt.Fprintf(&b, "%s %d %d\n", f, fi.Size(), fi.ModTime().UnixNano())
+		case strings.HasSuffix(f, "/"):
+			if entries, err := os.ReadDir(path); err == nil {
+				fmt.Fprintf(&b, "%s", f)
+				for _, e := range entries {
+					fmt.Fprintf(&b, " %s", e.Name())
+				}
+				b.WriteString("\n")
+			}
+		default:
+			if fi, err := os.Stat(path); err == nil {
+				fmt.Fprintf(&b, "%s %d %d\n", f, fi.Size(), fi.ModTime().UnixNano())
+			}
 		}
 	}
 	return b.String()
