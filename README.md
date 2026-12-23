@@ -491,7 +491,7 @@ Run `smm <command> --help` for the options each one takes.
 | `smm server status` | show what needs you on the systems the server checks, the same way as `smm status`, plus how many questions the server has asked Claude |
 | **Planned** | |
 | `smm login <server>` | connect the CLI to a server |
-| `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM |
+| `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM, from somewhere a collector can't run such as CI. The [configuration](docs/configuration.md#sending-a-package-list-from-ci) page shows how |
 
 ## Installation
 There are two parts to install. `smm` itself is the command-line tool that does all the work. The plugin for Claude Code is optional and lets you ask questions about what `smm` has found.

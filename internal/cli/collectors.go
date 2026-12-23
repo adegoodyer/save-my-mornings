@@ -17,6 +17,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
 
@@ -42,19 +44,28 @@ func refused(err error) bool {
 }
 
 func (r remote) do(ctx context.Context, method, path string, body, out any) error {
-	var in io.Reader
+	var in []byte
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
-		in = bytes.NewReader(b)
+		in = b
+	}
+	return r.send(ctx, method, path, "application/json", in, out)
+}
+
+// send is do with a body that's already in its final form, such as a package list.
+func (r remote) send(ctx context.Context, method, path, contentType string, body []byte, out any) error {
+	var in io.Reader
+	if body != nil {
+		in = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(r.server, "/")+path, in)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	for k, v := range r.headers {
 		req.Header.Set(k, v)
 	}
@@ -195,6 +206,9 @@ func newCollectors(app *App) *cobra.Command {
 				heard := "not heard from yet"
 				if !c.Seen.IsZero() {
 					heard = "last heard from " + ago(app.now().Sub(c.Seen))
+				}
+				if c.Kind == store.KindUpload {
+					heard = "package list uploaded " + ago(app.now().Sub(c.Reported))
 				}
 				if !c.Removed.IsZero() {
 					heard = "removed " + c.Removed.Local().Format("2 January")
@@ -521,5 +535,64 @@ check its webhook without waiting for a real vulnerability.`,
 		},
 	}
 	f.add(cmd)
+	return cmd
+}
+
+func newUpload(app *App) *cobra.Command {
+	var file string
+	cmd := &cobra.Command{
+		Use:   "upload <package list>",
+		Short: "Send the server a package list, from somewhere a collector can't run",
+		Long: `Send the server a list of the packages in an application, for somewhere a collector can't run,
+such as CI or a serverless function. The list is a CycloneDX document in JSON, which Syft, Trivy
+and cdxgen write. It replaces the last one. The server checks it every hour like any machine.
+
+It uses a key like a collector's, so that it can only replace its own list. Get one once on your
+own machine, then keep the file that smm collector join writes as a secret in CI:
+  smm server invite shop-api
+  smm collector join https://smm.example.com <code> --file shop-api.json
+
+In CI, give the file with --file or SMM_COLLECTOR_FILE. Use - to read the list from standard input.`,
+		Example: `  syft scan ghcr.io/acme/shop-api:2.4.1 -o cyclonedx-json > sbom.json
+  smm upload sbom.json --file shop-api.json`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var raw []byte
+			var err error
+			if args[0] == "-" {
+				raw, err = io.ReadAll(io.LimitReader(app.In, server.MaxReport+1))
+			} else {
+				raw, err = os.ReadFile(args[0])
+			}
+			if err != nil {
+				return err
+			}
+			if len(raw) > server.MaxReport {
+				return errors.New("the package list is over 16 MB, which is more than the server takes")
+			}
+			inv, err := collect.ParseCycloneDX("this list", raw)
+			if err != nil {
+				return fmt.Errorf("%s can't be read: %w", args[0], err)
+			}
+			j, r, err := load(file, &http.Client{Timeout: 2 * time.Minute})
+			if err != nil {
+				return err
+			}
+			if r.headers == nil {
+				r.headers = map[string]string{}
+			}
+			r.headers["X-Smm-Version"] = app.Version
+			var out struct{ Packages int }
+			if err := r.send(cmd.Context(), http.MethodPost, "/collector/v1/upload", "application/vnd.cyclonedx+json", raw, &out); err != nil {
+				return err
+			}
+			fmt.Fprintf(app.Out, "Sent %d packages to %s as %s. It checks them in its next hourly run.\n", out.Packages, j.Server, j.Name)
+			for _, g := range inv.Gaps {
+				fmt.Fprintf(app.Err, "Gap: %s\n", g)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&file, "file", "", "the key's file from smm collector join (default ~/.config/smm/collector.json or $SMM_COLLECTOR_FILE)")
 	return cmd
 }

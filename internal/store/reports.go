@@ -7,25 +7,36 @@ import (
 	"time"
 )
 
-// Report is what a collector last said its machine runs: the output of the machine script.
+// Report is what a collector last said its machine runs: the output of the machine script. Or
+// for an upload, the package list that was sent.
 type Report struct {
 	Collector string
 	At        time.Time
 	Version   string // of the collector
 	Machine   string
+	Kind      string // KindMachine or KindUpload
 }
+
+// The kinds of report.
+const (
+	KindMachine = "machine"
+	KindUpload  = "upload" // a CycloneDX package list
+)
 
 // Report keeps a collector's latest report in place of the one before.
 func (s *Store) Report(ctx context.Context, r Report) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO reports (collector, at, version, machine) VALUES (?, ?, ?, ?)
-		ON CONFLICT (collector) DO UPDATE SET at = excluded.at, version = excluded.version, machine = excluded.machine`,
-		r.Collector, stamp(r.At), r.Version, r.Machine)
+	if r.Kind == "" {
+		r.Kind = KindMachine
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO reports (collector, at, version, machine, kind) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (collector) DO UPDATE SET at = excluded.at, version = excluded.version, machine = excluded.machine, kind = excluded.kind`,
+		r.Collector, stamp(r.At), r.Version, r.Machine, r.Kind)
 	return err
 }
 
 // Reports gives the latest report of every collector that hasn't been removed.
 func (s *Store) Reports(ctx context.Context) ([]Report, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT r.collector, r.at, r.version, r.machine FROM reports r
+	rows, err := s.db.QueryContext(ctx, `SELECT r.collector, r.at, r.version, r.machine, r.kind FROM reports r
 		JOIN collectors c ON c.name = r.collector WHERE c.removed = '' ORDER BY r.collector`)
 	if err != nil {
 		return nil, err
@@ -35,7 +46,7 @@ func (s *Store) Reports(ctx context.Context) ([]Report, error) {
 	for rows.Next() {
 		var r Report
 		var at string
-		if err := rows.Scan(&r.Collector, &at, &r.Version, &r.Machine); err != nil {
+		if err := rows.Scan(&r.Collector, &at, &r.Version, &r.Machine, &r.Kind); err != nil {
 			return nil, err
 		}
 		r.At = parse(at)
@@ -48,7 +59,7 @@ func (s *Store) Reports(ctx context.Context) ([]Report, error) {
 func (s *Store) LatestReport(ctx context.Context, collector string) (Report, error) {
 	r := Report{Collector: collector}
 	var at string
-	err := s.db.QueryRowContext(ctx, "SELECT at, version, machine FROM reports WHERE collector = ?", collector).Scan(&at, &r.Version, &r.Machine)
+	err := s.db.QueryRowContext(ctx, "SELECT at, version, machine, kind FROM reports WHERE collector = ?", collector).Scan(&at, &r.Version, &r.Machine, &r.Kind)
 	r.At = parse(at)
 	return r, err
 }
