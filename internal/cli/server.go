@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/cve"
 	"github.com/adegoodyer/save-my-mornings/internal/investigate"
 	"github.com/adegoodyer/save-my-mornings/internal/match"
 	"github.com/adegoodyer/save-my-mornings/internal/server"
@@ -109,6 +112,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if s.Proxies, err = config.Prefixes(p.Get("server.trusted_proxies")); err != nil {
 				return err
 			}
+			s.History, s.Mute, s.Unmute = serverCommands(st, p, app)
 			if slackFile != "" {
 				a, err := alerter(p, st, slackFile, log, app)
 				if err != nil {
@@ -117,7 +121,11 @@ never told about a system. The assessor weighs one system's facts and can only r
 				s.Alert, s.TestAlert = a.Run, a.Test
 			}
 			if s.Investigator != nil && s.Assessor != nil {
-				s.Check = serverCheck(p, st, web, data, *s.Investigator, *s.Assessor, log, app.now)
+				engine := func() triage.Engine {
+					return serverEngine(p, st, web, data, *s.Investigator, *s.Assessor, log, app.now)
+				}
+				s.Check = serverCheck(p, st, engine(), app.now)
+				s.Explain = serverExplain(engine(), st)
 			}
 			return s.Run(cmd.Context(), listen)
 		},
@@ -179,7 +187,7 @@ func readToken(file string) (string, error) {
 // serverCheck checks the machines that collectors report on, with the same engine as smm check.
 // Claude's questions go to the workers: the investigator searches the web about public records
 // and the assessor, which has no tools, does everything else.
-func serverCheck(p config.Profile, st *store.Store, web *investigate.Web, data string, investigator, assessor server.Remote, log *slog.Logger, now func() time.Time) func(context.Context, []config.System) (store.Run, error) {
+func serverEngine(p config.Profile, st *store.Store, web *investigate.Web, data string, investigator, assessor server.Remote, log *slog.Logger, now func() time.Time) triage.Engine {
 	var projects []match.Project
 	for _, src := range p.Sources {
 		if !src.Off {
@@ -188,7 +196,7 @@ func serverCheck(p config.Profile, st *store.Store, web *investigate.Web, data s
 	}
 	gate := triage.NewGate(p.Int("claude.parallel"))
 	read, search := gate.Through(assessor), gate.Through(investigator)
-	engine := triage.Engine{
+	return triage.Engine{
 		Sources:  triage.Public(investigate.Builder{Web: web, Search: search, Read: read, Projects: projects}),
 		Searcher: noSuggestions{},
 		Projects: projects,
@@ -200,6 +208,11 @@ func serverCheck(p config.Profile, st *store.Store, web *investigate.Web, data s
 		Parallel: p.Int("claude.parallel"),
 		Say:      func(format string, a ...any) { log.Info(fmt.Sprintf(format, a...)) },
 	}
+}
+
+// serverCheck checks the machines that collectors report on. Each call to serverEngine has a gate
+// of its own, so smm explain on the server doesn't share the hourly check's count of questions.
+func serverCheck(p config.Profile, st *store.Store, engine triage.Engine, now func() time.Time) func(context.Context, []config.System) (store.Run, error) {
 	return func(ctx context.Context, systems []config.System) (store.Run, error) {
 		c, err := engine.Check(ctx, st, systems, triage.For(p, now()))
 		c.Calls = c.Asked
@@ -245,4 +258,102 @@ func alerter(p config.Profile, st *store.Store, file string, log *slog.Logger, a
 		set.On = append(set.On, assess.Urgency(u))
 	}
 	return &alert.Alerter{Store: st, Sender: alert.Slack{URL: hook, Client: &http.Client{Timeout: 30 * time.Second}}, Settings: set, Now: app.now, Log: log, Version: app.Version}, nil
+}
+
+// reporting are the machines that report to the server, for smm mute and unmute on a profile that's
+// logged in to it.
+func reporting(ctx context.Context, st *store.Store) (systems, error) {
+	cs, err := st.Collectors(ctx)
+	known := systems{where: "a machine that reports to this server. To see them: smm server collectors"}
+	for _, c := range cs {
+		if c.Removed.IsZero() {
+			known.names = append(known.names, c.Name)
+		}
+	}
+	return known, err
+}
+
+// serverCommands are smm history, mute and unmute for a profile that's logged in to this server.
+// They print here and the output goes back to the machine that asked.
+func serverCommands(st *store.Store, p config.Profile, app *App) (
+	history func(context.Context, string, bool, bool) ([]byte, error),
+	muting func(context.Context, server.MuteRequest) ([]byte, error),
+	unmuting func(context.Context, []string) ([]byte, error),
+) {
+	history = func(ctx context.Context, id string, evidence, asJSON bool) ([]byte, error) {
+		var b bytes.Buffer
+		w := &page{out: &b, evidence: evidence}
+		var err error
+		if id != "" {
+			err = w.story(ctx, st, cve.Tidy(id), asJSON)
+		} else {
+			err = w.history(ctx, st, asJSON)
+		}
+		return b.Bytes(), err
+	}
+	muting = func(ctx context.Context, m server.MuteRequest) ([]byte, error) {
+		known, err := reporting(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		var b bytes.Buffer
+		err = mute(ctx, st, &page{out: &b}, app.now(), p.Lasting("mute.longest"), m.Args, m.Until, m.For, m.Reason, known)
+		return b.Bytes(), err
+	}
+	unmuting = func(ctx context.Context, args []string) ([]byte, error) {
+		known, err := reporting(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		var b bytes.Buffer
+		err = unmute(ctx, st, &page{out: &b}, app.now(), args, known)
+		return b.Bytes(), err
+	}
+	return history, muting, unmuting
+}
+
+// serverExplain is smm explain on the machines that report to the server. Nobody is there to say
+// yes to reading a setting, so it asks the collector straight away, as the hourly check does. Those
+// are the fixed checks, which only read.
+func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, string, []string) (any, error) {
+	return func(ctx context.Context, id string, names []string) (any, error) {
+		reports, err := st.Reports(ctx)
+		if err != nil {
+			return nil, err
+		}
+		have := map[string]bool{}
+		var all []config.System
+		for _, r := range reports {
+			have[r.Collector] = true
+			if len(names) == 0 || slices.Contains(names, r.Collector) {
+				all = append(all, config.System{Name: r.Collector, Collector: r.Collector})
+			}
+		}
+		for _, n := range names {
+			if !have[n] {
+				return nil, fmt.Errorf("%s isn't a machine that reports to this server. To see them: smm server collectors", n)
+			}
+		}
+		if len(all) == 0 {
+			return nil, errors.New("no collector has reported to this server yet. To add one: smm server invite <name>")
+		}
+		r, err := engine.Explain(ctx, id, all)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range slices.Clone(r.Verdicts) {
+			for range 3 { // each answer can raise one more question
+				if _, ok := v.CanLook(); !ok {
+					break
+				}
+				after, err := engine.Look(ctx, v, r.Exploit)
+				if err != nil {
+					break // the verdict stays as it was and says what it was waiting for
+				}
+				r.Replace(v, after)
+				v = after
+			}
+		}
+		return r, nil
+	}
 }

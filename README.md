@@ -405,6 +405,7 @@ Run `smm <command> --help` for the options each one takes.
 | `smm collector join <server> <code>` | join a server, with `smm collector check` to see that its key works |
 | `smm collector run` | report what the machine runs to the server and answer its questions about settings, until stopped. The [configuration](docs/configuration.md#running-a-collector) page shows how to run it as a service |
 | `smm server test-alert` | send a test message to the Slack channel that the server's alerts go to |
+| `smm login <server>` | make a profile read from a server, so that `status`, `history`, `explain`, `mute` and `unmute` use what its collectors report. `smm logout` undoes it. The [configuration](docs/configuration.md#reading-results-from-the-server) page explains |
 | `smm server status` | show what needs you on the systems the server checks, the same way as `smm status`, plus how many questions the server has asked Claude |
 | **Planned** | |
 | `smm login <server>` | connect the CLI to a server |

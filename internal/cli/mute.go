@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/adegoodyer/save-my-mornings/internal/config"
+	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
 
@@ -32,41 +34,23 @@ To see what's muted: smm status --all`,
   smm mute CVE-2031-1001 --until 2031-03-01`,
 		Args: named("smm mute CVE-2031-1001"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if r, ok, err := loggedIn(profile); err != nil {
+				return err
+			} else if ok {
+				var out struct{ Output string }
+				if err := r.do(cmd.Context(), http.MethodPost, "/api/v1/mute", server.MuteRequest{Args: args, Until: until, For: lasting, Reason: reason}, &out); err != nil {
+					return err
+				}
+				fmt.Fprint(app.Out, out.Output)
+				return nil
+			}
 			p, st, err := open(profile)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			now := app.now()
-			end, err := muteUntil(now, until, lasting, p.Lasting("mute.longest"))
-			if err != nil {
-				return err
-			}
-			chosen, err := pick(cmd.Context(), st, p, args)
-			if err != nil {
-				return err
-			}
-			if len(chosen) == 0 {
-				return fmt.Errorf("nothing that's open matches %s. To see what is: smm status --all", strings.Join(args, " on "))
-			}
-			if err := st.Mute(cmd.Context(), chosen, end, strings.TrimSpace(reason), now); err != nil {
-				return err
-			}
-			mutes, err := st.Mutes(cmd.Context(), now)
-			if err != nil {
-				return err
-			}
 			w := &page{out: app.Out, colour: app.Colour}
-			_, set := setAside(chosen, mutes)
-			for _, i := range set {
-				w.line("%s  %s on %s: %s", w.paint(green, "✓"), clean(i.Software), short(i.Systems), few(i.CVEs, 4))
-			}
-			unless := "a fix comes out or it gets worse"
-			if !slices.ContainsFunc(chosen, func(v store.Verdict) bool { return v.Fix == "" }) {
-				unless = "it gets worse. There's already a fix" // so that can't be what it waits for
-			}
-			w.line("Muted until %s, unless %s", day(end), unless)
-			return nil
+			return mute(cmd.Context(), st, w, app.now(), p.Lasting("mute.longest"), args, until, lasting, reason, inSettings(p))
 		},
 	}
 	cmd.Flags().StringVarP(&profile, "profile", "p", "", "which profile in your settings file")
@@ -84,34 +68,22 @@ func newUnmute(app *App) *cobra.Command {
 		Short: "Show something again that was muted",
 		Args:  named("smm unmute CVE-2031-1001"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx := cmd.Context()
+			if r, ok, err := loggedIn(profile); err != nil {
+				return err
+			} else if ok {
+				var out struct{ Output string }
+				if err := r.do(cmd.Context(), http.MethodPost, "/api/v1/unmute", map[string]any{"args": args}, &out); err != nil {
+					return err
+				}
+				fmt.Fprint(app.Out, out.Output)
+				return nil
+			}
 			p, st, err := open(profile)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			chosen, err := pick(ctx, st, p, args)
-			if err != nil {
-				return err
-			}
-			mutes, err := st.Mutes(ctx, app.now())
-			if err != nil {
-				return err
-			}
-			var spots []store.Spot
-			for _, v := range chosen {
-				if s := spot(v); mutes[s].CVE != "" {
-					spots = append(spots, s)
-				}
-			}
-			if len(spots) == 0 {
-				return fmt.Errorf("nothing that's muted matches %s. To see what is: smm status --all", strings.Join(args, " on "))
-			}
-			if err := st.Unmute(ctx, spots); err != nil {
-				return err
-			}
-			fmt.Fprintln(app.Out, "It's shown again. To see it: smm status")
-			return nil
+			return unmute(cmd.Context(), st, &page{out: app.Out}, app.now(), args, inSettings(p))
 		},
 	}
 	cmd.Flags().StringVarP(&profile, "profile", "p", "", "which profile in your settings file")
@@ -131,16 +103,88 @@ func spot(v store.Verdict) store.Spot { return store.Spot{CVE: v.CVE, System: v.
 
 // pick gives the open verdicts about a CVE or a piece of software, on the systems named or on
 // all of them.
-func pick(ctx context.Context, st *store.Store, p config.Profile, args []string) ([]store.Verdict, error) {
+// systems are the names that may follow the CVE or software, with what to call them in an error.
+type systems struct {
+	names []string
+	where string // such as "a system in your settings file"
+}
+
+func inSettings(p config.Profile) systems {
+	s := systems{where: "a system in your settings file. To see them: smm config list"}
+	for _, sys := range p.Systems {
+		s.names = append(s.names, sys.Name)
+	}
+	return s
+}
+
+func pick(ctx context.Context, st *store.Store, known systems, args []string) ([]store.Verdict, error) {
 	for _, a := range args[1:] {
-		if !slices.ContainsFunc(p.Systems, func(s config.System) bool { return s.Name == a }) {
-			return nil, fmt.Errorf("%s isn't a system in your settings file. To see them: smm config list", a)
+		if !slices.Contains(known.names, a) {
+			return nil, fmt.Errorf("%s isn't %s", a, known.where)
 		}
 	}
 	now, err := st.Current(ctx)
 	return slices.DeleteFunc(now, func(v store.Verdict) bool {
 		return !v.Open() || !strings.EqualFold(v.CVE, args[0]) && !strings.EqualFold(v.Software, args[0]) || len(args) > 1 && !slices.Contains(args[1:], v.Source)
 	}), err
+}
+
+// mute is smm mute, here or on a server.
+func mute(ctx context.Context, st *store.Store, w *page, now time.Time, longest time.Duration, args []string, until, lasting, reason string, known systems) error {
+	end, err := muteUntil(now, until, lasting, longest)
+	if err != nil {
+		return err
+	}
+	chosen, err := pick(ctx, st, known, args)
+	if err != nil {
+		return err
+	}
+	if len(chosen) == 0 {
+		return fmt.Errorf("nothing that's open matches %s. To see what is: smm status --all", strings.Join(args, " on "))
+	}
+	if err := st.Mute(ctx, chosen, end, strings.TrimSpace(reason), now); err != nil {
+		return err
+	}
+	mutes, err := st.Mutes(ctx, now)
+	if err != nil {
+		return err
+	}
+	_, set := setAside(chosen, mutes)
+	for _, i := range set {
+		w.line("%s  %s on %s: %s", w.paint(green, "✓"), clean(i.Software), short(i.Systems), few(i.CVEs, 4))
+	}
+	unless := "a fix comes out or it gets worse"
+	if !slices.ContainsFunc(chosen, func(v store.Verdict) bool { return v.Fix == "" }) {
+		unless = "it gets worse. There's already a fix" // so that can't be what it waits for
+	}
+	w.line("Muted until %s, unless %s", day(end), unless)
+	return nil
+}
+
+// unmute is smm unmute, here or on a server.
+func unmute(ctx context.Context, st *store.Store, w *page, now time.Time, args []string, known systems) error {
+	chosen, err := pick(ctx, st, known, args)
+	if err != nil {
+		return err
+	}
+	mutes, err := st.Mutes(ctx, now)
+	if err != nil {
+		return err
+	}
+	var spots []store.Spot
+	for _, v := range chosen {
+		if s := spot(v); mutes[s].CVE != "" {
+			spots = append(spots, s)
+		}
+	}
+	if len(spots) == 0 {
+		return fmt.Errorf("nothing that's muted matches %s. To see what is: smm status --all", strings.Join(args, " on "))
+	}
+	if err := st.Unmute(ctx, spots); err != nil {
+		return err
+	}
+	w.line("It's shown again. To see it: smm status")
+	return nil
 }
 
 func muteUntil(now time.Time, until, lasting string, longest time.Duration) (time.Time, error) {

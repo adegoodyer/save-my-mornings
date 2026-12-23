@@ -66,7 +66,7 @@ func (r remote) do(ctx context.Context, method, path string, body, out any) erro
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20)) // a report or a history can be large
 	if err != nil {
 		return err
 	}
@@ -95,6 +95,12 @@ func (f serverFlags) remote() (remote, error) {
 	server := f.server
 	if server == "" {
 		server = os.Getenv("SMM_SERVER")
+	}
+	if server == "" && f.tokenFile == "" && os.Getenv("SMM_SERVER_TOKEN") == "" {
+		// smm login, for the profile in use
+		if r, ok, err := loggedIn(""); err == nil && ok {
+			return r, nil
+		}
 	}
 	if err := checkServer(server); err != nil {
 		return remote{}, err

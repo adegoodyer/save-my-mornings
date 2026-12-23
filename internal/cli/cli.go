@@ -65,7 +65,7 @@ https://github.com/adegoodyer/save-my-mornings/blob/master/docs/04-roadmap.md`,
 		SilenceUsage:  true,
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	root.AddCommand(newStatus(app), newCheck(app), newExplain(app), newHistory(app), newSources(app), newMute(app), newUnmute(app), newConfig(app), newDoctor(app), newServer(app), newCollector(app), newInstallClaude())
+	root.AddCommand(newStatus(app), newCheck(app), newExplain(app), newHistory(app), newSources(app), newMute(app), newUnmute(app), newConfig(app), newDoctor(app), newServer(app), newCollector(app), newLogin(app), newLogout(app), newInstallClaude())
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetOut(app.Out)
 	root.SetErr(app.Err)

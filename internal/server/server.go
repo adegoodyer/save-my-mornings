@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -61,6 +62,12 @@ type Server struct {
 	// Alert sends what needs a person, after each run and every few minutes so that the morning
 	// message goes when quiet hours end. TestAlert sends a test message. Both are nil without Slack.
 	Alert, TestAlert func(ctx context.Context) error
+	// What smm history, explain, mute and unmute do on a profile that's logged in to this server.
+	// Each is nil until the server has what it needs. The API then says so.
+	History func(ctx context.Context, cve string, evidence, asJSON bool) ([]byte, error)
+	Explain func(ctx context.Context, cve string, systems []string) (any, error)
+	Mute    func(ctx context.Context, m MuteRequest) ([]byte, error)
+	Unmute  func(ctx context.Context, args []string) ([]byte, error)
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)
@@ -215,6 +222,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/selftest", s.api(s.selfTest))
 	mux.HandleFunc("POST /api/v1/invites", s.api(s.invite))
 	mux.HandleFunc("POST /api/v1/alerts/test", s.api(s.testAlert))
+	mux.HandleFunc("GET /api/v1/history", s.api(s.history))
+	mux.HandleFunc("POST /api/v1/explain", s.api(s.explain))
+	mux.HandleFunc("POST /api/v1/mute", s.api(s.mute))
+	mux.HandleFunc("POST /api/v1/unmute", s.api(s.unmute))
 	mux.HandleFunc("GET /api/v1/collectors", s.api(s.collectors))
 	mux.HandleFunc("DELETE /api/v1/collectors/{name}", s.api(s.remove))
 	// collectors: join with a code, then everything else with their key
@@ -421,4 +432,86 @@ func (s *Server) testAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// MuteRequest is smm mute's arguments: what to mute and for how long.
+type MuteRequest struct {
+	Args   []string `json:"args"`
+	Until  string   `json:"until,omitempty"`
+	For    string   `json:"for,omitempty"`
+	Reason string   `json:"reason,omitempty"`
+}
+
+// output is what a command printed, for smm on your own machine to show.
+func output(w http.ResponseWriter, b []byte, err error) {
+	if err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]string{"output": string(b)})
+}
+
+func unavailable(w http.ResponseWriter, what string) {
+	reply(w, http.StatusServiceUnavailable, map[string]string{"error": "the server can't " + what + " yet"})
+}
+
+func (s *Server) history(w http.ResponseWriter, r *http.Request) {
+	if s.History == nil {
+		unavailable(w, "show its history")
+		return
+	}
+	q := r.URL.Query()
+	b, err := s.History(r.Context(), q.Get("cve"), q.Get("evidence") == "1", q.Get("json") == "1")
+	output(w, b, err)
+}
+
+func (s *Server) explain(w http.ResponseWriter, r *http.Request) {
+	if s.Explain == nil {
+		unavailable(w, "explain a CVE without its investigator and assessor. The chart's claude.loginSecret starts them")
+		return
+	}
+	var in struct {
+		CVE     string   `json:"cve"`
+		Systems []string `json:"systems"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil || !isID(cve.Tidy(in.CVE)) {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send a CVE number or a GitHub advisory"})
+		return
+	}
+	report, err := s.Explain(r.Context(), cve.Tidy(in.CVE), in.Systems)
+	if err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, report)
+}
+
+func (s *Server) mute(w http.ResponseWriter, r *http.Request) {
+	if s.Mute == nil {
+		unavailable(w, "mute")
+		return
+	}
+	var in MuteRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil || len(in.Args) == 0 {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send what to mute"})
+		return
+	}
+	b, err := s.Mute(r.Context(), in)
+	output(w, b, err)
+}
+
+func (s *Server) unmute(w http.ResponseWriter, r *http.Request) {
+	if s.Unmute == nil {
+		unavailable(w, "unmute")
+		return
+	}
+	var in struct {
+		Args []string `json:"args"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil || len(in.Args) == 0 {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send what to unmute"})
+		return
+	}
+	b, err := s.Unmute(r.Context(), in.Args)
+	output(w, b, err)
 }

@@ -259,6 +259,38 @@ These are the chart's settings:
 | `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
 | `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
 
+### Reading Results From the Server
+Once collectors report to a server, you can read what it found with the same commands you use for your own checks. `smm login` connects one profile to the server. That profile's `smm status`, `smm history`, `smm explain`, `smm mute` and `smm unmute` then show and change what the server knows, while your other profiles keep checking from your machine. A profile is never both, so that a machine checked both ways doesn't show twice.
+
+To keep your own checks as they are, log in a second profile. Add it to your settings file first, with no systems of its own:
+
+```yaml
+profiles:
+  personal:
+    systems:
+      # your own checks, as before
+  server:
+    systems: []
+```
+
+Then log it in. It asks for the server's API token without showing it, checks it and saves it in a file that only you can read:
+
+```bash
+smm login https://smm.example.com -p server
+```
+
+It should say "Logged in to https://smm.example.com. The server profile now reads from it". If it says the server refused the token, it's the wrong token or the wrong server.
+
+From then on, use `-p server` to read from the server:
+
+```bash
+smm status -p server
+smm explain CVE-2026-1234 -p server
+smm mute curl web-server -p server --for 14d
+```
+
+`smm explain` runs on the server and can take a few minutes, because the server builds a case file and asks the collectors anything it needs. Muting on this profile changes what the server alerts on, so a muted entry also stops its Slack messages. The `smm server` commands, such as `smm server collectors`, use the login of the profile you're using, so they no longer need `SMM_SERVER` and `SMM_SERVER_TOKEN`. To make the profile check from your machine again, run `smm logout -p server`.
+
 ### Alerts in Slack
 The server sends what needs you to one Slack channel: urgent problems straight away and anything marked soon in one message each morning. The [design](02-design.md#alerts-in-slack) explains what's sent and when. It sends through an incoming webhook, which is an address that only posts to the channel you choose. Anyone who has it can post there, so keep it in a Secret.
 
