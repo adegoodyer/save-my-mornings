@@ -282,3 +282,15 @@ func TestSnapsWereLookedFor(t *testing.T) {
 		}
 	}
 }
+
+// In the collector's container the script runs in the machine's root, mounted at SMM_HOST_ROOT.
+func TestTheScriptRunsInTheMachinesRoot(t *testing.T) {
+	t.Setenv("SMM_HOST_ROOT", "/host")
+	if c := here(t.Context()); strings.Join(c.Args, " ") != "chroot /host /bin/sh -s" {
+		t.Errorf("in a container: %q", c.Args)
+	}
+	t.Setenv("SMM_HOST_ROOT", "")
+	if c := here(t.Context()); strings.Join(c.Args, " ") != "sh -s" {
+		t.Errorf("on the machine: %q", c.Args)
+	}
+}

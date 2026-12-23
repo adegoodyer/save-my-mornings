@@ -439,7 +439,7 @@ whenever the collector talks to the server, so the secret isn't copied anywhere.
 	}
 	join.Flags().StringArrayVar(&headers, "header", nil, "a header every request carries, as Name=file:/path or Name=env:VARIABLE")
 
-	var once bool
+	var once, docker bool
 	run := &cobra.Command{
 		Use:   "run",
 		Short: "Report what this machine runs and answer the server's questions, until stopped",
@@ -450,7 +450,11 @@ It only reads and needs no administrator rights. What it sends is the same as sm
 over SSH: names and versions, the kernel and its modules, which programs are running and which
 ports are open, but never their arguments or anything from a settings file beyond the lines asked for.
 
-With --once it reports, answers anything waiting and stops, such as for a timer instead of a service.`,
+With --once it reports, answers anything waiting and stops, such as for a timer instead of a service.
+
+With --docker or SMM_COLLECTOR_DOCKER=true it also reports what's in each running container,
+read through Docker's socket with Syft. Using that socket is as good as being an administrator,
+so it's off unless you turn it on and add the collector's user to the docker group.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, r, err := load(file, &http.Client{Timeout: 2 * time.Minute}) // a held request for questions lasts 50 seconds
@@ -458,6 +462,9 @@ With --once it reports, answers anything waiting and stops, such as for a timer 
 				return err
 			}
 			c := &collecting{remote: r, version: app.Version, say: func(format string, a ...any) { fmt.Fprintf(app.Err, format+"\n", a...) }}
+			if docker || os.Getenv("SMM_COLLECTOR_DOCKER") == "true" {
+				c.docker = &collect.Docker{}
+			}
 			if once {
 				return c.once(cmd.Context())
 			}
@@ -465,6 +472,7 @@ With --once it reports, answers anything waiting and stops, such as for a timer 
 		},
 	}
 	run.Flags().BoolVar(&once, "once", false, "report and answer once, then stop")
+	run.Flags().BoolVar(&docker, "docker", false, "also report the containers on this machine, through Docker's socket (default $SMM_COLLECTOR_DOCKER)")
 	cmd.AddCommand(join, check, run)
 	return cmd
 }

@@ -161,12 +161,22 @@ func (s *Server) check(w http.ResponseWriter, _ *http.Request, c store.Collector
 	reply(w, http.StatusOK, map[string]string{"name": c.Name, "server": s.Version})
 }
 
+// Containers is what a collector found in its machine's containers with --docker: an inventory
+// for each, named as Docker names it, plus what it couldn't read.
+type Containers struct {
+	Containers []collect.Inventory `json:"containers"`
+	Gaps       []string            `json:"gaps,omitempty"`
+}
+
 // MaxReport is the most a collector may send about its machine. A busy server with thousands
 // of packages sends well under 1 MB.
 const MaxReport = 16 << 20
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collector) {
-	var in struct{ Machine, Version string }
+	var in struct {
+		Machine, Version string
+		Docker           *Containers // only with --docker
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxReport)).Decode(&in); err != nil {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "send what the machine script printed, of at most 16 MB"})
 		return
@@ -175,7 +185,16 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collecto
 		reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if err := s.Store.Report(r.Context(), store.Report{Collector: c.Name, At: s.Now(), Version: in.Version, Machine: in.Machine}); err != nil {
+	containers := ""
+	if in.Docker != nil {
+		b, err := json.Marshal(in.Docker)
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		containers = string(b)
+	}
+	if err := s.Store.Report(r.Context(), store.Report{Collector: c.Name, At: s.Now(), Version: in.Version, Machine: in.Machine, Containers: containers}); err != nil {
 		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}

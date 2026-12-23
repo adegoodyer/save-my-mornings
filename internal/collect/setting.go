@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -69,7 +68,7 @@ func (m Machines) Setting(ctx context.Context, host string, s Setting) (assess.F
 	if _, err := ParseSetting(s.Program + " " + s.Name); err != nil {
 		return assess.Fact{}, err
 	}
-	cmd := exec.CommandContext(ctx, "sh", "-s")
+	cmd := here(ctx)
 	if host != "" {
 		var err error
 		if cmd, err = m.ssh(ctx, host, "sh -s"); err != nil {

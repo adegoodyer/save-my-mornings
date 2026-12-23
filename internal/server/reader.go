@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
@@ -51,7 +53,24 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 		return nil, nil, err
 	}
 	m.Name = s.Name
-	return []triage.Found{{From: s, Inventory: m.Inventory, Machine: &m}}, m.Gaps, nil
+	found := []triage.Found{{From: s, Inventory: m.Inventory, Machine: &m}}
+	gaps := m.Gaps
+	if rep.Containers != "" {
+		var cs Containers
+		if err := json.Unmarshal([]byte(rep.Containers), &cs); err != nil {
+			return nil, nil, fmt.Errorf("%s's containers: %w", s.Name, err)
+		}
+		// they're covered now, so the machine's gap about running containers doesn't apply
+		gaps = slices.DeleteFunc(slices.Clone(gaps), func(g string) bool { return strings.Contains(g, "which aren't covered") })
+		for _, c := range cs.Containers {
+			c.Name = s.Name + ": " + c.Name // as a cluster's containers are named
+			found = append(found, triage.Found{From: s, Inventory: c})
+		}
+		for _, g := range cs.Gaps {
+			gaps = append(gaps, s.Name+": "+g)
+		}
+	}
+	return found, gaps, nil
 }
 
 // Setting asks the collector for one setting and waits for its answer.

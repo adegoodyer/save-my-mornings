@@ -2,6 +2,8 @@
 # smm's collector on Alpine. Join first, as the smm user:
 #   su -s /bin/sh smm -c 'smm collector join --file /var/lib/smm/collector.json <server> <code>'
 # then: rc-update add smm-collector && rc-service smm-collector start
+# To report the containers too: export SMM_COLLECTOR_DOCKER=true in /etc/conf.d/smm-collector, which
+# OpenRC reads, add smm to the docker group and install Syft
 
 description="smm collector"
 command="/usr/bin/smm"

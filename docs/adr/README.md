@@ -37,5 +37,6 @@ The table lists every record, in the order the decisions were made:
 | [0025 - Package list uploads use a key like a collector's, not the API token](0025-uploads-use-a-key-like-a-collectors.md) | accepted (2026-12-23) | a pipeline that leaks it can only replace its own list |
 | [0026 - Publish the Helm chart as an OCI artifact beside the image](0026-publish-the-chart-as-an-oci-artifact.md) | accepted (2026-12-23) | no chart site to look after, signed the same way as the image |
 | [0027 - Tell an outside monitor after each run instead of waiting to be asked](0027-tell-an-outside-monitor-after-each-run.md) | accepted (2026-12-23) | nothing has to reach into the cluster, while a failing run counts too |
+| [0028 - Read a machine's containers through Docker's socket, only when asked](0028-read-containers-through-dockers-socket-only-when-asked.md) | accepted (2026-12-23) | the socket is as good as an administrator, so it's off unless you turn it on |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

@@ -2,6 +2,8 @@
 # about settings. Join first, as the smm user:
 #   sudo -u smm smm collector join --file /var/lib/smm/collector.json <server> <code>
 # then: sudo systemctl enable --now smm-collector
+# To report the containers too: SMM_COLLECTOR_DOCKER=true in /etc/default/smm-collector, the smm user in
+# the docker group and Syft installed. Docker's socket is as good as being an administrator
 [Unit]
 Description=smm collector
 Documentation=https://github.com/adegoodyer/save-my-mornings/blob/master/docs/configuration.md#running-a-collector
@@ -13,6 +15,9 @@ ConditionPathExists=/var/lib/smm/collector.json
 User=smm
 Group=smm
 Environment=SMM_COLLECTOR_FILE=/var/lib/smm/collector.json
+# Syft's cache: the rest of the filesystem is read-only for the collector
+Environment=XDG_CACHE_HOME=/tmp
+EnvironmentFile=-/etc/default/smm-collector
 ExecStart=/usr/bin/smm collector run
 Restart=on-failure
 RestartSec=60

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
@@ -107,6 +109,7 @@ func TestACollectorReportsFromTheCommandLine(t *testing.T) {
 type fakeServer struct {
 	mu        sync.Mutex
 	reports   int
+	report    []byte // the last one
 	answered  []string
 	questions []store.Question
 	gone      bool
@@ -123,6 +126,7 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/collector/v1/report":
 		f.reports++
+		f.report, _ = io.ReadAll(r.Body)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	case r.URL.Path == "/collector/v1/questions":
 		qs := f.questions
@@ -212,5 +216,41 @@ func TestTheFingerprintFollowsPackagesNotSnapdsState(t *testing.T) {
 	write("proc/sys/kernel/osrelease", "6.8.0-156-generic\n")
 	if fingerprintUnder(root) == after {
 		t.Error("a new kernel didn't count")
+	}
+}
+
+// With --docker the report carries the containers, read through Docker's socket.
+func TestAReportWithDocker(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "docker.sock")
+	l, err := net.Listen("unix", sock)
+	must(t, err)
+	docker := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"Id":"aaa","Names":["/kuma"],"Image":"louislam/uptime-kuma:2.0.2","ImageID":"sha256:img1","Ports":[]}]`))
+	})}
+	go func() { _ = docker.Serve(l) }()
+	t.Cleanup(func() { _ = docker.Close() })
+	abs, _ := filepath.Abs("../collect/testdata/nginx.json")
+	syft := filepath.Join(t.TempDir(), "syft")
+	must(t, os.WriteFile(syft, []byte("#!/bin/sh\ncat '"+abs+"'\n"), 0o700))
+
+	f := &fakeServer{}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	c := &collecting{
+		remote: remote{server: srv.URL, token: "k", client: srv.Client()}, version: "1.2.3", wait: "0s",
+		say:      func(string, ...any) {},
+		snapshot: func(context.Context) (string, error) { return "@@end\n", nil },
+		docker:   &collect.Docker{Socket: sock, Syft: collect.Syft{Command: syft}},
+	}
+	must(t, c.once(t.Context()))
+	var got struct {
+		Docker struct {
+			Containers []struct{ Name string }
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := json.Unmarshal(f.report, &got); err != nil || len(got.Docker.Containers) != 1 || got.Docker.Containers[0].Name != "kuma" {
+		t.Errorf("the report: %s, %v", f.report, err)
 	}
 }

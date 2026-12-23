@@ -22,10 +22,16 @@ var settings = []string{
 // Image reads a container image, from the local container engine or its registry, with the
 // registry login already on the machine.
 func (s Syft) Image(ctx context.Context, ref string) (Inventory, error) {
-	if strings.HasPrefix(ref, "-") {
-		return Inventory{}, fmt.Errorf("%q isn't an image", ref)
+	return s.image(ctx, ref, ref)
+}
+
+// image scans source, which is ref or where to find it, such as docker:<image ID> for one that's
+// already on this machine.
+func (s Syft) image(ctx context.Context, source, ref string) (Inventory, error) {
+	if strings.HasPrefix(source, "-") {
+		return Inventory{}, fmt.Errorf("%q isn't an image", source)
 	}
-	r, err := s.scan(ctx, ref)
+	r, err := s.scan(ctx, source)
 	if err != nil {
 		return Inventory{}, err
 	}

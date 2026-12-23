@@ -12,6 +12,7 @@ import (
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/server"
 	"github.com/adegoodyer/save-my-mornings/internal/store"
 )
 
@@ -23,6 +24,7 @@ type collecting struct {
 	machine collect.Machines
 	// snapshot reads the machine: the machine script, unless a test says otherwise
 	snapshot func(context.Context) (string, error)
+	docker   *collect.Docker // the containers too, with --docker
 
 	every, look, retry time.Duration // tests make them short
 	wait               string        // how long the server holds a request for questions
@@ -74,7 +76,20 @@ func (c *collecting) report(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := c.remote.do(ctx, http.MethodPost, "/collector/v1/report", map[string]string{"machine": snap, "version": c.version}, nil); err != nil {
+	body := map[string]any{"machine": snap, "version": c.version}
+	if c.docker != nil {
+		cs := server.Containers{}
+		invs, gaps, err := c.docker.Containers(ctx)
+		if err != nil {
+			gaps = append(gaps, err.Error())
+		}
+		cs.Containers, cs.Gaps = invs, gaps
+		if cs.Containers == nil {
+			cs.Containers = []collect.Inventory{}
+		}
+		body["docker"] = cs
+	}
+	if err := c.remote.do(ctx, http.MethodPost, "/collector/v1/report", body, nil); err != nil {
 		return err
 	}
 	c.say("reported this machine to %s", c.remote.server)
@@ -138,7 +153,11 @@ func (c *collecting) run(ctx context.Context) error {
 	tick := time.NewTicker(look)
 	defer tick.Stop()
 	for {
-		if fp := fingerprint(); fp != seen || time.Since(last) >= every {
+		fp := fingerprint()
+		if c.docker != nil {
+			fp += c.docker.Fingerprint(ctx)
+		}
+		if fp != seen || time.Since(last) >= every {
 			err := c.report(ctx)
 			switch {
 			case refused(err):
