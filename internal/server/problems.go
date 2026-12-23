@@ -81,6 +81,14 @@ func (s *Server) Problems(ctx context.Context) ([]alert.Problem, error) {
 			Since: runs[FailedRuns-1].Started,
 		})
 	}
+	if s.BadHeartbeat {
+		out = append(out, alert.Problem{
+			Key:   "heartbeat",
+			Title: "the heartbeat address isn't usable, so the outside monitor isn't told",
+			What:  "heartbeat.url is set but isn't an address starting with https://, so the server runs without a heartbeat.",
+			Do:    "Set heartbeat.url to the monitor's https address, such as an Uptime Kuma push URL. With the chart it comes from the Secret that heartbeat.existingSecret names, under the key url.",
+		})
+	}
 	s.mu.Lock()
 	fails, t := s.testFails, s.test
 	s.mu.Unlock()
@@ -125,6 +133,20 @@ func (s *Server) problems(w http.ResponseWriter, r *http.Request) {
 		ps = []alert.Problem{}
 	}
 	reply(w, http.StatusOK, ps)
+}
+
+// HeartbeatURL reads heartbeat.url, which is none or an https address. It never says what the value is,
+// because it usually holds a token.
+func HeartbeatURL(v string) (address string, ok bool) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "none" {
+		return "", true
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "https" || u.Host == "" || strings.ContainsAny(v, " \n\t") {
+		return "", false
+	}
+	return v, true
 }
 
 // beat contacts the outside monitor after a run that finished. The address usually holds a

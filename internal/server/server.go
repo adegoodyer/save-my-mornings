@@ -72,6 +72,9 @@ type Server struct {
 	// Heartbeat is an address to contact after each run that finished, for an outside monitor.
 	SilentAfter time.Duration
 	Heartbeat   string
+	// BadHeartbeat means heartbeat.url was set to something that isn't an https address, so no
+	// heartbeat is sent and it's raised as a problem instead of stopping the server.
+	BadHeartbeat bool
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)

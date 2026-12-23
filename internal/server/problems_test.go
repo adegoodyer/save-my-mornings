@@ -128,3 +128,23 @@ func TestTheHeartbeat(t *testing.T) {
 		t.Errorf("an unreachable heartbeat: %s", logs.String())
 	}
 }
+
+func TestABadHeartbeatAddressIsAProblemNotAStop(t *testing.T) {
+	terraformNoise := "Initializing HCP Terraform...\n\nHCP Terraform has been successfully initialized!\nnull"
+	for v, want := range map[string]bool{
+		"none": true, "": true, "https://status.example.com/api/push/abc?status=up": true,
+		terraformNoise: false, "http://status.example.com/api/push/abc": false, "status.example.com/api/push/abc": false,
+		"https://status.example.com/api/push/abc\nnull": false,
+	} {
+		if _, ok := HeartbeatURL(v); ok != want {
+			t.Errorf("HeartbeatURL(%q) = %v", v, ok)
+		}
+	}
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.BadHeartbeat = true
+	ps, err := s.Problems(t.Context())
+	if err != nil || len(ps) != 1 || ps[0].Key != "heartbeat" || !strings.Contains(ps[0].Do, "heartbeat.existingSecret") {
+		t.Errorf("problems: %+v, %v", ps, err)
+	}
+}

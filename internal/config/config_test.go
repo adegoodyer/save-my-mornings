@@ -302,3 +302,12 @@ func TestPrefixes(t *testing.T) {
 		t.Error("a name isn't an address")
 	}
 }
+
+// A wrong heartbeat address mustn't stop smm from reading its settings: the server raises it.
+func TestAWrongHeartbeatAddressStillLoads(t *testing.T) {
+	t.Setenv("SMM_HEARTBEAT_URL", "Initializing HCP Terraform...\nnull")
+	p, err := Load(filepath.Join(t.TempDir(), "none.yaml"), "")
+	if err != nil || !strings.HasPrefix(p.Get("heartbeat.url"), "Initializing") {
+		t.Errorf("got %v", err)
+	}
+}

@@ -114,8 +114,11 @@ never told about a system. The assessor weighs one system's facts and can only r
 				return err
 			}
 			s.SilentAfter = p.Lasting("collectors.silent_after")
-			if h := p.Get("heartbeat.url"); h != "none" {
+			if h, ok := server.HeartbeatURL(p.Get("heartbeat.url")); ok {
 				s.Heartbeat = h
+			} else {
+				s.BadHeartbeat = true
+				log.Error("heartbeat.url isn't an address starting with https://, so no heartbeat is sent. smm server status shows what to do")
 			}
 			s.History, s.Mute, s.Unmute = serverCommands(st, p, app)
 			if slackFile != "" {

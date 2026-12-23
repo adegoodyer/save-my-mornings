@@ -504,6 +504,7 @@ You're also told when `smm` itself needs attention, with what to do about it:
 | the hourly runs keep failing | 3 in a row, such as when the CVE list can't be reached |
 | Claude isn't answering | the self-test failed twice in a row, which usually means the login has run out or was revoked |
 | a collector is out of date | it runs an older release of `smm` than the server. This one waits for the morning message |
+| the heartbeat address isn't usable | `heartbeat.url` is set but isn't an `https://` address. The server carries on without a heartbeat instead of stopping, because the address usually holds a token and a mistake in it shouldn't take the server down |
 
 Each problem is sent once when it starts and once when it stops, never in between. It waits during quiet hours, because none of them is worth waking anyone for. `smm server status` lists the open ones under "smm itself", while `/healthz` lists them as `problems`. To find out if the server itself stops, it contacts an outside monitor after each run that finishes, as [ADR 0027](adr/0027-tell-an-outside-monitor-after-each-run.md) explains.
 
