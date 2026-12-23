@@ -297,7 +297,7 @@ def triage():
 def workflows():
     s = SVG(880, 436, "Five workflows: a daily check with smm check and smm status, confirming a fix with smm explain, "
                       "hiding something with no fix yet with smm mute, looking up one CVE with smm explain "
-                      "and, once the server is built, continuous monitoring with Slack alerts",
+                      "and a server that checks every hour and sends Slack alerts, read with smm status -p server",
             "Ways to use smm", (("hi", "a command you run"), ("card", "what happens or what you do")))
     lanes = (("Daily check", "every morning", (("smm check", "finds what's new"), ("smm status", "what needs you"),
                                                ("smm explain CVE", "shows the evidence"), ("Fix", "patch or mitigate"))),
@@ -307,8 +307,8 @@ def workflows():
                                                 ("smm mute CVE", "hides it"), ("It comes back", "when there's a fix"))),
              ("One CVE", "from the news", (("smm explain CVE", "any published CVE"), ("Inconclusive?", "smm offers to look"),
                                            ("Verdict", "evidence and fix"), ("Fix", "patch or mitigate"))),
-             ("Continuous", "planned", (("Match found", "server checks hourly"), ("Slack alert", "if action is needed"),
-                                        ("smm explain CVE", "shows the evidence"), ("Fix", "a collector confirms it"))))
+             ("With a server", "every hour", (("Collector", "reports a machine"), ("Server", "checks every hour"),
+                                              ("Slack alert", "urgent, or each morning"), ("smm status", "with -p server"))))
     for r, (name, where, steps) in enumerate(lanes):
         y = 24 + r * 80
         s.text(24, y + 31, name, "t h")

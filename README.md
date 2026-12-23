@@ -30,7 +30,7 @@
   - [When There's No Fix Yet](#when-theres-no-fix-yet)
   - [When You Read About a Vulnerability](#when-you-read-about-a-vulnerability)
   - [Asking in Claude Code](#asking-in-claude-code)
-  - [Continuous Monitoring](#continuous-monitoring)
+  - [Continuous Monitoring With a Server](#continuous-monitoring-with-a-server)
 - [Commands](#commands)
 - [Installation](#installation)
   - [Installing smm](#installing-smm)
@@ -207,7 +207,7 @@ These are the usual ways to use `smm`. The first is the one to do every day and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workflows-dark.svg">
-  <img alt="Five workflows: a daily check with smm check and smm status, confirming a fix with smm explain, hiding something with no fix yet with smm mute, looking up one CVE with smm explain and, once the server is built, continuous monitoring with Slack alerts" src="docs/images/workflows-light.svg">
+  <img alt="Five workflows: a daily check with smm check and smm status, confirming a fix with smm explain, hiding something with no fix yet with smm mute, looking up one CVE with smm explain and a server that checks every hour and sends Slack alerts, read with smm status -p server" src="docs/images/workflows-light.svg">
 </picture>
 
 ### Every Day
@@ -380,8 +380,90 @@ smm explain CVE-2026-109618 ssh:web1 php:8.2-fpm ./my-app
 ### Asking in Claude Code
 With [the plugin](#installing-the-claude-code-plugin) you can ask about the results in plain English instead, such as "which vulnerabilities should I fix first?" or "why is nginx marked urgent?".
 
-### Continuous Monitoring
-This one isn't available yet because it needs the [planned server](docs/04-roadmap.md#phase-2---server-and-collectors). It will check every hour and send a Slack message when you need to do something, so you won't have to run anything yourself.
+### Continuous Monitoring With a Server
+Once you run the [server](docs/configuration.md#server-settings) with collectors on your machines, it checks them every hour by itself and sends a Slack message when you need to do something. Urgent problems come straight away, while anything that can wait a little comes in one message each morning. The configuration page explains how to [run a collector](docs/configuration.md#running-a-collector) and how to [set up Slack](docs/configuration.md#alerts-in-slack).
+
+To read and change what the server found, connect a profile to it with `smm login`. The samples below come from a test server with one collector, a Debian 13 container called `web-server` with curl, sudo, vim and OpenSSL installed. Your other profiles keep checking from your machine. So add a profile for the server to your settings file with no systems of its own, then log it in. It asks for the server's API token without showing it:
+
+```text
+$ smm login https://smm.example.com -p server
+Logged in to https://smm.example.com. The server profile now reads from it: smm status -p server
+```
+
+The same commands as before then work on what the server knows when you add `-p server`. `smm status` shows what needs you:
+
+```text
+$ smm status -p server --all
+✓  Nothing needs you
+
+✗  apparmor  affected
+   web-server
+   CVE-2026-156668: AppArmor libapparmor before 6.0.0-alpha3 writes one byte past a heap buffer in
+   aa_query_link_path_len() (off-by-one)
+   libapparmor1 4.1.0-1 is inside the affected range, and the vendor says the fix isn't backported
+   to 4.x. No Debian fix was found. Exploitation is local and needs a program that calls
+   aa_query_link_path_len().
+   Fix: Watch for a Debian security update of the apparmor source package and install it when released.
+   Until then, limit local access.
+
+✗  openssl  affected
+   web-server
+   CVE-2026-120664: Quadratic RFC 3779 Path Validation Cost on Non-Canonical IPAddrBlocks
+   Extensions
+   Debian 13 libssl3t64 3.5.10-1~deb13u1 is in the affected range (below 3.5.11), and Debian lists
+   it as affected with no fix yet. Exploitation also needs an application whose verify callback
+   accepts all errors, and the impact is only CPU denial of service.
+   Fix: Update openssl and libssl3t64 when Debian releases a fixed version (3.5.11 or later). None is
+   available yet.
+
+Checked just now: 1 of 1 systems
+```
+
+Neither entry needs you yet, so the plain `smm status -p server` only says "Nothing needs you". `--all` shows them, with the reason and the fix as usual. The server would have sent neither to Slack, because both can wait.
+
+`smm explain` runs on the server, which builds a case file and asks the collectors anything it needs, so it takes a minute or two:
+
+```text
+$ smm explain CVE-2026-120664 -p server
+· asking https://smm.example.com, which can take a few minutes
+CVE-2026-120664: Quadratic RFC 3779 Path Validation Cost on Non-Canonical IPAddrBlocks Extensions
+Published 2026-12-22. No exploit known
+
+✗  web-server  affected
+   Debian's libssl3t64 3.5.10 is in the affected range (3.5.0 up to, not including 3.5.11). Debian
+   lists it as affected with no fix yet. Whether an application uses a verify callback that accepts
+   all errors, which the bug needs, isn't known, so no condition is ruled out.
+   Fix: No Debian fix yet (postponed). Update openssl and libssl3t64 to 3.5.11 or a Debian build with
+   the fix when it is released. Until then, make sure no application's verify callback accepts all
+   errors.
+
+Checked 1 of 1 systems
+Gap: web-server: the kernel's list of modules couldn't be read, so only loaded ones are known
+```
+
+`smm mute` changes what the server alerts on, so a muted entry also stops its Slack messages until it changes:
+
+```text
+$ smm mute openssl -p server --for 14d --reason "waiting for Debian's update"
+✓  openssl on web-server: CVE-2026-120664
+Muted until 6 January 2027, unless a fix comes out or it gets worse
+```
+
+`smm history` shows what the server decided and when:
+
+```text
+$ smm history CVE-2026-120664 -p server
+CVE-2026-120664: Quadratic RFC 3779 Path Validation Cost on Non-Canonical IPAddrBlocks Extensions
+
+2026-12-22        published
+2026-12-23 14:27  affected  web-server
+                  Debian 13 libssl3t64 3.5.10-1~deb13u1 is in the affected range (below 3.5.11),
+                  and Debian lists it as affected with no fix yet. Exploitation also needs an
+                  application whose verify callback accepts all errors, and the impact is only CPU
+                  denial of service.
+```
+
+To check that Slack messages arrive, `smm server test-alert` sends a message headed "smm: a test message" to the channel. `smm server collectors` lists the machines that report and when each was last heard from.
 
 The [walkthrough](docs/walkthrough.md) explains what happens behind these commands, following one vulnerability from the day it's published until it's fixed.
 
