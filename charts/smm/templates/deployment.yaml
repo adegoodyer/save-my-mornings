@@ -40,6 +40,9 @@ spec:
             {{- if .Values.token.existingSecret }}
             - --token-file=/run/secrets/smm/token
             {{- end }}
+            {{- if .Values.slack.webhookSecret }}
+            - --slack-webhook-file=/run/secrets/smm-slack/webhook
+            {{- end }}
             {{- if include "smm.claude" . }}
             - --internal-token-file=/run/secrets/smm-internal/token
             - --investigator=http://{{ include "smm.name" . }}-investigator:8080
@@ -76,6 +79,9 @@ spec:
             {{- if include "smm.claude" . }}
             - {name: internal, mountPath: /run/secrets/smm-internal, readOnly: true}
             {{- end }}
+            {{- if .Values.slack.webhookSecret }}
+            - {name: slack, mountPath: /run/secrets/smm-slack, readOnly: true}
+            {{- end }}
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -87,6 +93,12 @@ spec:
           secret:
             secretName: {{ .Values.token.existingSecret }}
             items: [{key: {{ .Values.token.key }}, path: token}]
+        {{- end }}
+        {{- if .Values.slack.webhookSecret }}
+        - name: slack
+          secret:
+            secretName: {{ .Values.slack.webhookSecret }}
+            items: [{key: {{ .Values.slack.key }}, path: webhook}]
         {{- end }}
         {{- if include "smm.claude" . }}
         - name: internal

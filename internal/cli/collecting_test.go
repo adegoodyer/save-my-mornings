@@ -95,6 +95,9 @@ func TestACollectorReportsFromTheCommandLine(t *testing.T) {
 	if code, out, errs := typed(t, noon, "server", "status"); code != ExitOK || !strings.Contains(out, "The server's last check asked Claude 0 questions. It asked 0 questions in the last 24 hours.") {
 		t.Errorf("server status: exit %d, %s%s", code, out, errs)
 	}
+	if code, _, errs := typed(t, noon, "server", "test-alert"); code != ExitError || !strings.Contains(errs, "no Slack webhook") {
+		t.Errorf("test-alert without Slack: exit %d, %s", code, errs)
+	}
 	if code, out, _ := typed(t, noon, "server", "status", "--json"); code != ExitOK || !json.Valid([]byte(out)) {
 		t.Errorf("server status --json: exit %d, %s", code, out)
 	}

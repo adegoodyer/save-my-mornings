@@ -493,3 +493,27 @@ func questions(n int) string {
 	}
 	return fmt.Sprintf("%d questions", n)
 }
+
+func newTestAlert(app *App) *cobra.Command {
+	var f serverFlags
+	cmd := &cobra.Command{
+		Use:   "test-alert",
+		Short: "Send a test message to the server's Slack channel",
+		Long: `Send a message that says it's a test to the Slack channel that the server's alerts go to, to
+check its webhook without waiting for a real vulnerability.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			r, err := f.remote()
+			if err != nil {
+				return err
+			}
+			if err := r.do(cmd.Context(), http.MethodPost, "/api/v1/alerts/test", nil, nil); err != nil {
+				return err
+			}
+			fmt.Fprintln(app.Out, "Sent. It should be in the server's Slack channel now.")
+			return nil
+		},
+	}
+	f.add(cmd)
+	return cmd
+}

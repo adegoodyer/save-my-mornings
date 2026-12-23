@@ -240,3 +240,41 @@ func TestTheFirstRunWaitsForWorkersOnTheSameVersion(t *testing.T) {
 		t.Errorf("it should go ahead once WorkersFor has passed, but waited %s", waited)
 	}
 }
+
+func TestAlertsAfterEachRunAndTheirTest(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	h := s.Handler()
+	if code, _ := call(t, h, "POST", "/api/v1/alerts/test", s.Token, nil); code != http.StatusServiceUnavailable {
+		t.Errorf("a test without Slack: %d", code)
+	}
+	var mu sync.Mutex
+	tests, alerts := 0, make(chan struct{}, 4)
+	s.TestAlert = func(context.Context) error { mu.Lock(); tests++; mu.Unlock(); return nil }
+	s.Alert = func(context.Context) error { alerts <- struct{}{}; return nil }
+	if code, _ := call(t, h, "POST", "/api/v1/alerts/test", s.Token, nil); code != http.StatusOK || tests != 1 {
+		t.Errorf("a test: %d, sent %d", code, tests)
+	}
+	if code, _ := call(t, h, "POST", "/api/v1/alerts/test", "", nil); code != http.StatusUnauthorized {
+		t.Errorf("a test without the token: %d", code)
+	}
+	s.TestAlert = func(context.Context) error { return fmt.Errorf("slack answered 403 Forbidden: invalid_token") }
+	if code, body := call(t, h, "POST", "/api/v1/alerts/test", s.Token, nil); code != http.StatusBadGateway || !strings.Contains(body["error"].(string), "invalid_token") {
+		t.Errorf("a failed test: %d, %v", code, body)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, "127.0.0.1:0") }()
+	select {
+	case <-alerts:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no alerts after the first run")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("run: %v", err)
+	}
+}

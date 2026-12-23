@@ -32,5 +32,6 @@ The table lists every record, in the order the decisions were made:
 | [0020 - Follow the advisories of GitHub projects, each one approved by you](0020-follow-the-advisories-of-github-projects-you-approve.md) | accepted (2026-12-20) | about half of a year's advisories never got a CVE number |
 | [0021 - Read a few named settings of well-known programs in a cluster](0021-read-a-few-settings-from-clusters.md) | accepted (2026-12-20) | many vulnerabilities depend on an optional feature being on |
 | [0022 - The server runs Claude Code with its owner's own login](0022-server-runs-claude-code-with-the-owners-own-login.md) | accepted (2026-12-21) | the way Anthropic documents for scripts, for one person's own systems |
+| [0023 - Send alerts through a Slack incoming webhook](0023-send-alerts-through-a-slack-incoming-webhook.md) | accepted (2026-12-23) | it only needs to post to one channel, while outside text goes as plain text |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

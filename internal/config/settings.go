@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata" // the time zones, as the server's image has none
 )
 
 // Setting is one that can be changed. Everything about it is here: smm config list, the check
@@ -33,7 +34,84 @@ var Settings = []Setting{
 	{"mute.longest", "90d", "the longest that smm mute can hide something", atLeast(24 * time.Hour)},
 	{"keep.runs", "90d", "what each check did and when", atLeast(24 * time.Hour)},
 	{"keep.downloads", "30d", "copies of public pages", atLeast(24 * time.Hour)},
+	{"alerts.on", "urgent, soon", "for smm server: which urgencies are sent to Slack", urgencies},
+	{"alerts.quiet_hours", "22:00-07:00", "for smm server: when messages wait, as from-until. The morning message goes when they end", hours},
+	{"alerts.wake_for", "urgent", "for smm server: what is still sent during quiet hours: urgent or none", wakeFor},
+	{"alerts.timezone", "UTC", "for smm server: the time zone of the quiet hours, such as Europe/London", timezone},
 	{"server.trusted_proxies", "none", "for smm server: the proxies in front of it, such as 10.0.0.0/8, whose X-Forwarded-For header it believes", orNone(prefixes)},
+}
+
+// Urgencies reads a list such as "urgent, soon". None is empty.
+func Urgencies(v string) ([]string, error) {
+	if strings.TrimSpace(v) == "none" {
+		return nil, nil
+	}
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		if part != "urgent" && part != "soon" {
+			return nil, fmt.Errorf("%q isn't urgent or soon", part)
+		}
+		if !slices.Contains(out, part) {
+			out = append(out, part)
+		}
+	}
+	return out, nil
+}
+
+func urgencies(v string) error {
+	_, err := Urgencies(v)
+	if err != nil {
+		return fmt.Errorf("%w. Give urgent, soon or both. For nothing, give none", err)
+	}
+	return nil
+}
+
+func wakeFor(v string) error {
+	if v = strings.TrimSpace(v); v != "urgent" && v != "none" {
+		return errors.New("has to be urgent or none. What's marked soon always waits for the morning message")
+	}
+	return nil
+}
+
+// Hours reads quiet hours such as "22:00-07:00" as minutes after midnight. None gives ok false.
+func Hours(v string) (from, until int, ok bool, err error) {
+	if strings.TrimSpace(v) == "none" {
+		return 0, 0, false, nil
+	}
+	a, b, found := strings.Cut(strings.TrimSpace(v), "-")
+	if !found {
+		return 0, 0, false, errors.New("has to be from-until, such as 22:00-07:00. For none, give none")
+	}
+	minutes := func(s string) (int, error) {
+		t, err := time.Parse("15:04", strings.TrimSpace(s))
+		if err != nil {
+			return 0, fmt.Errorf("%q isn't a time such as 07:00", s)
+		}
+		return t.Hour()*60 + t.Minute(), nil
+	}
+	if from, err = minutes(a); err != nil {
+		return 0, 0, false, err
+	}
+	if until, err = minutes(b); err != nil {
+		return 0, 0, false, err
+	}
+	if from == until {
+		return 0, 0, false, errors.New("starts and ends at the same time. For none, give none")
+	}
+	return from, until, true, nil
+}
+
+func hours(v string) error {
+	_, _, _, err := Hours(v)
+	return err
+}
+
+func timezone(v string) error {
+	if _, err := time.LoadLocation(v); err != nil || v == "" || v == "Local" {
+		return errors.New("isn't a time zone such as UTC or Europe/London")
+	}
+	return nil
 }
 
 func prefixes(v string) error {

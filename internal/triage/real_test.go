@@ -15,7 +15,7 @@ func TestEverySettingIsUsed(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	set := map[string]string{"claude.config_dir": login, "claude.model": "opus", "claude.parallel": "3", "claude.timeout": "45s", "claude.daily_limit": "7",
 		"find.catch_up": "5d", "fresh_for.sources": "3h", "fresh_for.checks": "50h", "mute.longest": "9d", "keep.runs": "12d", "keep.downloads": "11d",
-		"server.trusted_proxies": "10.0.0.0/8"}
+		"server.trusted_proxies": "10.0.0.0/8", "alerts.on": "urgent", "alerts.quiet_hours": "23:00-06:00", "alerts.wake_for": "none", "alerts.timezone": "Europe/London"}
 	for k, v := range set {
 		s, err := config.Find(k)
 		if err != nil {
@@ -46,6 +46,11 @@ func TestEverySettingIsUsed(t *testing.T) {
 		"keep.downloads":     web.Keep == 11*day24,
 		"fresh_for.checks":   p.Lasting("fresh_for.checks") == 50*time.Hour, // what it does: TestStatusWithNothingOpen
 		"mute.longest":       p.Lasting("mute.longest") == 9*day24,          // what it does: TestMuteRefuses
+		// what they do: TestTheAlerterFollowsTheSettings and the tests in internal/alert
+		"alerts.on":          p.Get("alerts.on") == "urgent",
+		"alerts.quiet_hours": p.Get("alerts.quiet_hours") == "23:00-06:00",
+		"alerts.wake_for":    p.Get("alerts.wake_for") == "none",
+		"alerts.timezone":    p.Get("alerts.timezone") == "Europe/London",
 		"server.trusted_proxies": func() bool { // what it does: TestTheClientIsOnlyTakenFromTrustedProxies
 			ps, err := config.Prefixes(p.Get("server.trusted_proxies"))
 			return err == nil && len(ps) == 1 && ps[0].String() == "10.0.0.0/8"

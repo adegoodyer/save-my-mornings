@@ -63,6 +63,12 @@ ingress:
   host: smm.example.com
   tlsSecret: "" # HTTPS with the certificate in this Secret
 
+# alerts in Slack: the Secret with an incoming webhook for the channel they go to. Without it nothing
+# is sent. alerts.on, alerts.quiet_hours, alerts.wake_for and alerts.timezone go in settings
+slack:
+  webhookSecret: ""
+  key: webhook-url
+
 # a second Ingress that only passes what collectors use, /collector/v1/, for collectors outside
 # your network. The API stays behind the first one or behind none
 collectorIngress:
