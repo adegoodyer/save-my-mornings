@@ -512,6 +512,8 @@ A new version replaces the server straight away, but the old investigator and as
 
 The Helm chart was made ready for others on 2026-12-23. Each release publishes it to `oci://ghcr.io/adegoodyer/charts/smm`, signed and attested like the image, as [ADR 0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) explains. A schema checks its settings at install, it makes the API token itself when you don't give one and `helm test` asks the server's health check. Every change installs it on a throwaway cluster in CI.
 
+A collector can report the containers on its machine with `--docker`, added on 2026-12-23. It lists the running containers through Docker's socket and scans each image once with Syft. The server then checks each container as a system of its own, as [ADR 0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) explains. The collector also comes as a container image, `ghcr.io/adegoodyer/save-my-mornings-collector`, which reads the machine by running the same script in the machine's root, mounted read-only.
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -611,6 +613,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Uploads | a package list is sent with a key like a collector's, not the API token | [0025](adr/0025-uploads-use-a-key-like-a-collectors.md) |
 | The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
 | Watching the server | it contacts an outside monitor after each run, which alerts when that stops | [0027](adr/0027-tell-an-outside-monitor-after-each-run.md) |
+| A machine's containers | read through Docker's socket with Syft, only with `--docker` | [0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

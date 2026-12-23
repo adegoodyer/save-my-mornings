@@ -53,6 +53,8 @@ var upgrades = []string{
 	CREATE TABLE server_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 	// whether a report is a machine's or a package list that was uploaded, such as from CI
 	"ALTER TABLE reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'machine';",
+	// the containers on a collector's machine, as JSON, when it reads them with --docker
+	"ALTER TABLE reports ADD COLUMN containers TEXT NOT NULL DEFAULT '';",
 }
 
 // Store is one profile's database.

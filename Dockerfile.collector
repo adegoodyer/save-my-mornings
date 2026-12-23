@@ -1,0 +1,33 @@
+# The collector as a container, for a machine where you'd rather not install a package. It reads the
+# machine, not itself, by running the machine script in the machine's root, mounted read-only at
+# /host (SMM_HOST_ROOT). Syft reads what's in the containers through Docker's socket, with --docker.
+# docs/configuration.md "Running the Collector in a Container" has the docker run command.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS build
+ARG TARGETOS TARGETARCH VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/smm ./cmd/smm
+
+# Syft from its release, checked against the checksums it publishes. The same version as mise.toml
+FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS syft
+ARG TARGETARCH SYFT=1.58.0
+RUN case "$TARGETARCH" in \
+      amd64) sum=8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8 ;; \
+      arm64) sum=3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2 ;; \
+      *) echo "no Syft for $TARGETARCH" && exit 1 ;; \
+    esac && \
+    wget -q -O /tmp/syft.tar.gz "https://github.com/anchore/syft/releases/download/v${SYFT}/syft_${SYFT}_linux_${TARGETARCH}.tar.gz" && \
+    echo "$sum  /tmp/syft.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/syft.tar.gz -C /usr/local/bin syft
+
+# root, because reading the machine needs chroot and --docker needs Docker's socket. The machine is
+# mounted read-only, so nothing on it is changed
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+COPY --from=build /out/smm /usr/local/bin/smm
+COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
+ENV SMM_HOST_ROOT=/host SMM_COLLECTOR_FILE=/var/lib/smm/collector.json XDG_CACHE_HOME=/tmp
+ENTRYPOINT ["/usr/local/bin/smm"]
+CMD ["collector", "run"]

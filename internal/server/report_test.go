@@ -358,3 +358,41 @@ func TestAnUploadedPackageList(t *testing.T) {
 		t.Errorf("collectors: %+v", cs)
 	}
 }
+
+func TestContainersFromDockerAreSystems(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	key := joined(t, s, "web")
+	machine := ubuntu(t)
+	// the Ubuntu machine runs dockerd, which is a gap until --docker covers its containers
+	if !strings.Contains(machine, "dockerd") {
+		machine = strings.Replace(machine, "@@processes\n", "@@processes\ndockerd\n", 1)
+	}
+	kuma := collect.Inventory{Name: "kuma", OS: "Debian GNU/Linux 12 (bookworm)", Packages: []collect.Package{{Name: "nodejs", Version: "20.18.0", Type: "binary"}}}
+	body := map[string]any{"machine": machine, "version": "1.2.3", "docker": Containers{Containers: []collect.Inventory{kuma}, Gaps: []string{"container broken couldn't be read: no such image"}}}
+	if code, out := call(t, s.Handler(), "POST", "/collector/v1/report", key, body); code != http.StatusOK {
+		t.Fatalf("report: %d, %v", code, out)
+	}
+	rd := Reader{Store: s.Store, Now: func() time.Time { return clock }}
+	found, gaps, err := rd.Read(t.Context(), config.System{Name: "web", Collector: "web"})
+	if err != nil || len(found) != 2 {
+		t.Fatalf("read: %+v, %v", found, err)
+	}
+	if found[1].Name != "web: kuma" || found[1].Machine != nil || found[1].Packages[0].Name != "nodejs" || found[0].Machine == nil {
+		t.Errorf("found: %+v", found)
+	}
+	joinedGaps := strings.Join(gaps, " | ")
+	if strings.Contains(joinedGaps, "which aren't covered") || !strings.Contains(joinedGaps, "web: container broken couldn't be read") {
+		t.Errorf("gaps: %s", joinedGaps)
+	}
+
+	// without --docker, the gap stays and there are no containers
+	if code, _ := call(t, s.Handler(), "POST", "/collector/v1/report", key, map[string]any{"machine": machine}); code != http.StatusOK {
+		t.Fatal("report without docker")
+	}
+	found, gaps, _ = rd.Read(t.Context(), config.System{Name: "web", Collector: "web"})
+	if len(found) != 1 || !strings.Contains(strings.Join(gaps, " "), "which aren't covered") {
+		t.Errorf("without docker: %d found, gaps %q", len(found), gaps)
+	}
+}

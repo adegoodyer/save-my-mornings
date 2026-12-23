@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path"
 	"regexp"
@@ -45,7 +46,17 @@ type Machine struct {
 
 // Local reads the machine it runs on.
 func (m Machines) Local(ctx context.Context) (Machine, error) {
-	return read(exec.CommandContext(ctx, "sh", "-s"), "this machine")
+	return read(here(ctx), "this machine")
+}
+
+// here runs a script on this machine. In the collector's container, SMM_HOST_ROOT is where the
+// machine's own root is mounted. The script runs there so that it reads the machine rather
+// than the container: its packages, its programs and its settings.
+func here(ctx context.Context) *exec.Cmd {
+	if root := os.Getenv("SMM_HOST_ROOT"); root != "" && root != "/" {
+		return exec.CommandContext(ctx, "chroot", root, "/bin/sh", "-s")
+	}
+	return exec.CommandContext(ctx, "sh", "-s")
 }
 
 // Remote reads another machine. The host is anything ssh takes, such as a name in its config.
@@ -93,7 +104,7 @@ func run(cmd *exec.Cmd, name string) (string, error) {
 // Snapshot runs the machine script here and gives what it printed, for a collector to send.
 // The script only collects names and versions, so there's nothing secret in it.
 func (m Machines) Snapshot(ctx context.Context) (string, error) {
-	return run(exec.CommandContext(ctx, "sh", "-s"), "this machine")
+	return run(here(ctx), "this machine")
 }
 
 // ParseMachine reads what the machine script printed on a machine called name.

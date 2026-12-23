@@ -490,6 +490,45 @@ You should see `reported this machine to https://smm.example.com`. On your own m
 
 `smm collector run --once` reports, answers anything waiting and stops, if you'd rather start it from a timer than keep it running. Questions about settings then wait until the timer next runs, so verdicts that need a setting stay inconclusive for longer.
 
+#### Reporting the Containers on a Docker Machine
+If the machine runs containers with Docker, the collector can report what's in each one too, so that a vulnerability in a container's software is found like any other. Without this, `smm server status` says the machine runs containers that aren't covered.
+
+It reads the containers through Docker's socket and what's inside each image with Syft, the same scanner `smm check` uses for images. Anyone who can use Docker's socket can take control of the machine, so this is off unless you turn it on. Turning it on gives the collector's user that power. If you'd rather not, a Docker socket proxy that only allows reading, such as Tecnativa's docker-socket-proxy with `CONTAINERS=1` and `IMAGES=1`, keeps it to reading. You'd then point `DOCKER_HOST` at the proxy's socket.
+
+To turn it on, install Syft from https://github.com/anchore/syft#installation, add the collector's user to the `docker` group, set the option and restart the collector:
+
+```bash
+sudo usermod -aG docker smm
+echo 'SMM_COLLECTOR_DOCKER=true' | sudo tee /etc/default/smm-collector
+sudo systemctl restart smm-collector
+journalctl -u smm-collector -n 20
+```
+
+On Alpine, put `export SMM_COLLECTOR_DOCKER=true` in `/etc/conf.d/smm-collector` instead and restart it with `rc-service smm-collector restart`.
+
+The log should say that it reported the machine. After the server's next hourly run, `smm server status` lists each container as a system of its own, named after the machine and the container, such as `web-server: shop-api`. The collector reports again whenever a container starts, stops or runs a different image. If it says the containers couldn't be read, check that `syft` is installed and that the `smm` user is in the `docker` group. Group changes only apply after the restart.
+
+#### Running the Collector in a Container
+On a machine where you'd rather not install a package, run the collector as a container instead. Its image is `ghcr.io/adegoodyer/save-my-mornings-collector`, signed like the server's. It reads the machine rather than itself, because it runs the same script in the machine's own root, which is mounted read-only. It runs as root inside the container, because reading the machine that way needs it, but the machine is mounted read-only so nothing on it changes.
+
+Join once, with the key kept in a folder on the machine that only root can read:
+
+```bash
+sudo install -d -m 0700 /var/lib/smm
+sudo docker run --rm --network host -v /var/lib/smm:/var/lib/smm ghcr.io/adegoodyer/save-my-mornings-collector:1.1.0 collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
+```
+
+Then start it. `--pid host` and `--network host` let it see the machine's programs and open ports, `/:/host:ro` is the machine's root and the Docker socket is only needed for `--docker`:
+
+```bash
+sudo docker run -d --name smm-collector --restart unless-stopped --network host --pid host \
+  -v /:/host:ro -v /var/lib/smm:/var/lib/smm -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/adegoodyer/save-my-mornings-collector:1.1.0 collector run --docker
+docker logs smm-collector
+```
+
+The log should say that it reported the machine. Leave out the socket and `--docker` if you don't want its containers read.
+
 #### Without a Package
 On a Linux system that none of the packages suit, copy the `smm` binary from a release's `.tar.gz` download to `/usr/local/bin`, then make the same user and folder that a package would:
 
