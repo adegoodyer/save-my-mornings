@@ -1,6 +1,10 @@
 # Design
 - [Design](#design)
   - [How a Vulnerability Becomes a Verdict](#how-a-vulnerability-becomes-a-verdict)
+  - [What smm Keeps](#what-smm-keeps)
+    - [Where Things Are Kept](#where-things-are-kept)
+    - [The Database](#the-database)
+    - [The Settings](#the-settings)
   - [The Commands](#the-commands)
     - [Checking Every Day](#checking-every-day)
     - [Hiding Something You've Dealt With](#hiding-something-youve-dealt-with)
@@ -69,6 +73,63 @@ A **system** is anything you've asked `smm` to check: a server, a container, a K
 There's a fourth verdict, **unrelated**, for when the vulnerability turns out to be in different software with a similar name. Nginx Proxy Manager, for example, isn't nginx. It's treated like "not affected" but the reason is different.
 
 Claude, Anthropic's AI model, does some of the work in steps 3 and 4. Everything else is ordinary code. [How Claude is used](claude.md) explains what it's asked, how its answers are checked and what is sent to it.
+
+## What smm Keeps
+Everything else on this page reads or writes the records described here, so they come first. `smm` keeps your settings in one file, its results in one SQLite database for each profile and downloads in a cache. The server, when it runs, uses the same kind of database with a few more tables.
+
+### Where Things Are Kept
+This table lists every file `smm` writes and what's in it. Paths use the usual Linux folders and follow `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when they're set:
+
+| File | What's in it |
+| --- | --- |
+| `~/.config/smm/config.yaml` | your settings: the profiles, the systems in each and the GitHub projects to follow ([The Settings](#the-settings)) |
+| `~/.config/smm/login/<profile>.json` | the server's address and the API token, when a profile reads its results from a server |
+| `~/.config/smm/collector.json` | on a machine with a collector: the server's address, the collector's name and its key |
+| `~/.local/state/smm/<profile>/smm.db` | the results of every check for one profile ([The Database](#the-database)) |
+| `~/.local/state/smm/server/` | the server's database and its list of package names. `--data` puts it somewhere else |
+| `~/.cache/smm/web/` | pages downloaded while researching, such as advisories and distribution records. They're used again until they're older than `fresh_for.sources` and deleted after `keep.downloads` |
+| `~/.cache/smm/profiles/<profile>/names.json` | what packages are called in each source, learned as CVEs are matched. Each profile has its own so that what one profile runs never shows up in another |
+
+The database and the login files are readable only by your own user account, because between them they list where your systems are weak and how to reach the server.
+
+### The Database
+The database has two groups of tables. The first holds what the checks find and is used by the local CLI and the server alike. Times are kept in UTC as text that sorts in time order:
+
+| Table | One row for each | What it's for |
+| --- | --- | --- |
+| `runs` | check | when it started and finished, the period of CVEs it read (`since`), how many were published, matched and assessed, how many calls went to Claude and any systems it couldn't reach |
+| `cves` | CVE that matched something you run | its title, when it was published and found, its [exploit status](#exploit-status), a hash of its CVE record to notice when the record changes, when the distributions were last asked and the version of the rules its open verdicts were judged by |
+| `verdicts` | verdict there has ever been | the CVE and system, the [verdict](#reaching-a-verdict), its urgency, the software and installed packages with their versions, the version the distribution fixed it in and the evidence behind it as JSON |
+| `dropped` | CVE and system that a rule took for fixed | what was installed then, so the decision can be checked once the real answer is known. You aren't told about these |
+| `pending` | CVE that matched but couldn't be assessed | why it couldn't be, such as the day's calls to Claude running out, with the time it started waiting |
+| `checked` | system | how far its CVEs have been checked, so a system that was down is caught up when it's back |
+| `mutes` | CVE and system that you've [hidden](#hiding-something-youve-dealt-with) | your reason, until when and how things stood at the time (verdict, urgency, exploit status and fix), so it comes back if any of those get worse |
+
+A verdict is never changed once it's written. A new one is added instead and only the newest for each CVE and system is marked current, which a unique index enforces, so `smm history` can show how an answer changed over time.
+
+The second group is used only by the server:
+
+| Table | One row for each | What it's for |
+| --- | --- | --- |
+| `invites` | joining code | a hash of the code, the collector's name, when it expires and when it was used |
+| `collectors` | collector | its name, a hash of its key, when it joined, when it was last heard from and when it was removed |
+| `reports` | collector | its latest facts as JSON, when they arrived, the collector's version and whether they came from a machine or were [uploaded from CI](#the-collectors) |
+| `questions` | [fixed check](#fixed-checks) the server has asked a collector | the setting asked about, the answer or the error and when each happened. Ids are never used twice, so a late answer can't land on a newer question |
+| `alerts` | CVE and system you've been told about | the urgency and fix that were sent, so the same message isn't sent twice |
+| `server_state` | small fact the server keeps | such as when the last morning message was due and which problems with `smm` itself have been sent |
+
+The tables are made and changed by a list of upgrades in [`internal/store/store.go`](../internal/store/store.go). A released upgrade is never edited, because databases on other machines have already applied it, so a change to the tables is always a new upgrade at the end of the list.
+
+### The Settings
+`config.yaml` has a `default_profile`, a `defaults` section that every profile starts from and a section for each profile under `profiles`. Each section can hold:
+
+| Key | What it is |
+| --- | --- |
+| `systems` | the things to check. Each has a `name` and exactly one of `cluster` (a kubeconfig context), `machine` (a name in your SSH config or `local`), `repo` or `image` |
+| `sources` | GitHub projects to follow: `github` (`owner/project`), `for` (what the project is called here, such as an image's name) and `off` (not followed and not suggested again) |
+| everything else | the settings that change how checks run, such as `claude.model` and `fresh_for.sources` |
+
+[Configuration](configuration.md) explains every setting and how to change them.
 
 ## The Commands
 This table lists every command. Those marked as planned need the [server](#the-planned-server-and-collectors):
