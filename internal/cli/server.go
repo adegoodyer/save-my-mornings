@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -141,7 +142,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 	cmd.Flags().StringVar(&assessor, "assessor", "", "the assessor's address, such as http://smm-assessor:8080")
 	cmd.Flags().StringVar(&claudePath, "claude", "claude", "the claude command, for the investigator and the assessor")
 	cmd.Flags().StringVar(&slackFile, "slack-webhook-file", "", "a file with the Slack incoming webhook that alerts go to. Without it nothing is sent")
-	cmd.AddCommand(newServerStatus(app), newTestAlert(app), newInvite(app), newCollectors(app), newRemove(app))
+	cmd.AddCommand(newHealthz(app), newServerStatus(app), newTestAlert(app), newInvite(app), newCollectors(app), newRemove(app))
 	return cmd
 }
 
@@ -356,4 +357,37 @@ func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, 
 		}
 		return r, nil
 	}
+}
+
+// newHealthz asks a server's health check, for helm test, whose image has nothing else to ask with.
+func newHealthz(app *App) *cobra.Command {
+	var address string
+	cmd := &cobra.Command{
+		Use:    "healthz",
+		Short:  "Ask a server's health check",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			req, err := http.NewRequestWithContext(cmd.Context(), http.MethodGet, address, nil)
+			if err != nil {
+				return err
+			}
+			resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = resp.Body.Close() }()
+			var h struct {
+				OK      bool   `json:"ok"`
+				Version string `json:"version"`
+			}
+			if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&h); err != nil || resp.StatusCode != http.StatusOK || !h.OK {
+				return fmt.Errorf("%s isn't healthy: %s", address, resp.Status)
+			}
+			fmt.Fprintf(app.Out, "%s is healthy, version %s\n", address, h.Version)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&address, "url", "http://localhost:8080/healthz", "the health check's address")
+	return cmd
 }

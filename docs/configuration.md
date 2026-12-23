@@ -214,20 +214,38 @@ If something needs your attention, `smm` finishes with exit code 1. The service 
 
 ## Server Settings
 > [!NOTE]
-> The server is still being built. It checks the Linux servers and virtual machines whose collectors report to it, but it can't send alerts yet, so you look at the result with `smm server status`. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the progress.
+> The server is still being built. It checks the machines whose collectors report to it and the package lists that are uploaded. It sends alerts to Slack. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows what's left.
 
-The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. The chart is in this repository's [`charts/smm`](../charts/smm) folder.
+The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. Each release publishes the chart to GitHub's registry, signed the same way as the image.
 
-The server's API shows what it has found, which is a list of weak spots, so it needs a token. Create one in a Kubernetes Secret first, then install the chart from the repository:
+Before installing, put your Claude login and, for alerts, a Slack webhook in Secrets. The [design](02-design.md#how-the-server-uses-claude) explains which Claude login to use. [Alerts in Slack](#alerts-in-slack) says how to make the webhook. Paste each when asked:
 
 ```bash
 kubectl create namespace smm
-kubectl -n smm create secret generic smm-token --from-literal=token="$(openssl rand -hex 32)"
-git clone https://github.com/adegoodyer/save-my-mornings
-helm install smm ./save-my-mornings/charts/smm --namespace smm --set image.tag=sha-<commit> --set token.existingSecret=smm-token
+read -rs -p 'Claude login from claude setup-token: ' T; echo; kubectl -n smm create secret generic smm-claude --from-literal=oauth-token="$T"; unset T
+read -rs -p 'Slack webhook: ' T; echo; kubectl -n smm create secret generic smm-slack --from-literal=webhook-url="$T"; unset T
 ```
 
-There's no release of the server yet, so `image.tag` chooses an image built from a change on `master`. Each one is named after its commit, such as `sha-2a2b49d`. They're listed on the [package's page](https://github.com/adegoodyer/save-my-mornings/pkgs/container/save-my-mornings).
+Then check the chart's signature and install it, with the release you want in place of `1.1.0`:
+
+```bash
+gh attestation verify oci://ghcr.io/adegoodyer/charts/smm:1.1.0 -R adegoodyer/save-my-mornings
+helm install smm oci://ghcr.io/adegoodyer/charts/smm --version 1.1.0 --namespace smm \
+  --set claude.loginSecret=smm-claude --set slack.webhookSecret=smm-slack --set settings.SMM_ALERTS_TIMEZONE=Europe/London
+helm test smm --namespace smm
+```
+
+The verify step should end by saying the verification succeeded. `helm test` should finish with `Phase: Succeeded`, which means the server answered its health check. A misspelt or wrongly typed setting stops `helm install` with a message that names it, because the chart checks its settings against a schema.
+
+The chart makes the API's token itself and keeps it across upgrades. The notes printed after installing show how to read it. With Argo CD, which can't look up Secrets that already exist when it renders a chart, give your own token and internal token in `token.existingSecret` and `internalToken.existingSecret`. Otherwise Argo CD would make new ones on every sync.
+
+There's no release yet. Until there is, clone this repository and install from its [`charts/smm`](../charts/smm) folder instead, choosing an image built from a change on `master` with `--set image.tag=sha-<commit>`, such as `sha-2a2b49d`. They're listed on the [package's page](https://github.com/adegoodyer/save-my-mornings/pkgs/container/save-my-mornings):
+
+```bash
+git clone https://github.com/adegoodyer/save-my-mornings
+helm install smm ./save-my-mornings/charts/smm --namespace smm --set image.tag=sha-<commit> \
+  --set claude.loginSecret=smm-claude --set slack.webhookSecret=smm-slack
+```
 
 To manage the server from your machine, such as to invite a collector, give `smm` its address and API token. The commands read them from `SMM_SERVER` and `SMM_SERVER_TOKEN` or from `--server` and `--token-file`:
 
@@ -245,7 +263,7 @@ These are the chart's settings:
 | --- | --- | --- |
 | `image.tag` | the chart's version | which image to run |
 | `every` | `1h` | how long between runs |
-| `token.existingSecret` | - | the Secret with the API's token, under the key `token`. It has to be at least 32 characters. Without it the API is off and only `/healthz` answers |
+| `token.existingSecret` | made by the chart | your own Secret with the API's token, under the key `token`, of at least 32 characters. When it's empty the chart makes one and keeps it across upgrades. With Argo CD give your own |
 | `settings` | - | `smm`'s [settings](#settings) as environment variables, such as `SMM_FIND_CATCH_UP: 7d` |
 | `persistence.size` | `2Gi` | the size of the volume for its database and downloads |
 | `persistence.storageClass` | the cluster's default | the kind of volume |

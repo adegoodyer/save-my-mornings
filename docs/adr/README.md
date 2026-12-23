@@ -35,5 +35,6 @@ The table lists every record, in the order the decisions were made:
 | [0023 - Send alerts through a Slack incoming webhook](0023-send-alerts-through-a-slack-incoming-webhook.md) | accepted (2026-12-23) | it only needs to post to one channel, while outside text goes as plain text |
 | [0024 - A profile reads either from this machine or from a server](0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) | accepted (2026-12-23) | a machine checked both ways would otherwise show twice under two names |
 | [0025 - Package list uploads use a key like a collector's, not the API token](0025-uploads-use-a-key-like-a-collectors.md) | accepted (2026-12-23) | a pipeline that leaks it can only replace its own list |
+| [0026 - Publish the Helm chart as an OCI artifact beside the image](0026-publish-the-chart-as-an-oci-artifact.md) | accepted (2026-12-23) | no chart site to look after, signed the same way as the image |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

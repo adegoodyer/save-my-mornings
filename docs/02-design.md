@@ -449,6 +449,8 @@ A new version replaces the server straight away, but the old investigator and as
 
 `smm upload` followed on 2026-12-23 for systems that can't run a collector. It sends a CycloneDX package list, which the server keeps in place of a report and checks every hour like any machine. Each package is read from its package URL, a standard name such as `pkg:npm/express@4.18.2`. An upload uses a key like a collector's, as [ADR 0025](adr/0025-uploads-use-a-key-like-a-collectors.md) explains. It holds until the next one replaces it. There's no machine to ask, so a verdict that needs a setting stays inconclusive.
 
+The Helm chart was made ready for others on 2026-12-23. Each release publishes it to `oci://ghcr.io/adegoodyer/charts/smm`, signed and attested like the image, as [ADR 0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) explains. A schema checks its settings at install, it makes the API token itself when you don't give one and `helm test` asks the server's health check. Every change installs it on a throwaway cluster in CI.
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -536,6 +538,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Where alerts go | a Slack incoming webhook, with outside text sent as plain text | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) |
 | Reading from a server | a profile reads either from this machine or from one server, never both | [0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) |
 | Uploads | a package list is sent with a key like a collector's, not the API token | [0025](adr/0025-uploads-use-a-key-like-a-collectors.md) |
+| The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

@@ -2,7 +2,12 @@ smm runs every {{ .Values.every }}. To see how the last run went:
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "smm.name" . }} 8080:{{ .Values.service.port }}
   curl -s localhost:8080/healthz
-{{- if not .Values.token.existingSecret }}
 
-The API is off because token.existingSecret isn't set. Only /healthz answers.
-{{- end }}
+
+The API's token is in the Secret {{ include "smm.tokenSecret" . }}. To manage the server from your own machine:
+
+  export SMM_SERVER=https://<the address of your Ingress>
+  export SMM_SERVER_TOKEN=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "smm.tokenSecret" . }} -o jsonpath='{.data.{{ .Values.token.key }}}' | base64 -d)
+  smm server collectors
+
+To check this install: helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
