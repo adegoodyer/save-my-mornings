@@ -84,7 +84,7 @@ This table lists every command. Those marked as planned need the [server](#the-p
 | `smm config` | shows and changes the [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup and says how to fix it |
 | `smm login <server>` | makes a profile read from a server, so that `status`, `history`, `explain`, `mute` and `unmute` show and change what its collectors report. `smm logout` makes it local again |
-| `smm upload <file>` | planned: sends the server a list of packages |
+| `smm upload <file>` | sends the server a package list in CycloneDX, from somewhere a collector can't run, such as CI |
 | `smm server` | runs the server and manages its collectors |
 | `smm collector` | reports on a system to a server |
 
@@ -447,6 +447,8 @@ A new version replaces the server straight away, but the old investigator and as
 
 `smm login` connected the command-line tool to the server on 2026-12-23. A profile that's logged in reads from the server: `smm status`, `smm history`, `smm explain`, `smm mute` and `smm unmute` show and change what the server knows about its collectors' machines. `smm check` says that the server does the checking. A profile is either local or on a server, never both, as [ADR 0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) explains. `smm explain` runs on the server with its own investigator and assessor. It asks a collector for a setting straight away when it needs one.
 
+`smm upload` followed on 2026-12-23 for systems that can't run a collector. It sends a CycloneDX package list, which the server keeps in place of a report and checks every hour like any machine. Each package is read from its package URL, a standard name such as `pkg:npm/express@4.18.2`. An upload uses a key like a collector's, as [ADR 0025](adr/0025-uploads-use-a-key-like-a-collectors.md) explains. It holds until the next one replaces it. There's no machine to ask, so a verdict that needs a setting stays inconclusive.
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -533,6 +535,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Alerts | group vulnerabilities by software | [0013](adr/0013-group-alerts-by-software.md) |
 | Where alerts go | a Slack incoming webhook, with outside text sent as plain text | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) |
 | Reading from a server | a profile reads either from this machine or from one server, never both | [0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) |
+| Uploads | a package list is sent with a key like a collector's, not the API token | [0025](adr/0025-uploads-use-a-key-like-a-collectors.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

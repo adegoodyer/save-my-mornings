@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -308,5 +310,51 @@ func TestTheCommandsOfALoggedInProfile(t *testing.T) {
 	}
 	if code, _ := call(t, h, "POST", "/api/v1/mute", "", map[string]any{"args": []string{"x"}}); code != http.StatusUnauthorized {
 		t.Errorf("mute without the token: %d", code)
+	}
+}
+
+func TestAnUploadedPackageList(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	h := s.Handler()
+	key := joined(t, s, "shop-api")
+	list, err := os.ReadFile("../collect/testdata/cyclonedx-syft.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(key string, body []byte) (int, map[string]any) {
+		req := httptest.NewRequest("POST", "/collector/v1/upload", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	if code, _ := send("smmk_nobody", list); code != http.StatusUnauthorized {
+		t.Errorf("an upload with a key nobody has: %d", code)
+	}
+	if code, body := send(key, []byte(`{"bomFormat":"SPDX"}`)); code != http.StatusBadRequest || !strings.Contains(body["error"].(string), "isn't a CycloneDX document") {
+		t.Errorf("a list that isn't CycloneDX: %d, %v", code, body)
+	}
+	if code, body := send(key, list); code != http.StatusOK || body["packages"] == 0.0 {
+		t.Fatalf("upload: %d, %v", code, body)
+	}
+
+	// read four days later: an upload holds until the next one, unlike a machine's report
+	rd := Reader{Store: s.Store, Now: func() time.Time { return noon.Add(4 * 24 * time.Hour) }, Wait: time.Second, Poll: 10 * time.Millisecond}
+	sys := config.System{Name: "shop-api", Collector: "shop-api"}
+	found, _, err := rd.Read(t.Context(), sys)
+	if err != nil || len(found) != 1 || found[0].Machine != nil || len(found[0].Packages) == 0 {
+		t.Fatalf("read: %+v, %v", found, err)
+	}
+	began := time.Now()
+	if _, err := rd.Setting(t.Context(), sys, collect.Setting{Program: "nginx", Name: "server_tokens"}); err == nil || !strings.Contains(err.Error(), "uploaded package list") || time.Since(began) > 500*time.Millisecond {
+		t.Errorf("a setting from an upload should be refused at once: %v after %s", err, time.Since(began))
+	}
+	cs, _ := s.Store.Collectors(t.Context())
+	if len(cs) != 1 || cs[0].Kind != store.KindUpload || !cs[0].Reported.Equal(noon) {
+		t.Errorf("collectors: %+v", cs)
 	}
 }

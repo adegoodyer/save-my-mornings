@@ -183,6 +183,27 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collecto
 	reply(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// upload keeps a package list in CycloneDX, sent with smm upload from somewhere a collector
+// can't run, such as CI. It replaces the system's last list or report.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request, c store.Collector) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxReport))
+	if err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send a CycloneDX package list in JSON, of at most 16 MB"})
+		return
+	}
+	inv, err := collect.ParseCycloneDX(c.Name, raw)
+	if err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "the package list can't be read: " + err.Error()})
+		return
+	}
+	if err := s.Store.Report(r.Context(), store.Report{Collector: c.Name, At: s.Now(), Version: r.Header.Get("X-Smm-Version"), Machine: string(raw), Kind: store.KindUpload}); err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.Log.Info("a package list was uploaded", "name", c.Name, "packages", len(inv.Packages))
+	reply(w, http.StatusOK, map[string]any{"ok": true, "packages": len(inv.Packages), "gaps": inv.Gaps})
+}
+
 // QuestionsFor is how long a question waits for an answer before the check gives up on it.
 const QuestionsFor = 10 * time.Minute
 

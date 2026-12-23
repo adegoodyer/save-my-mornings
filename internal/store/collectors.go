@@ -20,6 +20,9 @@ type Collector struct {
 	Joined  time.Time `json:"joined"`
 	Seen    time.Time `json:"last_heard_from,omitzero"`
 	Removed time.Time `json:"removed,omitzero"`
+	// Reported is when its latest report or upload came. Kind says which it was
+	Reported time.Time `json:"reported,omitzero"`
+	Kind     string    `json:"kind,omitempty"`
 }
 
 // Invite keeps the hash of a code that lets a collector of that name join until expires.
@@ -107,17 +110,20 @@ func (s *Store) Remove(ctx context.Context, name string, now time.Time) error {
 
 // Collectors gives every one, those still joined first.
 func (s *Store) Collectors(ctx context.Context) ([]Collector, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT name, joined, seen, removed FROM collectors ORDER BY removed != '', name")
+	rows, err := s.db.QueryContext(ctx, `SELECT c.name, c.joined, c.seen, c.removed, coalesce(r.at, ''), coalesce(r.kind, '')
+		FROM collectors c LEFT JOIN reports r ON r.collector = c.name ORDER BY c.removed != '', c.name`)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Collector
 	for rows.Next() {
-		c, err := scanCollector(rows)
-		if err != nil {
+		var c Collector
+		var joined, seen, removed, reported string
+		if err := rows.Scan(&c.Name, &joined, &seen, &removed, &reported, &c.Kind); err != nil {
 			return nil, err
 		}
+		c.Joined, c.Seen, c.Removed, c.Reported = parse(joined), parse(seen), parse(removed), parse(reported)
 		out = append(out, c)
 	}
 	return out, rows.Err()

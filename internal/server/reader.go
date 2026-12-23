@@ -35,6 +35,14 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 	} else if err != nil {
 		return nil, nil, err
 	}
+	if rep.Kind == store.KindUpload {
+		// a release's list holds until the next upload replaces it, however old it is
+		inv, err := collect.ParseCycloneDX(s.Name, []byte(rep.Machine))
+		if err != nil {
+			return nil, nil, err
+		}
+		return []triage.Found{{From: s, Inventory: inv}}, inv.Gaps, nil
+	}
 	if age := r.Now().Sub(rep.At); age > cmpOr(r.Stale, 72*time.Hour) {
 		return nil, nil, fmt.Errorf("%s's collector last reported on %s, which is too long ago to go by", s.Name, rep.At.Format("2 January at 15:04 MST"))
 	}
@@ -48,6 +56,9 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 
 // Setting asks the collector for one setting and waits for its answer.
 func (r Reader) Setting(ctx context.Context, s config.System, what collect.Setting) (assess.Fact, error) {
+	if rep, err := r.Store.LatestReport(ctx, s.Collector); err == nil && rep.Kind == store.KindUpload {
+		return assess.Fact{}, fmt.Errorf("%s is an uploaded package list, so there's no machine to read %s's settings on", s.Name, what.Program)
+	}
 	id, err := r.Store.Ask(ctx, s.Collector, what.Program+" "+what.Name, r.Now())
 	if err != nil {
 		return assess.Fact{}, err

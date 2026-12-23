@@ -232,6 +232,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /collector/v1/join", s.join)
 	mux.HandleFunc("GET /collector/v1/check", s.collector(s.check))
 	mux.HandleFunc("POST /collector/v1/report", s.collector(s.report))
+	mux.HandleFunc("POST /collector/v1/upload", s.collector(s.upload))
 	mux.HandleFunc("GET /collector/v1/questions", s.collector(s.questions))
 	mux.HandleFunc("POST /collector/v1/answers/{id}", s.collector(s.answer))
 	return headers(mux)

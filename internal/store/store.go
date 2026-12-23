@@ -51,6 +51,8 @@ var upgrades = []string{
 	// what the server has told you about, so that it isn't said twice, plus small facts it keeps
 	`CREATE TABLE alerts (cve TEXT NOT NULL, system TEXT NOT NULL, urgency TEXT NOT NULL, fix TEXT NOT NULL, sent TEXT NOT NULL, PRIMARY KEY (cve, system));
 	CREATE TABLE server_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+	// whether a report is a machine's or a package list that was uploaded, such as from CI
+	"ALTER TABLE reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'machine';",
 }
 
 // Store is one profile's database.

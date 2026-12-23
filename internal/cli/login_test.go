@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -136,5 +137,44 @@ func TestExplainOnTheServerPicksItsMachines(t *testing.T) {
 	must(t, st.Report(ctx, store.Report{Collector: "web", At: noon, Machine: "@@end\n"}))
 	if _, err := explain(t.Context(), "CVE-2031-1", []string{"db"}); err == nil || !strings.Contains(err.Error(), "db isn't a machine that reports to this server") {
 		t.Errorf("a machine it doesn't know: %v", err)
+	}
+}
+
+// A package list from CI, as somebody would type it: invite, join once with a file, upload.
+func TestUploadingAPackageList(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "server"))
+	must(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	const token = "0123456789abcdef0123456789abcdef"
+	s := &server.Server{Store: st, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return noon }, Version: "1.2.3"}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	url := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	t.Setenv("SMM_SERVER", url)
+	t.Setenv("SMM_SERVER_TOKEN", token)
+	t.Setenv("SMM_COLLECTOR_FILE", "")
+	t.Setenv("SMM_LOGIN_DIR", filepath.Join(dir, "login"))
+	t.Setenv("SMM_CONFIG", filepath.Join(dir, "none.yaml"))
+
+	_, out, _ := typed(t, noon, "server", "invite", "shop-api")
+	code := regexp.MustCompile(`smm(-[0-9A-Z]{4}){4}`).FindString(out)
+	keyFile := filepath.Join(dir, "shop-api.json")
+	if c, out, errs := typed(t, noon, "collector", "join", url, code, "--file", keyFile); c != ExitOK {
+		t.Fatalf("join: exit %d, %s%s", c, out, errs)
+	}
+	bad := filepath.Join(dir, "bad.json")
+	must(t, os.WriteFile(bad, []byte(`{"bomFormat":"SPDX"}`), 0o600))
+	if c, _, errs := typed(t, noon, "upload", bad, "--file", keyFile); c != ExitError || !strings.Contains(errs, "isn't a CycloneDX document") {
+		t.Errorf("a list that isn't CycloneDX: exit %d, %s", c, errs)
+	}
+	if c, out, errs := typed(t, noon, "upload", "../collect/testdata/cyclonedx-syft.json", "--file", keyFile); c != ExitOK || !strings.Contains(out, "packages to "+url+" as shop-api") {
+		t.Fatalf("upload: exit %d, %s%s", c, out, errs)
+	}
+	if r, err := st.LatestReport(t.Context(), "shop-api"); err != nil || r.Kind != store.KindUpload || r.Version != "1.2.3" {
+		t.Errorf("kept: %+v, %v", r.Kind, err)
+	}
+	if c, out, _ := typed(t, noon.Add(time.Hour), "server", "collectors"); c != ExitOK || !strings.Contains(out, "package list uploaded 60 minutes ago") {
+		t.Errorf("collectors:\n%s", out)
 	}
 }

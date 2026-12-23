@@ -319,6 +319,33 @@ Then install or upgrade the chart with `--set slack.webhookSecret=smm-slack`. Se
 
 When the server next starts, it sends one message to say that alerts will come to that channel, with a summary of anything already open. To check the webhook at any time, run `smm server test-alert` from your own machine, with the server's address and token set as above. It should say that it sent a message. One headed "smm: a test message" should then appear in the channel. If it says Slack refused it, the webhook has been removed or mistyped, so make a new one.
 
+### Sending a Package List From CI
+Some systems can't run a collector, such as an application deployed by a CI pipeline to a serverless platform. For those, `smm upload` sends the server a list of the packages inside. The list is a CycloneDX document in JSON, an open standard that Syft, Trivy and cdxgen write. The server keeps it until the next upload replaces it and checks it every hour like any machine.
+
+An upload uses a key like a collector's, which can only replace its own list. That way the pipeline never holds the server's API token. Make the key once on your own machine:
+
+```bash
+smm server invite shop-api
+smm collector join https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ --file shop-api.json
+```
+
+Keep `shop-api.json` as a secret in your CI, such as a GitHub Actions secret. Then delete your copy. If something checks requests before they reach the server, add its headers to the `join` command with `--header`, as for a collector. In the pipeline, make the list and send it. This example uses Syft on an image and GitHub Actions, with the key's file in a secret called `SMM_KEY`:
+
+```yaml
+- name: Send the package list to smm
+  env:
+    SMM_KEY: ${{ secrets.SMM_KEY }}
+  run: |
+    syft scan ghcr.io/acme/shop-api:${{ github.sha }} -o cyclonedx-json > sbom.json
+    printf '%s' "$SMM_KEY" > shop-api.json
+    smm upload sbom.json --file shop-api.json
+    rm shop-api.json
+```
+
+It should print "Sent 214 packages to https://smm.example.com as shop-api", with your own count. If it says the list can't be read, check that the tool wrote CycloneDX JSON and not another format. `smm server collectors` shows the system as a package list with when it was last uploaded. To stop a pipeline uploading, run `smm server remove shop-api`.
+
+The server has no machine to ask about an uploaded system, so it can't run the fixed checks. A verdict that needs a setting stays inconclusive and says that it came from an uploaded list.
+
 ### Reaching the Server From Outside
 A collector always connects to the server and never the other way round. If the server and every collector are on the same network or the collectors can reach the server through a VPN, there's nothing more to do. This section is for collectors that can't, such as a virtual machine with a cloud provider reporting to a server in your office or at home.
 
