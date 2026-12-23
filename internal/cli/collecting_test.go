@@ -178,3 +178,39 @@ func TestRunStopsWhenTheCollectorIsRemoved(t *testing.T) {
 		t.Fatal("run kept going after the collector was removed")
 	}
 }
+
+// snapd rewrites its state.json whenever the collector asks it for the snaps, so that file mustn't
+// count as a change. A snap installed or removed does.
+func TestTheFingerprintFollowsPackagesNotSnapdsState(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, content string) {
+		t.Helper()
+		full := filepath.Join(root, path)
+		must(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		must(t, os.WriteFile(full, []byte(content), 0o644))
+	}
+	write("var/lib/dpkg/status", "Package: curl\n")
+	write("var/lib/snapd/state.json", `{"last":1}`)
+	write("var/lib/snapd/snaps/core22_1722.snap", "")
+	write("proc/sys/kernel/osrelease", "6.8.0-155-generic\n")
+	before := fingerprintUnder(root)
+
+	write("var/lib/snapd/state.json", `{"last":2, "bigger": true}`)
+	if fingerprintUnder(root) != before {
+		t.Error("snapd's state.json changing counted as a change")
+	}
+	write("var/lib/snapd/snaps/lxd_31333.snap", "")
+	if fingerprintUnder(root) == before {
+		t.Error("a snap installed didn't count")
+	}
+	after := fingerprintUnder(root)
+	write("var/lib/dpkg/status", "Package: curl\nPackage: vim\n")
+	if fingerprintUnder(root) == after {
+		t.Error("a deb installed didn't count")
+	}
+	after = fingerprintUnder(root)
+	write("proc/sys/kernel/osrelease", "6.8.0-156-generic\n")
+	if fingerprintUnder(root) == after {
+		t.Error("a new kernel didn't count")
+	}
+}
