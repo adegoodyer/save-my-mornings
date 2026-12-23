@@ -9,7 +9,8 @@ imagePullSecrets: []
 every: 1h
 
 # The Secret with the API's token, under the key "token": at least 32 characters, such as from
-# openssl rand -hex 32. Without it the API is off and only /healthz answers.
+# openssl rand -hex 32. The chart makes one when existingSecret is empty and keeps it across
+# upgrades, but Argo CD would make a new one on every sync, so with Argo CD give your own.
 token:
   existingSecret: ""
   key: token

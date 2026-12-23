@@ -14,6 +14,7 @@ rpm=$(basename "$(one 'smm-*.x86_64.rpm')")
 apk=$(basename "$(one 'smm_*_x86_64.apk')")
 
 # checks that are the same everywhere, run inside each container after installing
+# shellcheck disable=SC2016 # it expands in the container, not here
 common='
 set -eu
 fail() { echo "FAIL: $*" >&2; exit 1; }

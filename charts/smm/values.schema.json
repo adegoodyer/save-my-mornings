@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "smm chart values",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string",
+          "description": "the image's tag. The chart's appVersion when empty"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "every": {
+      "type": "string",
+      "description": "how long between runs, such as 1h or 30m",
+      "pattern": "^[0-9]+(m|h|d)$"
+    },
+    "token": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "your own Secret with the API's token. The chart makes one when empty"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
+    },
+    "claude": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "loginSecret": {
+          "type": "string",
+          "description": "a Secret with your Claude login under oauth-token or an API key under api-key. The investigator and assessor only start with it"
+        },
+        "version": {
+          "type": "string",
+          "description": "the Claude Code release they download",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "model": {
+          "type": "string"
+        }
+      }
+    },
+    "internalToken": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "your own Secret with the token the server and its workers share. The chart makes one when empty"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
+    },
+    "investigator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resources": {
+          "type": "object",
+          "description": "Kubernetes resource requests and limits"
+        }
+      }
+    },
+    "assessor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resources": {
+          "type": "object",
+          "description": "Kubernetes resource requests and limits"
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "smm's settings as environment variables, such as SMM_FIND_CATCH_UP",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "propertyNames": {
+        "pattern": "^SMM_[A-Z0-9_]+$"
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[0-9]+(Mi|Gi|Ti)$"
+        },
+        "storageClass": {
+          "type": "string"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "description": "Kubernetes resource requests and limits"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object",
+          "description": "annotations for the Ingress, such as cert-manager.io/cluster-issuer"
+        },
+        "host": {
+          "type": "string",
+          "description": "the hostname it answers on"
+        },
+        "tlsSecret": {
+          "type": "string",
+          "description": "the Secret with its certificate, for HTTPS"
+        }
+      }
+    },
+    "slack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "webhookSecret": {
+          "type": "string",
+          "description": "a Secret with a Slack incoming webhook. Without it nothing is sent"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
+    },
+    "collectorIngress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "type": "object",
+          "description": "annotations for the Ingress, such as cert-manager.io/cluster-issuer"
+        },
+        "host": {
+          "type": "string",
+          "description": "the hostname it answers on"
+        },
+        "tlsSecret": {
+          "type": "string",
+          "description": "the Secret with its certificate, for HTTPS"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "assessorTo": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "podAnnotations": {
+      "type": "object",
+      "description": "annotations for the pods"
+    },
+    "nodeSelector": {
+      "type": "object",
+      "description": "where the pods may run"
+    },
+    "tolerations": {
+      "type": "array"
+    },
+    "affinity": {
+      "type": "object",
+      "description": "Kubernetes affinity for the pods"
+    }
+  }
+}

@@ -37,9 +37,7 @@ spec:
             - --data=/data
             - --listen=:8080
             - --every={{ .Values.every }}
-            {{- if .Values.token.existingSecret }}
             - --token-file=/run/secrets/smm/token
-            {{- end }}
             {{- if .Values.slack.webhookSecret }}
             - --slack-webhook-file=/run/secrets/smm-slack/webhook
             {{- end }}
@@ -73,9 +71,7 @@ spec:
           volumeMounts:
             - {name: data, mountPath: /data}
             - {name: tmp, mountPath: /tmp}
-            {{- if .Values.token.existingSecret }}
             - {name: token, mountPath: /run/secrets/smm, readOnly: true}
-            {{- end }}
             {{- if include "smm.claude" . }}
             - {name: internal, mountPath: /run/secrets/smm-internal, readOnly: true}
             {{- end }}
@@ -88,12 +84,10 @@ spec:
             claimName: {{ include "smm.name" . }}
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}
-        {{- if .Values.token.existingSecret }}
         - name: token
           secret:
-            secretName: {{ .Values.token.existingSecret }}
+            secretName: {{ include "smm.tokenSecret" . }}
             items: [{key: {{ .Values.token.key }}, path: token}]
-        {{- end }}
         {{- if .Values.slack.webhookSecret }}
         - name: slack
           secret:

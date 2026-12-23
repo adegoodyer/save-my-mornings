@@ -26,3 +26,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "smm.internalSecret" -}}
 {{- default (printf "%s-internal" (include "smm.name" .)) .Values.internalToken.existingSecret -}}
 {{- end -}}
+
+{{/* the Secret with the API's token: yours or the one the chart makes */}}
+{{- define "smm.tokenSecret" -}}
+{{- default (printf "%s-token" (include "smm.name" .)) .Values.token.existingSecret -}}
+{{- end -}}

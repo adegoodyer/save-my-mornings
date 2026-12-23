@@ -1,0 +1,36 @@
+# helm test: asks the server's health check from inside the cluster, with smm's own image
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "smm.name" . }}-test
+  labels:
+    app.kubernetes.io/name: smm-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: healthz
+      image: "{{ .Values.image.repository }}:{{ include "smm.tag" . }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args: [server, healthz, "--url=http://{{ include "smm.name" . }}:{{ .Values.service.port }}/healthz"]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
