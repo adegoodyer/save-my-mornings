@@ -70,7 +70,7 @@ func found(t *testing.T) func(context.Context, *store.Store) {
 		save("CVE-2031-1005", "Old one", "web", "bash", assess.NotAffected, assess.Fine, "It's fixed.")
 		run, err := st.Start(ctx, noon, noon.Add(-24*time.Hour))
 		must(t, err)
-		must(t, st.Finish(store.Run{ID: run, Finished: noon, Since: noon.Add(-24 * time.Hour), Systems: 4, Unseen: []string{"lab: a/b, container b: there's no package list for image x"}, Kernels: []string{"Linux 6.1 on web: 2 of 9 recent faults aren't known to be fixed"}}))
+		must(t, st.Finish(store.Run{ID: run, Finished: noon, Since: noon.Add(-24 * time.Hour), Systems: 4, Unseen: []string{"lab: a/b, container b: there's no package list for image x"}, Kernels: []string{"Linux 6.1 on web: 2 of the 9 kernel faults published or updated since 9 January aren't known to be fixed"}}))
 	}
 }
 

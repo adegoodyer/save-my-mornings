@@ -370,7 +370,7 @@ func TestKernelFaultsAreOneLine(t *testing.T) {
 	l.sys["web"] = []Found{{Inventory: node}}
 	c := l.check(noon)
 	l.expect("the one with an exploit", c.Changed, "CVE-2031-2003 node affected")
-	if len(c.Kernels) != 1 || !strings.Contains(c.Kernels[0], "2 of 3 recent faults aren't known to be fixed. 6.18.63 has every fix") {
+	if len(c.Kernels) != 1 || !strings.Contains(c.Kernels[0], "2 of the 3 kernel faults published or updated since ") || !strings.Contains(c.Kernels[0], "fixed. 6.18.63 has every fix") {
 		t.Errorf("kernels: %q", c.Kernels)
 	}
 }
@@ -398,7 +398,7 @@ func TestAThousandKernelFaults(t *testing.T) {
 		l.sys["web"] = append(l.sys["web"], Found{Inventory: node})
 	}
 	c := l.check(noon)
-	if len(c.Kernels) != 2 || !strings.Contains(strings.Join(c.Kernels, "\n"), fmt.Sprintf("%d of %d recent faults", faults-inDrivers, faults)) {
+	if len(c.Kernels) != 2 || !strings.Contains(strings.Join(c.Kernels, "\n"), fmt.Sprintf("%d of the %d kernel faults published or updated since", faults-inDrivers, faults)) {
 		t.Errorf("kernels: %q", c.Kernels)
 	}
 	asked := map[string]int{}

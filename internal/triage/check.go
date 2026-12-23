@@ -771,7 +771,9 @@ func (k *checking) libraries(ctx context.Context, records []matched) []matched {
 	return slices.DeleteFunc(records, func(m matched) bool { return len(m.hits) == 0 })
 }
 
-// kernels says how far behind each kernel is, in place of a verdict on every fault.
+// kernels says how far behind each kernel is, in place of a verdict on every fault. It counts the
+// faults published or updated since the last check, which can be a handful one day and hundreds the
+// next, as the kernel's CVE team publishes in batches. So the line says which days it covers.
 func (k *checking) kernels(records []cve.Record) {
 	if len(records) == 0 {
 		return
@@ -791,7 +793,8 @@ func (k *checking) kernels(records []cve.Record) {
 		for _, r := range records {
 			sum.Add(r, *by[v][0].Kernel)
 		}
-		line := fmt.Sprintf("Linux %s on %s: %d of %d recent faults aren't known to be fixed", v, strings.Join(names(by[v]), ", "), len(sum.Open), len(records))
+		line := fmt.Sprintf("Linux %s on %s: %d of the %d kernel faults published or updated since %s aren't known to be fixed",
+			v, strings.Join(names(by[v]), ", "), len(sum.Open), len(records), k.out.Since.Local().Format("2 January"))
 		if sum.Newest != "" {
 			line += ". " + sum.Newest + " has every fix known for its series"
 		}
