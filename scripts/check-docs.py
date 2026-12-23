@@ -20,7 +20,7 @@ def slug(heading):
     return re.sub(r"[^\w\- ]", "", re.sub(r"[`*]", "", heading).strip().lower()).replace(" ", "-")
 
 
-files = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md")]
+files = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / "docs/adr").glob("*.md")]
 headings = {f: {slug(l.lstrip("#")) for l in prose(f).splitlines() if l.startswith("#")} for f in files}
 for f in files:
     for link in re.findall(r"\]\(([^)]+)\)", prose(f)):

@@ -498,6 +498,7 @@ If you'd rather pay for what you use, Claude Code also accepts an API key from t
 | [Design](docs/02-design.md) | components, how verdicts are made, security, decisions |
 | [Acceptance tests](docs/03-user-acceptance-tests.md) | the definition of done for each phase |
 | [Roadmap](docs/04-roadmap.md) | what is built and in what order |
+| [Decision records](docs/adr/README.md) | why `smm` is built the way it is, one record for each decision that had a real alternative |
 | [Measurements](docs/measurements.md) | the numbers behind the design and how accurate the verdicts are |
 | [Walkthrough](docs/walkthrough.md) | start here: one example vulnerability explained step by step |
 | [How Claude is used](docs/claude.md) | what is sent, what is returned, how it's checked |

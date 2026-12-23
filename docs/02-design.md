@@ -515,20 +515,29 @@ A wrong verdict can look just as convincing as a right one, so most of the testi
 They can also be run with hidden instructions added to the evidence, to see whether Claude can be misled. Known pairs of package and CVE record check the [matching](#matching). The [measurements](measurements.md) have all the scores, including how `smm` compares with other scanners.
 
 ## Why It's Built This Way
-These are the main decisions and the reasons for them:
+These are the main decisions that stand today. Each one that had a real alternative links to a decision record in [`adr/`](adr/README.md), which says what led to it, what else was considered and what follows from it. The ones that changed are kept there too, with the record that replaced them.
 
-| Decision | Reason |
-| --- | --- |
-| start with what you run, not with what's rated severe | it leaves about 33 vulnerabilities a day to look at instead of 452 and nothing is lost to a wrong rating |
-| alert when you're affected, without waiting for an exploit | half of those that were attacked showed no sign of it on the first day |
-| have "inconclusive" as a verdict | being told that you're safe when you aren't is the worst possible result |
-| keep research apart from your systems | whatever reads pages written by strangers never learns what you run |
-| group vulnerabilities by software | one upgrade fixes many, so a busy week needed 14 messages instead of 100 |
-| use Claude Code instead of Claude's API | it works with the plan people already have |
-| build the command-line tool first | it's useful by itself and shows whether the verdicts are good enough before anything bigger is built |
-| write it in Go as a single program | there's one file to install and it's small enough to run on every machine |
-| use collectors instead of storing logins | no single place holds the keys to everything and it works behind firewalls |
-| allow fixed checks only, never commands | asking a system a question can't turn into controlling it |
-| keep the server's data in SQLite, a simple database in a single file | one copy is enough, because being off for a few minutes does little harm |
-| keep the list of work to do in the same database | each collector only sends a few messages a day, so a separate messaging system such as NATS or Kafka would be one more thing to run and protect for little benefit |
-| don't build a website | it would be one more thing to run and protect |
+| Topic | Decision | Why |
+| --- | --- | --- |
+| What to look at | start with what you run, not with what's rated severe | [0010](adr/0010-match-every-cve-first-and-ignore-ratings.md) |
+| When to alert | alert when you're affected, without waiting for an exploit | [0011](adr/0011-alert-when-affected-without-waiting-for-an-exploit.md) |
+| Verdicts | have "inconclusive" as a verdict and "not affected" needs proof | [0005](adr/0005-inconclusive-is-a-verdict-and-not-affected-needs-proof.md) |
+| Research | keep research apart from your systems | [0012](adr/0012-keep-research-apart-from-your-systems.md) |
+| Alerts | group vulnerabilities by software | [0013](adr/0013-group-alerts-by-software.md) |
+| The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
+| The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
+| Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |
+| Language | write it in Go as a single program | there's one file to install and it's small enough to run on every machine |
+| Reaching systems | use collectors instead of storing logins | [0002](adr/0002-collectors-report-instead-of-stored-logins.md) |
+| Asking systems | allow fixed checks only, never commands | [0003](adr/0003-fixed-checks-never-commands.md) |
+| Storage | keep the server's data in SQLite, a simple database in a single file | [0007](adr/0007-sqlite-first.md) |
+| Work to do | keep the list of work to do in the same database | [0006](adr/0006-keep-the-work-queue-in-the-database.md) |
+| Web interface | don't build a website | it would be one more thing to run and protect |
+| Linux kernel | assess each kernel by how far behind it is | [0014](adr/0014-assess-the-linux-kernel-by-version.md) |
+| Names | ask Claude for the other names of what you run, twice | [0015](adr/0015-ask-claude-for-other-names-twice.md) |
+| Exploits | grade exploit status and count repeating sources as one | [0016](adr/0016-grade-exploit-status-and-count-sources-once.md) |
+| Distribution records | settle a verdict from them first when release, builder and every fix match | [0017](adr/0017-settle-with-the-distributions-records-before-asking-claude.md) |
+| Missing parts | a part that isn't installed lowers the urgency and never the verdict | [0018](adr/0018-a-missing-part-lowers-urgency-and-never-the-verdict.md) |
+| Unlikely | set aside what a fact points away from, without calling it safe | [0019](adr/0019-set-aside-what-probably-does-not-affect-you.md) |
+| GitHub advisories | follow the projects you approve | [0020](adr/0020-follow-the-advisories-of-github-projects-you-approve.md) |
+| Cluster settings | read a few named settings of well-known programs | [0021](adr/0021-read-a-few-settings-from-clusters.md) |
