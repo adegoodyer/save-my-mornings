@@ -370,32 +370,48 @@ func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, 
 // newHealthz asks a server's health check, for helm test, whose image has nothing else to ask with.
 func newHealthz(app *App) *cobra.Command {
 	var address string
+	var wait time.Duration
 	cmd := &cobra.Command{
 		Use:    "healthz",
 		Short:  "Ask a server's health check",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			req, err := http.NewRequestWithContext(cmd.Context(), http.MethodGet, address, nil)
-			if err != nil {
-				return err
+			ask := func() (string, error) {
+				req, err := http.NewRequestWithContext(cmd.Context(), http.MethodGet, address, nil)
+				if err != nil {
+					return "", err
+				}
+				resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+				if err != nil {
+					return "", err
+				}
+				defer func() { _ = resp.Body.Close() }()
+				var h struct {
+					OK      bool   `json:"ok"`
+					Version string `json:"version"`
+				}
+				if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&h); err != nil || resp.StatusCode != http.StatusOK || !h.OK {
+					return "", fmt.Errorf("%s isn't healthy: %s", address, resp.Status)
+				}
+				return h.Version, nil
 			}
-			resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
-			if err != nil {
-				return err
+			// straight after an install the server may not be listening yet, so keep asking for a while
+			deadline := time.Now().Add(wait)
+			for {
+				v, err := ask()
+				if err == nil {
+					fmt.Fprintf(app.Out, "%s is healthy, version %s\n", address, v)
+					return nil
+				}
+				if time.Now().After(deadline) || cmd.Context().Err() != nil {
+					return err
+				}
+				time.Sleep(2 * time.Second)
 			}
-			defer func() { _ = resp.Body.Close() }()
-			var h struct {
-				OK      bool   `json:"ok"`
-				Version string `json:"version"`
-			}
-			if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&h); err != nil || resp.StatusCode != http.StatusOK || !h.OK {
-				return fmt.Errorf("%s isn't healthy: %s", address, resp.Status)
-			}
-			fmt.Fprintf(app.Out, "%s is healthy, version %s\n", address, h.Version)
-			return nil
 		},
 	}
 	cmd.Flags().StringVar(&address, "url", "http://localhost:8080/healthz", "the health check's address")
+	cmd.Flags().DurationVar(&wait, "wait", 0, "how long to keep asking while it doesn't answer, such as 60s")
 	return cmd
 }
