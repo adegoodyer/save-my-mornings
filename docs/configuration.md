@@ -553,4 +553,4 @@ Some things are deliberately not settings. If they were, you'd have to read some
 - When Claude researches a vulnerability on the web, it isn't told what you run.
 - `smm` only reads from your systems and never changes them.
 - One profile never sees another's systems or history. They only use the same Claude login if you haven't given them separate ones.
-- Collectors, once they're available, will only be able to run a fixed list of read-only checks.
+- Collectors can only run a fixed list of read-only checks.

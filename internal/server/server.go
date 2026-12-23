@@ -162,8 +162,8 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 	}
 }
 
-// Once does one run: it reads what the CVE list published since the last run. Matching it with
-// what runs needs collectors, which aren't built yet.
+// Once does one run: it checks the systems that collectors report on. Without an investigator and
+// an assessor it only reads what the CVE list published since the last run.
 func (s *Server) Once(ctx context.Context) (store.Run, error) {
 	if s.Check != nil {
 		return s.checkCollectors(ctx)

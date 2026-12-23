@@ -38,8 +38,8 @@ func newServer(app *App) *cobra.Command {
 		Long: `Run as the server: read what the CVE list publishes every hour and answer an HTTP API.
 It's meant for a container, such as from the Helm chart. Only one may run with a data folder.
 
-Collectors, which tell it what each system runs, aren't built yet, so it doesn't match
-anything with your systems so far.
+Collectors tell it what each system runs, so that it can work out which vulnerabilities affect
+them. To add one: smm server invite <name>
 
 The API answers only requests that send the token in --token-file, because what it shows is a
 list of weak spots. /healthz needs no token.
