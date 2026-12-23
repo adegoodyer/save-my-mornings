@@ -262,12 +262,18 @@ These are the chart's settings:
 ### Alerts in Slack
 The server sends what needs you to one Slack channel: urgent problems straight away and anything marked soon in one message each morning. The [design](02-design.md#alerts-in-slack) explains what's sent and when. It sends through an incoming webhook, which is an address that only posts to the channel you choose. Anyone who has it can post there, so keep it in a Secret.
 
-To make one, open https://api.slack.com/apps while logged in to your Slack workspace and follow these steps:
+To make one, open https://api.slack.com/apps while logged in to your Slack workspace and follow these steps. They match Slack's screens as of December 2026:
 
-1. Click **Create New App**, choose **From scratch**, give it a name such as `smm` and pick your workspace.
-2. Under **Features**, open **Incoming Webhooks** and turn **Activate Incoming Webhooks** on.
-3. Click **Add New Webhook to Workspace**, choose the channel and click **Allow**.
-4. Copy the **Webhook URL**, which starts with `https://hooks.slack.com/services/`.
+1. Click **Create New App**. Under **From scratch**, choose **Pick features** and click **Continue**. Ignore the panel about a coding agent, which sets up a chat bot.
+2. Give the app a name such as `smm` and pick your workspace.
+3. On **What it can do in Slack?**, search for `incoming-webhook`, add it under **Bot scopes** and add nothing else. It lets the app post to one channel that you choose. Click **Continue**.
+4. On **What it can respond to in Slack?**, add no events, because `smm` only posts and never listens. Click **Continue**, then create the app. Slack installs it in your workspace.
+5. On the next screen, leave **Your app credentials** closed and click **Go to App Settings**. `smm` doesn't use the bot token or signing secret.
+6. Under **Features** in the menu on the left, open **Incoming Webhooks** and check that **Activate Incoming Webhooks** is on.
+7. Under **Webhook URLs for Your Workspace**, if there's no webhook yet, click **Add New Webhook**, choose the channel and click **Allow**.
+8. Copy the webhook, which starts with `https://hooks.slack.com/services/`.
+
+If Slack's screens have changed again, what matters is an app with the `incoming-webhook` permission, no events and a webhook for the channel you want.
 
 Save it in a Secret without it appearing on the screen or in your shell history. Paste it when asked:
 
