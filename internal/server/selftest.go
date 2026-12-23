@@ -52,6 +52,11 @@ func (s *Server) Test(ctx context.Context) SelfTest {
 	}
 	s.mu.Lock()
 	s.test = t
+	if t.OK {
+		s.testFails = 0
+	} else {
+		s.testFails++
+	}
 	s.mu.Unlock()
 	return t
 }

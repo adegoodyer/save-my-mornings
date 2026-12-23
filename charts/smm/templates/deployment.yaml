@@ -49,6 +49,11 @@ spec:
           env:
             - name: HOME
               value: /tmp
+            {{- with .Values.heartbeat.existingSecret }}
+            - name: SMM_HEARTBEAT_URL
+              valueFrom:
+                secretKeyRef: {name: {{ . }}, key: {{ $.Values.heartbeat.key }}}
+            {{- end }}
             {{- range $k, $v := .Values.settings }}
             - name: {{ $k }}
               value: {{ $v | quote }}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -38,6 +39,8 @@ var Settings = []Setting{
 	{"alerts.quiet_hours", "22:00-07:00", "for smm server: when messages wait, as from-until. The morning message goes when they end", hours},
 	{"alerts.wake_for", "urgent", "for smm server: what is still sent during quiet hours: urgent or none", wakeFor},
 	{"alerts.timezone", "UTC", "for smm server: the time zone of the quiet hours, such as Europe/London", timezone},
+	{"collectors.silent_after", "1d", "for smm server: how long a collector can be quiet before you're told", atLeast(time.Hour)},
+	{"heartbeat.url", "none", "for smm server: an address it contacts after each run, so that a separate monitor notices if it stops", httpsOrNone},
 	{"server.trusted_proxies", "none", "for smm server: the proxies in front of it, such as 10.0.0.0/8, whose X-Forwarded-For header it believes", orNone(prefixes)},
 }
 
@@ -63,6 +66,16 @@ func urgencies(v string) error {
 	_, err := Urgencies(v)
 	if err != nil {
 		return fmt.Errorf("%w. Give urgent, soon or both. For nothing, give none", err)
+	}
+	return nil
+}
+
+func httpsOrNone(v string) error {
+	if v == "none" {
+		return nil
+	}
+	if u, err := url.Parse(v); err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("has to be an address starting with https://. For none, give none")
 	}
 	return nil
 }

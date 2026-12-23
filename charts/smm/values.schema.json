@@ -234,6 +234,19 @@
     "affinity": {
       "type": "object",
       "description": "Kubernetes affinity for the pods"
+    },
+    "heartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "a Secret with the address the server contacts after each run, for an outside monitor"
+        },
+        "key": {
+          "type": "string"
+        }
+      }
     }
   }
 }

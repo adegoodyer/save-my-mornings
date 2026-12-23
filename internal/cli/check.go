@@ -147,6 +147,9 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 		if err := app.show(sum, s, all); err != nil {
 			return err
 		}
+		if !s.json && !s.markdown && !s.sarif {
+			showProblems(ctx, app, r)
+		}
 		return sum.outcome()
 	}
 	p, st, err := open(profile)

@@ -68,12 +68,17 @@ type Server struct {
 	Explain func(ctx context.Context, cve string, systems []string) (any, error)
 	Mute    func(ctx context.Context, m MuteRequest) ([]byte, error)
 	Unmute  func(ctx context.Context, args []string) ([]byte, error)
+	// SilentAfter is how long a collector can be quiet before it's a problem: a day when 0.
+	// Heartbeat is an address to contact after each run that finished, for an outside monitor.
+	SilentAfter time.Duration
+	Heartbeat   string
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)
 
 	poll        time.Duration // how often a held request for questions looks again: a second when 0
 	alertsEvery time.Duration // 5 minutes when 0
+	testFails   int           // self-tests that failed in a row
 	mu          sync.Mutex
 	last        store.Run // the latest run that finished
 	test        SelfTest
@@ -142,6 +147,9 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 				s.Log.Error("the run failed", "error", err.Error())
 			default:
 				s.Log.Info("run finished", "published", r.Published, "since", r.Since.Format(time.RFC3339))
+				if r.Error == "" {
+					s.beat(ctx)
+				}
 			}
 			if s.Alert != nil {
 				s.logAlerts(ctx)
@@ -223,6 +231,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/invites", s.api(s.invite))
 	mux.HandleFunc("POST /api/v1/alerts/test", s.api(s.testAlert))
 	mux.HandleFunc("GET /api/v1/history", s.api(s.history))
+	mux.HandleFunc("GET /api/v1/problems", s.api(s.problems))
 	mux.HandleFunc("POST /api/v1/explain", s.api(s.explain))
 	mux.HandleFunc("POST /api/v1/mute", s.api(s.mute))
 	mux.HandleFunc("POST /api/v1/unmute", s.api(s.unmute))
@@ -240,7 +249,7 @@ func (s *Server) Handler() http.Handler {
 
 // health says that it's running and how the last run went. It's always 200 while the server
 // answers: a CVE list that's down isn't a reason for Kubernetes to restart it.
-func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	last := s.lastRun()
 	body := map[string]any{"ok": true, "version": s.Version}
 	if t := s.lastTest(); !t.At.IsZero() {
@@ -251,6 +260,13 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 		if last.Error != "" {
 			body["last_run_error"] = last.Error
 		}
+	}
+	if ps, err := s.Problems(r.Context()); err == nil && len(ps) > 0 {
+		var titles []string
+		for _, p := range ps {
+			titles = append(titles, p.Title)
+		}
+		body["problems"] = titles
 	}
 	reply(w, http.StatusOK, body)
 }

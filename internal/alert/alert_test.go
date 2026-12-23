@@ -221,3 +221,50 @@ func TestAFailedSendIsTriedAgain(t *testing.T) {
 		t.Errorf("not sent after the failure: %s", headings(got))
 	}
 }
+
+func TestProblemsWithSmmItselfAreSentOnce(t *testing.T) {
+	l := newLab(t)
+	var open []Problem
+	l.a.Problems = func(context.Context) ([]Problem, error) { return open, nil }
+	l.run() // the summary
+	quiet := Problem{Key: "collector:web", Title: "web hasn't reported since 9 July", What: "Its machine isn't being checked.", Do: "see what the collector says"}
+	open = []Problem{quiet}
+	got := l.run()
+	if headings(got) != "smm needs attention: web hasn't reported since 9 July" || !strings.Contains(strings.Join(got[0].Lines, " "), "To fix it: see what the collector says") {
+		t.Fatalf("a problem: %+v", got)
+	}
+	if got := l.run(); len(got) != 0 {
+		t.Errorf("sent twice: %s", headings(got))
+	}
+
+	// a new one at night waits, as does saying the first is fixed
+	l.clock = time.Date(2031, 7, 11, 2, 0, 0, 0, london)
+	open = []Problem{{Key: "claude", Title: "Claude isn't answering the server", Do: "make a new login"}}
+	if got := l.run(); len(got) != 0 {
+		t.Errorf("woke you for smm itself: %s", headings(got))
+	}
+	l.clock = time.Date(2031, 7, 11, 7, 5, 0, 0, london)
+	got = l.run()
+	if !strings.Contains(headings(got), "smm needs attention: Claude isn't answering the server") || !strings.Contains(headings(got), "smm: resolved") {
+		t.Errorf("after quiet hours: %s", headings(got))
+	}
+
+	// one that can wait goes in the next morning message
+	open = []Problem{{Key: "version:web:1.0.0", Title: "web runs smm 1.0.0 and the server runs 1.2.0", Do: "update it", Morning: true}}
+	if got := l.run(); headings(got) != "smm: resolved" { // Claude's has stopped while the new one waits
+		t.Errorf("a morning one went out at once: %s", headings(got))
+	}
+	l.clock = time.Date(2031, 7, 12, 7, 1, 0, 0, london)
+	got = l.run()
+	if headings(got) != "smm: a note about smm itself" || !strings.Contains(strings.Join(got[0].Lines, " "), "smm itself: web runs smm 1.0.0") {
+		t.Errorf("the morning message: %+v", got)
+	}
+	l.clock = time.Date(2031, 7, 13, 7, 1, 0, 0, london)
+	if got := l.run(); len(got) != 0 {
+		t.Errorf("a morning one was sent again: %s", headings(got))
+	}
+	open = nil
+	if got := l.run(); len(got) != 0 {
+		t.Errorf("a morning one that stopped shouldn't need a message: %s", headings(got))
+	}
+}
