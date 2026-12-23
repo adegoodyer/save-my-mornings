@@ -58,15 +58,19 @@ type Server struct {
 	// telling one client from another. Without any, every request counts as coming from the
 	// address that connected.
 	Proxies []netip.Prefix
+	// Alert sends what needs a person, after each run and every few minutes so that the morning
+	// message goes when quiet hours end. TestAlert sends a test message. Both are nil without Slack.
+	Alert, TestAlert func(ctx context.Context) error
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)
 
-	poll  time.Duration // how often a held request for questions looks again: a second when 0
-	mu    sync.Mutex
-	last  store.Run // the latest run that finished
-	test  SelfTest
-	joins limiter
+	poll        time.Duration // how often a held request for questions looks again: a second when 0
+	alertsEvery time.Duration // 5 minutes when 0
+	mu          sync.Mutex
+	last        store.Run // the latest run that finished
+	test        SelfTest
+	joins       limiter
 }
 
 // Run serves the API on listen and runs every s.Every until ctx ends.
@@ -98,8 +102,16 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 		testing = tests.C
 	}
 	tested := make(chan bool, 1)
+	var alerting <-chan time.Time
+	if s.Alert != nil {
+		t := time.NewTicker(cmpOr(s.alertsEvery, 5*time.Minute))
+		defer t.Stop()
+		alerting = t.C
+	}
 	for {
 		select {
+		case <-alerting:
+			s.logAlerts(ctx)
 		case <-testing:
 			go func() { tested <- s.logTest(ctx) }()
 		case ok := <-tested:
@@ -123,6 +135,9 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 				s.Log.Error("the run failed", "error", err.Error())
 			default:
 				s.Log.Info("run finished", "published", r.Published, "since", r.Since.Format(time.RFC3339))
+			}
+			if s.Alert != nil {
+				s.logAlerts(ctx)
 			}
 			timer.Reset(s.Every)
 		}
@@ -199,6 +214,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/casefile/{id}", s.api(s.caseFile))
 	mux.HandleFunc("GET /api/v1/selftest", s.api(s.selfTest))
 	mux.HandleFunc("POST /api/v1/invites", s.api(s.invite))
+	mux.HandleFunc("POST /api/v1/alerts/test", s.api(s.testAlert))
 	mux.HandleFunc("GET /api/v1/collectors", s.api(s.collectors))
 	mux.HandleFunc("DELETE /api/v1/collectors/{name}", s.api(s.remove))
 	// collectors: join with a code, then everything else with their key
@@ -387,4 +403,22 @@ func cmpString(a, b string) string {
 		return a
 	}
 	return b
+}
+
+func (s *Server) logAlerts(ctx context.Context) {
+	if err := s.Alert(ctx); err != nil && ctx.Err() == nil {
+		s.Log.Error("alerts couldn't be sent. They're tried again in a few minutes", "error", err.Error())
+	}
+}
+
+func (s *Server) testAlert(w http.ResponseWriter, r *http.Request) {
+	if s.TestAlert == nil {
+		reply(w, http.StatusServiceUnavailable, map[string]string{"error": "the server has no Slack webhook. The chart's slack.webhookSecret gives it one"})
+		return
+	}
+	if err := s.TestAlert(r.Context()); err != nil {
+		reply(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	reply(w, http.StatusOK, map[string]bool{"ok": true})
 }

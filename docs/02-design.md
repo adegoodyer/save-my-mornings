@@ -41,7 +41,7 @@
 If you're new to `smm`, start with the [walkthrough](walkthrough.md), which follows one vulnerability from beginning to end. The [requirements](01-requirements.md) say what `smm` has to do and the [measurements](measurements.md) hold the numbers behind the choices on this page.
 
 > [!NOTE]
-> The command-line tool is built and everything up to [Alerts](#alerts) describes how it works today. The server, the collectors and the Slack messages aren't built yet and have [their own section](#the-planned-server-and-collectors). The [roadmap](04-roadmap.md) shows the progress.
+> The command-line tool is built and everything up to [Alerts](#alerts) describes how it works today. The server, the collectors and the Slack messages are being built and have [their own section](#the-planned-server-and-collectors), where [What Exists So Far](#what-exists-so-far) says which parts work. The [roadmap](04-roadmap.md) shows the progress.
 
 ## How a Vulnerability Becomes a Verdict
 Every published vulnerability gets a CVE number, which is a unique ID that lets everyone refer to the same one. About 700 are published each day and only a few concern you. `smm` narrows them down in six steps:
@@ -478,14 +478,19 @@ Cluster nodes come and go by themselves, so their collectors will use the identi
 If the server needs one more detail, a collector can answer it with one of the [fixed checks](#fixed-checks). That list is built into the collector, so even somebody who took over the server couldn't use it to run commands on your systems.
 
 ### Alerts in Slack
-The server will send its alerts to Slack, based on the same [urgency](#alerts):
+The server sends its alerts to Slack, based on the same [urgency](#alerts):
 
 - **Urgent** ones are sent straight away, even at night, with one message for each piece of software.
-- **Soon** ones are collected into a single message each morning.
-- You won't be told twice, unless something becomes more urgent or a fix comes out for something that had none.
-- You'll also be told when `smm` itself needs attention, such as when a collector goes quiet or the Claude login is about to expire.
+- **Soon** ones are collected into a single message each morning, which goes when quiet hours end and also says how many earlier ones have been fixed.
+- **Can wait** ones are never sent. `smm server status --all` shows them.
+- You won't be told twice, unless something becomes more urgent or a fix comes out for something that had none. A muted one isn't sent at all.
+- The first time alerts are turned on, what's already open goes in one summary rather than a message for each, so that turning them on doesn't flood the channel.
 
-Each message will end with the command that shows more detail.
+Each message ends with the command that shows more detail, such as `smm explain CVE-2026-1234`. Messages go through a Slack incoming webhook, which is an address that Slack gives you for posting to one channel. It needs no Slack app or bot, because nothing here needs more than posting. The server keeps a record of what it has sent about each CVE on each system, with its urgency and whether there was a fix, so that it can tell what's new. If a message can't be sent, it's tried again a few minutes later.
+
+The text of an alert comes partly from advisories and collectors, which strangers could have written. Slack reads formatting in the text it shows in a notification, where `<!channel>` would wake everybody and `<https://…|text>` would hide a link. So that part is escaped. The rest of the message is sent as plain text that Slack shows exactly as written.
+
+Later, you'll also be told when `smm` itself needs attention, such as when a collector goes quiet or the Claude login is about to expire. That's step 2.10.
 
 ## Security
 `smm` reads text from the internet that anyone could have written and it knows where your weak spots are. This table lists the main risks and what protects you from each. The last three only apply once there's a server:
@@ -524,6 +529,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Verdicts | have "inconclusive" as a verdict and "not affected" needs proof | [0005](adr/0005-inconclusive-is-a-verdict-and-not-affected-needs-proof.md) |
 | Research | keep research apart from your systems | [0012](adr/0012-keep-research-apart-from-your-systems.md) |
 | Alerts | group vulnerabilities by software | [0013](adr/0013-group-alerts-by-software.md) |
+| Where alerts go | a Slack incoming webhook, with outside text sent as plain text | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

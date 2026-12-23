@@ -126,6 +126,10 @@ The defaults suit most people, so you only need this section if you want to chan
 | `mute.longest` | `90d` | the longest that `smm mute` can hide something, so that nothing is hidden for good |
 | `keep.runs` | `90d` | how long to keep the record of when each check ran and what it covered |
 | `keep.downloads` | `30d` | how long to keep downloaded pages and lists that are no longer being used |
+| `alerts.on` | `urgent, soon` | only for `smm server`: which [urgencies](02-design.md#alerts) are sent to Slack. `urgent` alone leaves the rest to `smm server status`. `none` sends nothing |
+| `alerts.quiet_hours` | `22:00-07:00` | only for `smm server`: when messages wait, as from-until in `alerts.timezone`. The morning message goes when they end. With `none` it goes at 07:00 |
+| `alerts.wake_for` | `urgent` | only for `smm server`: whether urgent alerts are still sent during quiet hours. `none` holds them until quiet hours end. What's marked soon always waits for the morning message |
+| `alerts.timezone` | `UTC` | only for `smm server`: the time zone of the quiet hours, such as `Europe/London`. Servers usually run in UTC, so set this to your own |
 | `server.trusted_proxies` | `none` | only for `smm server`: the addresses of the proxies in front of it, such as `10.0.0.0/8` for a cluster's pods. The server only believes the `X-Forwarded-For` header from these, so that it can tell collectors apart when it limits attempts to join. [Reaching the Server From Outside](#reaching-the-server-from-outside) explains when you need it |
 
 The verdicts and their evidence are always kept, whatever you choose for `keep.runs`, so that you can look back at what happened with `smm history`.
@@ -246,6 +250,7 @@ These are the chart's settings:
 | `persistence.size` | `2Gi` | the size of the volume for its database and downloads |
 | `persistence.storageClass` | the cluster's default | the kind of volume |
 | `ingress.enabled` | `false` | an Ingress for the API from outside the cluster, with `ingress.host`, `ingress.className`, `ingress.annotations` and, for HTTPS, `ingress.tlsSecret` |
+| `slack.webhookSecret` | - | the Secret with a Slack incoming webhook under the key `webhook-url`, which is where alerts go. Without it nothing is sent. [Alerts in Slack](#alerts-in-slack) says how to make one |
 | `collectorIngress.enabled` | `false` | a second Ingress that only passes what collectors use, `/collector/v1/`, on a hostname of its own. It takes `collectorIngress.host`, `.className`, `.annotations` and `.tlsSecret`. [Reaching the Server From Outside](#reaching-the-server-from-outside) explains when to use it |
 | `networkPolicy.from` | every namespace | which pods may reach the server, as NetworkPolicy peers. Narrow it to your ingress controller's namespace |
 | `claude.loginSecret` | - | the Secret with your Claude login under the key `oauth-token` or a Claude Console API key under `api-key`. The investigator and the assessor only start when this is set. You make the login with `claude setup-token` on your own machine and it lasts a year. The [design](02-design.md#how-the-server-uses-claude) explains which to use |
@@ -253,6 +258,28 @@ These are the chart's settings:
 | `claude.model` | `sonnet` | the Claude model that they use |
 | `internalToken.existingSecret` | made by the chart | the Secret with the token that the server shares with the investigator and the assessor, under the key `token`. The chart makes one if this is empty, but Argo CD would replace it on every sync, so give your own with Argo CD |
 | `networkPolicy.assessorTo` | any public address | where the assessor may connect, as NetworkPolicy peers. An ordinary network policy can't name websites, so to limit it to Anthropic's addresses use a policy of your network plugin, such as Cilium's `toFQDNs`. It needs `api.anthropic.com`, `platform.claude.com` and `claude.ai`, plus `downloads.claude.ai` for installing Claude Code when it starts |
+
+### Alerts in Slack
+The server sends what needs you to one Slack channel: urgent problems straight away and anything marked soon in one message each morning. The [design](02-design.md#alerts-in-slack) explains what's sent and when. It sends through an incoming webhook, which is an address that only posts to the channel you choose. Anyone who has it can post there, so keep it in a Secret.
+
+To make one, open https://api.slack.com/apps while logged in to your Slack workspace and follow these steps:
+
+1. Click **Create New App**, choose **From scratch**, give it a name such as `smm` and pick your workspace.
+2. Under **Features**, open **Incoming Webhooks** and turn **Activate Incoming Webhooks** on.
+3. Click **Add New Webhook to Workspace**, choose the channel and click **Allow**.
+4. Copy the **Webhook URL**, which starts with `https://hooks.slack.com/services/`.
+
+Save it in a Secret without it appearing on the screen or in your shell history. Paste it when asked:
+
+```bash
+read -rs -p 'Webhook URL: ' HOOK; echo
+kubectl -n smm create secret generic smm-slack --from-literal=webhook-url="$HOOK"
+unset HOOK
+```
+
+Then install or upgrade the chart with `--set slack.webhookSecret=smm-slack`. Set the quiet hours to your own time zone in the chart's `settings`, such as `SMM_ALERTS_TIMEZONE: Europe/London`, because the server runs in UTC. The [settings](#settings) table has the other alert settings.
+
+When the server next starts, it sends one message to say that alerts will come to that channel, with a summary of anything already open. To check the webhook at any time, run `smm server test-alert` from your own machine, with the server's address and token set as above. It should say that it sent a message. One headed "smm: a test message" should then appear in the channel. If it says Slack refused it, the webhook has been removed or mistyped, so make a new one.
 
 ### Reaching the Server From Outside
 A collector always connects to the server and never the other way round. If the server and every collector are on the same network or the collectors can reach the server through a VPN, there's nothing more to do. This section is for collectors that can't, such as a virtual machine with a cloud provider reporting to a server in your office or at home.
@@ -373,10 +400,6 @@ These are planned for later steps:
 
 | Setting | What it will control |
 | --- | --- |
-| `slack.webhookSecret` | the name of the Kubernetes Secret that holds your Slack webhook, which is the address that messages are sent to |
-| `alerts.on` | how [urgent](02-design.md#alerts) something has to be before you're told about it. `urgent, soon` by default |
-| `alerts.quiet_hours` | when to hold messages back. They're sent together when the quiet hours end. `22:00-07:00` by default |
-| `alerts.wake_for` | what is sent straight away, even during quiet hours. `urgent` by default |
 | `alerts.remind_after` | how long to wait before reminding you about something that hasn't been fixed. `never` by default |
 | `collectors.silent_after` | how long a collector, the part that reports on each system, can be silent before you're told. `1d` by default |
 | `heartbeat.url` | the address of a separate monitoring service to contact after each run, so that you find out if the server itself stops working |

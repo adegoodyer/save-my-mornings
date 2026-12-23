@@ -48,6 +48,9 @@ var upgrades = []string{
 		id INTEGER PRIMARY KEY AUTOINCREMENT, collector TEXT NOT NULL REFERENCES collectors, setting TEXT NOT NULL, asked TEXT NOT NULL,
 		answered TEXT NOT NULL DEFAULT '', fact TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT ''
 	);`,
+	// what the server has told you about, so that it isn't said twice, plus small facts it keeps
+	`CREATE TABLE alerts (cve TEXT NOT NULL, system TEXT NOT NULL, urgency TEXT NOT NULL, fix TEXT NOT NULL, sent TEXT NOT NULL, PRIMARY KEY (cve, system));
+	CREATE TABLE server_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 }
 
 // Store is one profile's database.

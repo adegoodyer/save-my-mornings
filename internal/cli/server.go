@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/adegoodyer/save-my-mornings/internal/alert"
+	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/investigate"
@@ -24,7 +27,7 @@ import (
 )
 
 func newServer(app *App) *cobra.Command {
-	var profile, listen, data, every, tokenFile, role, internalFile, investigator, assessor, claudePath string
+	var profile, listen, data, every, tokenFile, role, internalFile, investigator, assessor, claudePath, slackFile string
 	cmd := &cobra.Command{
 		Use:   "server",
 		Short: "Run all the time, as the server",
@@ -106,6 +109,13 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if s.Proxies, err = config.Prefixes(p.Get("server.trusted_proxies")); err != nil {
 				return err
 			}
+			if slackFile != "" {
+				a, err := alerter(p, st, slackFile, log, app)
+				if err != nil {
+					return err
+				}
+				s.Alert, s.TestAlert = a.Run, a.Test
+			}
 			if s.Investigator != nil && s.Assessor != nil {
 				s.Check = serverCheck(p, st, web, data, *s.Investigator, *s.Assessor, log, app.now)
 			}
@@ -122,7 +132,8 @@ never told about a system. The assessor weighs one system's facts and can only r
 	cmd.Flags().StringVar(&investigator, "investigator", "", "the investigator's address, such as http://smm-investigator:8080")
 	cmd.Flags().StringVar(&assessor, "assessor", "", "the assessor's address, such as http://smm-assessor:8080")
 	cmd.Flags().StringVar(&claudePath, "claude", "claude", "the claude command, for the investigator and the assessor")
-	cmd.AddCommand(newServerStatus(app), newInvite(app), newCollectors(app), newRemove(app))
+	cmd.Flags().StringVar(&slackFile, "slack-webhook-file", "", "a file with the Slack incoming webhook that alerts go to. Without it nothing is sent")
+	cmd.AddCommand(newServerStatus(app), newTestAlert(app), newInvite(app), newCollectors(app), newRemove(app))
 	return cmd
 }
 
@@ -214,4 +225,24 @@ func worker(role string, code claude.Code, web *investigate.Web) *server.Worker 
 		return &server.Worker{Investigator: &investigate.Builder{Web: web, Search: searching, Read: code}, Model: searching}
 	}
 	return &server.Worker{Assessor: code, Model: code}
+}
+
+// alerter sends to the Slack webhook in file, following the alerts.* settings.
+func alerter(p config.Profile, st *store.Store, file string, log *slog.Logger, app *App) (*alert.Alerter, error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("--slack-webhook-file: %w", err)
+	}
+	hook := strings.TrimSpace(string(b))
+	if u, err := url.Parse(hook); err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, errors.New("--slack-webhook-file: it should hold a webhook address starting with https://") // never what it holds
+	}
+	on, _ := config.Urgencies(p.Get("alerts.on")) // checked when the settings were read
+	from, until, quiet, _ := config.Hours(p.Get("alerts.quiet_hours"))
+	loc, _ := time.LoadLocation(p.Get("alerts.timezone"))
+	set := alert.Settings{WakeUrgent: p.Get("alerts.wake_for") == "urgent", Quiet: quiet, From: from, Until: until, Location: loc}
+	for _, u := range on {
+		set.On = append(set.On, assess.Urgency(u))
+	}
+	return &alert.Alerter{Store: st, Sender: alert.Slack{URL: hook, Client: &http.Client{Timeout: 30 * time.Second}}, Settings: set, Now: app.now, Log: log, Version: app.Version}, nil
 }
