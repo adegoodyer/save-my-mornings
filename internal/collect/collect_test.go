@@ -329,3 +329,31 @@ func TestGapsAreNamed(t *testing.T) {
 		t.Errorf("image: got %q, %v", inv.Gaps, err)
 	}
 }
+
+// N.5: a settings line with a password in it leaves the machine without the password.
+func TestASettingNeverHoldsItsSecret(t *testing.T) {
+	for name, line := range map[string]string{
+		"nginx proxy_set_header":      `proxy_set_header Authorization "Basic hunter2";`,
+		"nginx fastcgi_param":         `fastcgi_param DB_PASSWORD hunter2;`,
+		"nginx set":                   `set $api_token "a hunter2";`,
+		"nginx add_header":            `add_header X-Api-Key "hunter2";`,
+		"apache SetEnv":               `SetEnv DB_PASSWORD hunter2`,
+		"apache RequestHeader":        `RequestHeader set Cookie "session hunter2"`,
+		"haproxy server":              `server a 10.0.0.1:80 password hunter2`,
+		"postgresql primary_conninfo": `primary_conninfo = 'host=10.0.0.1 password=hunter2'`,
+	} {
+		s, err := ParseSetting(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := s.fact("@read /etc/x\n" + line + "\n@end")
+		if err != nil || strings.Contains(f.Text, "hunter2") || !strings.Contains(f.Text, removed) {
+			t.Errorf("%s: %q, %v", name, f.Text, err)
+		}
+	}
+	for _, line := range []string{"listen 443 ssl;", "proxy_set_header Authorization $http_authorization;", "PasswordAuthentication", "server_tokens;"} {
+		if got := redactSetting(line); got != line {
+			t.Errorf("%s became %s", line, got)
+		}
+	}
+}
