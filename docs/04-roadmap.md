@@ -77,9 +77,9 @@ Phase 1 only checks when you run it and only reaches systems that your own machi
 | ✅ 2026-12-22 | 2.2 | investigator and assessor pods, with Claude Code installed at startup and your own login from `claude setup-token` or an API key, as [Q3 decided](02-design.md#how-the-server-uses-claude). The server tests them daily and can build a case file through its API |
 | ✅ 2026-12-22 | 2.3 | joining: invite codes, collector keys, removing a collector. `smm server invite`, `smm collector join` and `check`, `smm server collectors` and `remove` |
 | ✅ 2026-12-22 | 2.4 | collector for servers and VMs: facts, the fixed checks, removing secrets. `smm collector run` reports a Linux machine and answers questions about settings, the server checks those machines every hour and `smm server status` shows the result with how many questions it asked |
-| ⬜ | 2.5 | `.deb`, `.rpm` and `.apk` packages for the collector, signed. The container moved to 2.11, because it needs the same access to the host as `--docker` |
-| ⬜ | 2.6 | Slack, quiet hours |
-| ⬜ | 2.7 | `login`: the CLI shows what the server knows |
+| ✅ 2026-12-23 | 2.5 | `.deb`, `.rpm` and `.apk` packages for the collector, signed. The container moved to 2.11, because it needs the same access to the host as `--docker`. They install in clean containers in CI, while the `.deb` runs a collector under systemd on a cloud server |
+| ✅ 2026-12-23 | 2.6 | Slack, quiet hours. Urgent at once for each piece of software, the rest in a morning message, never twice ([ADR 0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md)) |
+| ✅ 2026-12-23 | 2.7 | `login`: the CLI shows what the server knows. `status`, `history`, `explain`, `mute` and `unmute` on a logged-in profile ([ADR 0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md)) |
 | ⬜ | 2.8 | `upload` for package lists |
 | ⬜ | 2.9 | Helm chart, which installs the server on a Kubernetes cluster |
 | ⬜ | 2.10 | alerts about `smm` itself and the outside monitor |

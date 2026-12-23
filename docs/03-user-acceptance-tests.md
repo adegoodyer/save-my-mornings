@@ -76,7 +76,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ⬜ | 2.6 | An exposed system with no known exploit for its vulnerability still gives an alert. When one becomes likely, a second message goes out only if it isn't fixed `[A]` | T3, T4 |
 | ⬜ | 2.7 | When the verdict is inconclusive, the server asks the collector a fixed check and assesses again without help `[A]` | L5 |
 | ⬜ | 2.8 | During quiet hours an urgent alert gets through. Others wait until they end `[A]` | T5 |
-| ⬜ | 2.9 | After `smm login`, `status`, `explain` and `history` on the laptop show what the collectors see | R2 |
+| ✅ 2026-12-23 | 2.9 | After `smm login`, `status`, `explain` and `history` on the laptop show what the collectors see | R2 |
 | ⬜ | 2.10 | A package list sent from CI with `smm upload` gets verdicts like any other system | L3 |
 | ⬜ | 2.11 | Stop a collector for a day, break a source and let the Claude login run out: each one is an alert that says what to do | N10 |
 | ⬜ | 2.12 | Delete the server pod. It comes back with its history, the collectors reconnect and nothing is alerted twice | N10 |
