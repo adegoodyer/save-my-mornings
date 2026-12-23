@@ -82,7 +82,7 @@ Phase 1 only checks when you run it and only reaches systems that your own machi
 | ✅ 2026-12-23 | 2.7 | `login`: the CLI shows what the server knows. `status`, `history`, `explain`, `mute` and `unmute` on a logged-in profile ([ADR 0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md)) |
 | ✅ 2026-12-23 | 2.8 | `upload` for package lists. CycloneDX from CI, with a key like a collector's ([ADR 0025](adr/0025-uploads-use-a-key-like-a-collectors.md)) |
 | ✅ 2026-12-23 | 2.9 | Helm chart, which installs the server on a Kubernetes cluster. Published to `ghcr.io` with each release, checked by a schema, tested with `helm test` and installed on kind in CI ([ADR 0026](adr/0026-publish-the-chart-as-an-oci-artifact.md)) |
-| ⬜ | 2.10 | alerts about `smm` itself and the outside monitor |
+| ✅ 2026-12-23 | 2.10 | alerts about `smm` itself and the outside monitor. A quiet collector, failing runs, the model not answering and an out-of-date collector, plus a heartbeat to an outside monitor after each run ([ADR 0027](adr/0027-tell-an-outside-monitor-after-each-run.md)) |
 | ⬜ | 2.11 | `--docker`, an option that lets a collector report the containers on a Docker server, plus the collector as a container |
 | ⬜ | 2.12 | acceptance tests |
 

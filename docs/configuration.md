@@ -381,7 +381,9 @@ read -rs -p 'Heartbeat address: ' T; echo; kubectl -n smm create secret generic 
 helm upgrade smm oci://ghcr.io/adegoodyer/charts/smm --version 1.1.0 --namespace smm --reuse-values --set heartbeat.existingSecret=smm-heartbeat
 ```
 
-After the next run, the monitor should show it as up. If it stays down, look for "the heartbeat couldn't be sent" in the server's log, which says why without showing the address.
+After the next run, the monitor should show it as up. If it stays down, look for "the heartbeat couldn't be sent" in the server's log, which says why without showing the address. If the address isn't an `https://` address at all, the server still runs but sends no heartbeat. `smm server status` then says so under "smm itself".
+
+When you copy a push URL from a tool's output into a Secret, check that only the URL went in. Some tools print other messages to the same output, which would then be saved as the address.
 
 ### Reaching the Server From Outside
 A collector always connects to the server and never the other way round. If the server and every collector are on the same network or the collectors can reach the server through a VPN, there's nothing more to do. This section is for collectors that can't, such as a virtual machine with a cloud provider reporting to a server in your office or at home.

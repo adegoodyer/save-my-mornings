@@ -15,6 +15,8 @@ kind load docker-image smm:chart-test --name "$name"
 
 helm install smm charts/smm --kubeconfig "$kube" -n smm --create-namespace \
 	--set image.repository=smm --set image.tag=chart-test --set image.pullPolicy=Never --wait --timeout 5m
+# helm install --wait doesn't always wait for the pod to be ready, so wait for the rollout too
+kubectl --kubeconfig "$kube" -n smm rollout status deploy/smm --timeout 5m
 helm test smm --kubeconfig "$kube" -n smm --timeout 2m --logs
 
 # the API's token that the chart made: there, long enough and the same after an upgrade
