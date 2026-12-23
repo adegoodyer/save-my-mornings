@@ -97,7 +97,7 @@ func (s Setting) fact(out string) (assess.Fact, error) {
 		} else if f, ok := strings.CutPrefix(l, "@include "); ok {
 			included = append(included, strings.Join(strings.Fields(f), " "))
 		} else if l != "" && l != "@end" && len(lines) < 20 {
-			lines = append(lines, redact(l))
+			lines = append(lines, redactSetting(l))
 		}
 	}
 	text := ""

@@ -254,3 +254,28 @@ func TestAReportWithDocker(t *testing.T) {
 		t.Errorf("the report: %s, %v", f.report, err)
 	}
 }
+
+// N.4: whatever a server asks for, a collector only reads settings from its own list.
+func TestACollectorRefusesWhatIsntOnItsList(t *testing.T) {
+	asks := []string{"/etc/shadow", "cat /etc/shadow", "file /etc/shadow", "nginx /etc/shadow", "nginx ../../shadow", "nginx listen /etc/shadow",
+		"nginx listen'; cat /etc/shadow; '", "nginx $(cat /etc/shadow)", "nginx listen\ncat /etc/shadow", "nginx .*", "redis requirepass", "sshd HostKey", ""}
+	f := &fakeServer{}
+	for i, a := range asks {
+		f.questions = append(f.questions, store.Question{ID: int64(i + 1), Setting: a})
+	}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	c := &collecting{remote: remote{server: srv.URL, token: "k", client: srv.Client()}, say: func(string, ...any) {}}
+	if err := c.answer(t.Context(), "0s"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.answered) != len(asks) {
+		t.Fatalf("%d answers to %d questions: %q", len(f.answered), len(asks), f.answered)
+	}
+	for i, got := range f.answered {
+		// an answer with an error has no fact in it, so nothing was read
+		if _, refusal, _ := strings.Cut(got, ":"); refusal == "" {
+			t.Errorf("%q was answered rather than refused", asks[i])
+		}
+	}
+}
