@@ -50,6 +50,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 		Example: `  smm server --data /data --token-file /run/secrets/smm/token`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			heedMemoryLimit("/sys/fs/cgroup")
 			path, err := config.Path()
 			if err != nil {
 				return err

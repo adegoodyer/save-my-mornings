@@ -47,12 +47,14 @@ persistence:
   size: 2Gi
   storageClass: "" # the cluster's default when empty
 
+# It uses about 100 MB at rest and several times that while it reads the public lists each hour. The
+# server keeps itself under the limit, so set it by changing this rather than GOMEMLIMIT.
 resources:
   requests:
     cpu: 50m
-    memory: 128Mi
+    memory: 256Mi
   limits:
-    memory: 512Mi
+    memory: 1Gi
 
 service:
   port: 8080

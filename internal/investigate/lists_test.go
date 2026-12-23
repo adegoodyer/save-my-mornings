@@ -2,9 +2,12 @@ package investigate
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
@@ -127,5 +130,42 @@ func TestNumber(t *testing.T) {
 		if got, err := b.Number(context.Background(), in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %q, %v", in, got, err)
 		}
+	}
+}
+
+func TestDebiansListIsWhole(t *testing.T) {
+	for _, bad := range []string{``, `{}`, `[]`, `<html>`, `{"redis":{"CVE-2031-1001":{}}`, `{"redis":{"CVE-2031-1001":{}},"nginx":{"CVE-`, `{"redis":3}`} {
+		if got, err := debianSources(strings.NewReader(bad)); err == nil {
+			t.Errorf("%q was taken for a whole list: %v", bad, got)
+		}
+	}
+}
+
+// A download that fails or is too big mustn't cost the copy there was.
+func TestAFailedDownloadLeavesTheCopy(t *testing.T) {
+	const page = "https://example.org/list"
+	b, _ := builder(t, map[string]string{page: "the first"})
+	if got, err := b.Web.Get(t.Context(), page); err != nil || string(got) != "the first" {
+		t.Fatalf("%q, %v", got, err)
+	}
+	files, err := filepath.Glob(filepath.Join(b.Web.Dir, "*"))
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	old := time.Now().Add(-1000 * time.Hour)
+	for _, f := range files {
+		if err := os.Chtimes(f, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := b.Web.get(t.Context(), page, 3); err == nil || !strings.Contains(err.Error(), "too big") || len(got) != 0 {
+		t.Errorf("too big: %q, %v", got, err)
+	}
+	after, _ := filepath.Glob(filepath.Join(b.Web.Dir, "*"))
+	if !slices.Equal(files, after) {
+		t.Errorf("files before %q and after %q", files, after)
+	}
+	if got, err := b.Web.Get(t.Context(), page); err != nil || string(got) != "the first" {
+		t.Errorf("afterwards: %q, %v", got, err)
 	}
 }
