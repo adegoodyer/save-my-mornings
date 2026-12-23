@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +71,11 @@ Exit codes: 0 nothing needs you, 1 something does, 2 something couldn't be check
   smm check -p work --markdown`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if r, ok, err := loggedIn(profile); err != nil {
+				return err
+			} else if ok {
+				return fmt.Errorf("this profile is logged in to %s, which checks its collectors every hour. To see what it found: smm status. To check from this machine again: smm logout", r.server)
+			}
 			p, st, err := open(profile)
 			if err != nil {
 				return err
@@ -130,6 +137,18 @@ checked or the last check is over a day old.`,
 }
 
 func status(ctx context.Context, app *App, profile string, s shape, all bool) error {
+	if r, ok, err := loggedIn(profile); err != nil {
+		return err
+	} else if ok {
+		var sum Summary
+		if err := r.do(ctx, http.MethodGet, "/api/v1/status", nil, &sum); err != nil {
+			return err
+		}
+		if err := app.show(sum, s, all); err != nil {
+			return err
+		}
+		return sum.outcome()
+	}
 	p, st, err := open(profile)
 	if err != nil {
 		return err
@@ -211,6 +230,26 @@ func newHistory(app *App) *cobra.Command {
   smm history CVE-2021-44228 --evidence`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if r, ok, err := loggedIn(profile); err != nil {
+				return err
+			} else if ok {
+				q := url.Values{}
+				if len(args) == 1 {
+					q.Set("cve", cve.Tidy(args[0]))
+				}
+				if evidence {
+					q.Set("evidence", "1")
+				}
+				if asJSON {
+					q.Set("json", "1")
+				}
+				var out struct{ Output string }
+				if err := r.do(cmd.Context(), http.MethodGet, "/api/v1/history?"+q.Encode(), nil, &out); err != nil {
+					return err
+				}
+				fmt.Fprint(app.Out, out.Output)
+				return nil
+			}
 			_, st, err := open(profile)
 			if err != nil {
 				return err

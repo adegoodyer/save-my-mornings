@@ -83,10 +83,10 @@ This table lists every command. Those marked as planned need the [server](#the-p
 | `smm sources` | shows where information comes from. `smm sources suggest` finds [GitHub projects](#following-github-projects) worth following |
 | `smm config` | shows and changes the [settings](configuration.md) |
 | `smm doctor` | finds out what's wrong with your setup and says how to fix it |
-| `smm login <server>` | planned: connects the command-line tool to a server |
+| `smm login <server>` | makes a profile read from a server, so that `status`, `history`, `explain`, `mute` and `unmute` show and change what its collectors report. `smm logout` makes it local again |
 | `smm upload <file>` | planned: sends the server a list of packages |
-| `smm server` | planned: runs the server and manages its collectors |
-| `smm collector` | planned: reports on a system to a server |
+| `smm server` | runs the server and manages its collectors |
+| `smm collector` | reports on a system to a server |
 
 Scripts can tell how a command went from its exit code:
 
@@ -445,6 +445,8 @@ When Claude needs a setting, which is the one fixed check that a snapshot can't 
 
 A new version replaces the server straight away, but the old investigator and assessor keep answering until the new ones have installed Claude Code, which takes a minute or two. The old ones may not understand what the new server asks, so when it starts, the server waits for both to answer its health check with its own version before its first run and self-test. It waits for up to 10 minutes and then goes ahead anyway, because a check that can't ask Claude only leaves its CVEs for the next run.
 
+`smm login` connected the command-line tool to the server on 2026-12-23. A profile that's logged in reads from the server: `smm status`, `smm history`, `smm explain`, `smm mute` and `smm unmute` show and change what the server knows about its collectors' machines. `smm check` says that the server does the checking. A profile is either local or on a server, never both, as [ADR 0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) explains. `smm explain` runs on the server with its own investigator and assessor. It asks a collector for a setting straight away when it needs one.
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -530,6 +532,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Research | keep research apart from your systems | [0012](adr/0012-keep-research-apart-from-your-systems.md) |
 | Alerts | group vulnerabilities by software | [0013](adr/0013-group-alerts-by-software.md) |
 | Where alerts go | a Slack incoming webhook, with outside text sent as plain text | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) |
+| Reading from a server | a profile reads either from this machine or from one server, never both | [0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |
 | Build order | build the command-line tool first | [0001](adr/0001-build-the-command-line-tool-first.md) |

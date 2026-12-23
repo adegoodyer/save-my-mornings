@@ -278,3 +278,35 @@ func TestAlertsAfterEachRunAndTheirTest(t *testing.T) {
 		t.Errorf("run: %v", err)
 	}
 }
+
+func TestTheCommandsOfALoggedInProfile(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	h := s.Handler()
+	for _, tt := range []struct{ method, path string }{{"GET", "/api/v1/history"}, {"POST", "/api/v1/explain"}, {"POST", "/api/v1/mute"}, {"POST", "/api/v1/unmute"}} {
+		if code, _ := call(t, h, tt.method, tt.path, s.Token, map[string]any{"cve": "CVE-2031-1", "args": []string{"x"}}); code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s without what it needs: %d", tt.method, tt.path, code)
+		}
+	}
+	var asked string
+	s.Explain = func(_ context.Context, id string, systems []string) (any, error) {
+		asked = id + " " + strings.Join(systems, ",")
+		return map[string]string{"cve": id}, nil
+	}
+	if code, _ := call(t, h, "POST", "/api/v1/explain", s.Token, map[string]any{"cve": "not a cve"}); code != http.StatusBadRequest {
+		t.Errorf("explain without a CVE: %d", code)
+	}
+	if code, body := call(t, h, "POST", "/api/v1/explain", s.Token, map[string]any{"cve": "cve-2031-1001", "systems": []string{"web"}}); code != http.StatusOK || body["cve"] != "CVE-2031-1001" || asked != "CVE-2031-1001 web" {
+		t.Errorf("explain: %d, %v, asked %q", code, body, asked)
+	}
+	s.Mute = func(context.Context, MuteRequest) ([]byte, error) {
+		return nil, fmt.Errorf("nothing that's open matches x")
+	}
+	if code, body := call(t, h, "POST", "/api/v1/mute", s.Token, map[string]any{"args": []string{"x"}}); code != http.StatusBadRequest || !strings.Contains(body["error"].(string), "nothing that's open") {
+		t.Errorf("a mute that matches nothing: %d, %v", code, body)
+	}
+	if code, _ := call(t, h, "POST", "/api/v1/mute", "", map[string]any{"args": []string{"x"}}); code != http.StatusUnauthorized {
+		t.Errorf("mute without the token: %d", code)
+	}
+}

@@ -6,6 +6,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/net v0.65.0
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

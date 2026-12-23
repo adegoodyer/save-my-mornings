@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/spf13/cobra"
@@ -48,6 +50,25 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it couldn't be checked ever
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if r, ok, err := loggedIn(profile); err != nil {
+				return err
+			} else if ok {
+				r.client = &http.Client{Timeout: 20 * time.Minute} // a case file with a web search, then every machine
+				fmt.Fprintf(app.Err, "· asking %s, which can take a few minutes\n", r.server)
+				var rep triage.Report
+				if err := r.do(ctx, http.MethodPost, "/api/v1/explain", map[string]any{"cve": args[0], "systems": args[1:]}, &rep); err != nil {
+					return err
+				}
+				w := &page{out: app.Out, colour: app.Colour && !asJSON, evidence: evidence}
+				if asJSON {
+					if err := w.json(rep); err != nil {
+						return err
+					}
+				} else {
+					w.report(rep)
+				}
+				return outcome(rep)
+			}
 			path, err := config.Path()
 			if err != nil {
 				return err
