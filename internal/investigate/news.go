@@ -23,6 +23,17 @@ func (w *Web) Changes(ctx context.Context, since, now time.Time, use func(cve.Re
 	today := now.Truncate(24 * time.Hour)
 	for d := since.Truncate(24 * time.Hour); !d.After(today); d = d.AddDate(0, 0, 1) {
 		raw, err := w.changeSet(ctx, d, now)
+		for _, wait := range w.Waits {
+			if err == nil || errors.Is(err, errNotFound) {
+				break
+			}
+			select { // a short break in the network shouldn't cost a whole check
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
+			raw, err = w.changeSet(ctx, d, now)
+		}
 		if errors.Is(err, errNotFound) && now.Sub(d) < 3*time.Hour {
 			continue // just after midnight there's none yet
 		}
@@ -51,6 +62,9 @@ func (w *Web) changeSet(ctx context.Context, d, now time.Time) ([]byte, error) {
 		last = now.Hour()
 	} else {
 		raw, err := w.Get(ctx, fmt.Sprintf(base, date, "at_end_of_day", "end_of_day"))
+		if len(raw) > 0 {
+			return raw, nil // it doesn't change any more, so an old copy is as good
+		}
 		if !errors.Is(err, errNotFound) {
 			return raw, err
 		}

@@ -15,6 +15,9 @@
 - the server no longer runs out of memory while it reads the public lists. Debian's list, over 100 MB, goes straight to disk and is read one package at a time, which halves the peak of that step. The server also stays under its container's memory limit by itself and the chart's default limit is 1 GB instead of 512 MB
 - a CVE counts as new again when GitHub publishes an advisory about it that names something you run. That can be weeks after the CVE came out, when `smm check` had stopped looking. It would have missed about 4% of the library vulnerabilities that were measured (ADR 0032)
 - Slack messages are easier to read: each piece of software has its own part with its name in bold, links to its CVEs, the systems it's on, why it matters and the fix. Long explanations no longer stop in the middle of a sentence (ADR 0031)
+- `smm status` says when the last check failed and why, then shows what the one before it found. Before, it said "0 of 0 systems"
+- a short break in the network no longer ends a check: `smm` tries the CVE list again for about a minute and a half. For days that are over, it uses the copy it already has
+- `smm mute` and `smm unmute` accept the name of one container, as `smm status` shows it
 - urgent Slack messages no longer repeat themselves: the heading names the software and the system, each CVE is on one line with its title and there's space around why it matters and the fix
 - the server tells you in Slack when it can't read one of its sources, such as OSV or Debian's list, for three runs in a row. Before, only `smm server status` showed it. The first message after turning alerts on no longer says that nothing needs you when the check couldn't read everything (ADR 0030)
 - the server deletes downloads that were cut off when it was killed each time it starts. They stayed for 30 days before and could fill its volume

@@ -126,7 +126,7 @@ func newStatus(app *App) *cobra.Command {
 smm check.
 
 Exit codes: 0 nothing needs you, 1 something does, 2 it isn't known, as something couldn't be
-checked or the last check is over a day old.`,
+checked, the last check failed or it's over a day old.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return status(cmd.Context(), app, profile, s, all) },
 	}
@@ -159,7 +159,7 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 	defer func() { _ = st.Close() }()
 	r, err := Load(ctx, st, p.Lasting("fresh_for.checks"), app.now())
 	if errors.Is(err, ErrNothingYet) {
-		return errors.New("nothing has been checked yet. Run: smm check")
+		return fmt.Errorf("%w. Run: smm check", err)
 	} else if err != nil {
 		return err
 	}
@@ -172,8 +172,8 @@ func status(ctx context.Context, app *App, profile string, s shape, all bool) er
 // ErrNothingYet means that no run has finished.
 var ErrNothingYet = errors.New("nothing has been checked yet")
 
-// Load gives what's open after the last run, as smm status shows it. fresh is how old that run
-// may be before it counts as out of date.
+// Load gives what's open after the last run that worked, as smm status shows it, with why the last
+// one failed if it did. fresh is how old the one that worked may be before it's out of date.
 func Load(ctx context.Context, st *store.Store, fresh time.Duration, at time.Time) (Summary, error) {
 	runs, err := st.Runs(ctx, 1)
 	if err != nil {
@@ -181,6 +181,18 @@ func Load(ctx context.Context, st *store.Store, fresh time.Duration, at time.Tim
 	}
 	if len(runs) == 0 {
 		return Summary{}, ErrNothingYet
+	}
+	run, failed := runs[0], (*Failure)(nil)
+	if run.Error != "" {
+		failed = &Failure{At: run.Finished, Why: run.Error}
+		whole, ok, err := st.Whole(ctx)
+		if err != nil {
+			return Summary{}, err
+		}
+		if !ok {
+			return Summary{}, fmt.Errorf("%w, as the last try failed: %s", ErrNothingYet, clean(run.Error))
+		}
+		run = whole
 	}
 	now, err := st.Current(ctx)
 	if err != nil {
@@ -194,8 +206,8 @@ func Load(ctx context.Context, st *store.Store, fresh time.Duration, at time.Tim
 	if err != nil {
 		return Summary{}, err
 	}
-	r := summary(runs[0], now, pending, mutes)
-	r.Old, r.Asked = at.Sub(runs[0].Finished) > fresh, runs[0].Calls
+	r := summary(run, now, pending, mutes)
+	r.Old, r.Asked, r.Failed = at.Sub(run.Finished) > fresh, run.Calls, failed
 	return r, nil
 }
 
@@ -292,6 +304,7 @@ type Summary struct {
 	New       bool      `json:"only_what_changed"`
 	First     bool      `json:"-"` // there was no check before this one
 	Old       bool      `json:"out_of_date"`
+	Failed    *Failure  `json:"last_check_failed,omitempty"` // then the rest is from the one before
 	Open      []Item    `json:"open"`
 	Muted     []Muted   `json:"muted,omitempty"`
 	Closed    int       `json:"closed"`
@@ -305,6 +318,12 @@ type Summary struct {
 	Published int       `json:"published"`
 	Dropped   int       `json:"taken_for_fixed"`
 	Asked     int       `json:"questions_to_claude"` // by the check it shows
+}
+
+// Failure is a check that couldn't finish.
+type Failure struct {
+	At  time.Time `json:"at"`
+	Why string    `json:"why"`
 }
 
 func detail(v store.Verdict) (d triage.Verdict) {
@@ -384,7 +403,7 @@ func (s Summary) outcome() error {
 	switch {
 	case len(s.needsYou()) > 0:
 		return exit(ExitAction)
-	case len(s.Pending) > 0, s.Old, slices.ContainsFunc(s.Unseen, func(u string) bool { return !strings.Contains(u, "no package list") }):
+	case len(s.Pending) > 0, s.Old, s.Failed != nil, slices.ContainsFunc(s.Unseen, func(u string) bool { return !strings.Contains(u, "no package list") }):
 		return exit(ExitError)
 	}
 	return nil
@@ -491,6 +510,11 @@ func (p *page) summary(s Summary, all bool, now time.Time) {
 		}
 	}
 	p.line("%s", text)
+	if s.Failed != nil {
+		p.line("%s", p.paint(yellow, "The last check failed "+ago(now.Sub(s.Failed.At))+", so this is from the one before:"))
+		p.wrapped("   ", clean(s.Failed.Why))
+		p.line("The next one that works also covers what this one missed")
+	}
 	if s.First {
 		p.line("This was the first. To look further back: smm check --since 14d")
 	}
@@ -593,6 +617,9 @@ func plain(s string) string { return special.Replace(clean(s)) }
 func (p *page) markdown(s Summary) {
 	p.line("# smm\n")
 	p.line("Checked %s: %d of %d systems.\n", s.Checked.UTC().Format("2006-01-02 15:04 UTC"), s.Systems-len(s.Unseen), s.Systems)
+	if s.Failed != nil {
+		p.line("The last check failed on %s, so this is from the one before: %s\n", s.Failed.At.UTC().Format("2006-01-02 15:04 UTC"), plain(s.Failed.Why))
+	}
 	if len(s.Open) == 0 {
 		p.line("Nothing is open.")
 	} else {

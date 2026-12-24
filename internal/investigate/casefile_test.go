@@ -29,8 +29,8 @@ type site struct {
 func (s *site) RoundTrip(r *http.Request) (*http.Response, error) {
 	s.mu.Lock()
 	s.asked = append(s.asked, r.URL.String())
-	s.mu.Unlock()
 	body, ok := s.pages[r.URL.String()]
+	s.mu.Unlock()
 	if body == "down" {
 		return nil, errors.New("connection refused")
 	}

@@ -391,8 +391,21 @@ func (s *Store) Finish(r Run) error {
 
 // Runs gives the last few that finished, the newest first.
 func (s *Store) Runs(ctx context.Context, most int) ([]Run, error) {
+	return s.runs(ctx, "finished IS NOT NULL", most)
+}
+
+// Whole gives the last run that didn't fail, if there's been one.
+func (s *Store) Whole(ctx context.Context) (Run, bool, error) {
+	runs, err := s.runs(ctx, "finished IS NOT NULL AND coalesce(error, '') = ''", 1)
+	if err != nil || len(runs) == 0 {
+		return Run{}, false, err
+	}
+	return runs[0], true, nil
+}
+
+func (s *Store) runs(ctx context.Context, which string, most int) ([]Run, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, started, finished, since, published, matched, assessed, calls, systems, unseen, gaps, kernels, error
-		FROM runs WHERE finished IS NOT NULL ORDER BY id DESC LIMIT ?`, most)
+		FROM runs WHERE `+which+` ORDER BY id DESC LIMIT ?`, most)
 	if err != nil {
 		return nil, err
 	}

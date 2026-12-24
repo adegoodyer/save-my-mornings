@@ -155,7 +155,7 @@ Scripts can tell how a command went from its exit code:
 | --- | --- |
 | `0` | nothing needs your attention |
 | `1` | something does |
-| `2` | `smm` can't say, because something couldn't be checked, wasn't assessed or the last check is more than a day old |
+| `2` | `smm` can't say, because something couldn't be checked, wasn't assessed, the last check failed or it's more than a day old |
 
 `smm` connects to your systems with the logins you already have, such as your SSH keys and your Kubernetes configuration. It doesn't store any of them.
 
