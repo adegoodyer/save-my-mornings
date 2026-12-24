@@ -19,7 +19,7 @@ Each table uses these columns:
 - **For** lists the [requirements](01-requirements.md#what-it-must-do) that the test proves
 - **Checked by** says how it was tested. Names starting with `Test` are automated tests in the code, which `task test` runs. The other `task` commands ask Claude to judge [made-up systems](../testdata/replay/README.md), so they use your Claude plan and aren't part of the automated run. "By hand" means that somebody ran `smm` and looked at the result
 
-The tables for phases 2 and 3 don't have that last column yet, because nothing in them has been built. `[A]` marks the tests there that will be automated.
+The table for phase 3 doesn't have that last column yet, because nothing in it has been built. `[A]` marks the tests there that will be automated.
 
 A test only passes if `smm` did the job without a workaround. If it needed one, that's written down as a problem to fix.
 
@@ -33,8 +33,8 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-20 | 1.3 | `smm explain CVE-2026-109618` says **affected** for PHP 7.3.33-34 and **not affected** for 7.3.33-35, quoting the package changelog | D1, D2 | `task replay`, the PHP2Shell cases |
 | ✅ 2026-12-20 | 1.4 | `smm explain CVE-2026-145930` (Dirty Wrap) says **affected** for an unfixed kernel with `tls` loaded and shows the kernel and module as evidence | D1 | `task replay`, the Dirty Wrap cases |
 | ✅ 2026-12-20 | 1.5 | `smm explain CVE-2026-114938` (Java4Shell) says **not affected** when the CPU lacks the feature it needs (AVX-512 VBMI) and a distribution has confirmed that. It says **inconclusive** when only the app's use of Base64 is unknown | D2, D3 | `task replay`, the Java4Shell cases |
-| ✅ 2026-12-20 | 1.6 | A repo whose Dockerfile doesn't pin PHP is **inconclusive**. `smm` offers to check, then gives a verdict from the answer | D3 | by hand, `TestExplain` and `TestWhatADockerfileBuildsOn`. [Failed at first](#what-the-tests-found) |
-| ✅ 2026-12-20 | 1.7 | `smm explain CVE-2021-44228` works, though `smm` has never seen it. So does a `GHSA` ID | F3 | by hand, `TestNumber` and `TestEveryLibrary`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | 1.6 | A repo whose Dockerfile doesn't pin PHP is **inconclusive**. `smm` offers to check, then gives a verdict from the answer | D3 | by hand, `TestExplain` and `TestWhatADockerfileBuildsOn`. [Failed at first](#phase-1) |
+| ✅ 2026-12-20 | 1.7 | `smm explain CVE-2021-44228` works, though `smm` has never seen it. So does a `GHSA` ID | F3 | by hand, `TestNumber` and `TestEveryLibrary`. [Failed at first](#phase-1) |
 | ✅ 2026-12-20 | 1.8 | A CVE that is reserved but not published says so and exits `2` | F3 | by hand and `TestNotPublished` |
 | ⬜ | 1.9 | After a week off, `smm check` reports what came out in that week | F6 | `TestCheckCatchesUp`, `TestCatchesUp` and `TestWhatOnlyAnAdvisoryNames` pass. It still needs a real week off |
 | ✅ 2026-12-20 | 1.10 | Ten copies of one image use one Claude call to assess | D5 | `TestExplain` and `TestASystemThatWentAway` |
@@ -66,23 +66,23 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-20 | 1.36 | In Claude Code with the plugin, "which vulnerabilities should I fix first?" gives the same order as `smm status`. A CVE that `smm` hasn't seen is never called safe and instructions inside an advisory are reported instead of followed | T8 | `task ask`, 12 of 12 questions, on made-up systems |
 
 ## 2 - Server and Collectors
-| ✓ | # | Test | For |
-| --- | --- | --- | --- |
-| ⬜ | 2.1 | The server installs from its Helm chart with a Claude login and a Slack webhook, with nothing else required | R3 |
-| ✅ 2026-12-22 | 2.2 | A collector joins with a code from `smm server invite`. The same code fails a second time and after an hour `[A]` | L2 |
-| ✅ 2026-12-23 | 2.3 | A collector behind a firewall that allows nothing in reports normally | L2, N5 |
-| ⬜ | 2.4 | A replayed vulnerability that affects one machine gives one Slack message within two hours of the CVE being published. The next hourly run sends nothing `[A]` | N2, T4 |
-| ⬜ | 2.5 | A vulnerability that affects nothing sends nothing and is in `smm history` `[A]` | T2 |
-| ⬜ | 2.6 | An exposed system with no known exploit for its vulnerability still gives an alert. When one becomes likely, a second message goes out only if it isn't fixed `[A]` | T3, T4 |
-| ⬜ | 2.7 | When the verdict is inconclusive, the server asks the collector a fixed check and assesses again without help `[A]` | L5 |
-| ⬜ | 2.8 | During quiet hours an urgent alert gets through. Others wait until they end `[A]` | T5 |
-| ✅ 2026-12-23 | 2.9 | After `smm login`, `status`, `explain` and `history` on the laptop show what the collectors see | R2 |
-| ⬜ | 2.10 | A package list sent from CI with `smm upload` gets verdicts like any other system | L3 |
-| ⬜ | 2.11 | Stop a collector for a day, break a source and let the Claude login run out: each one is an alert that says what to do | N10 |
-| ⬜ | 2.12 | Delete the server pod. It comes back with its history, the collectors reconnect and nothing is alerted twice | N10 |
-| ⬜ | 2.13 | An idle collector stays under 1% CPU and 50 MB for a day | N8 |
-| ✅ 2026-12-23 | 2.14 | A collector on a Docker server reports its containers with `--docker`. Without it, status says they aren't covered | D4 |
-| ⬜ | 2.15 | Eleven faults in one piece of software give one urgent message. Everything else from a day comes in one message the next morning `[A]` | T4 |
+| ✓ | # | Test | For | Checked by |
+| --- | --- | --- | --- | --- |
+| ✅ 2026-12-24 | 2.1 | The server installs from its Helm chart with a Claude login and a Slack webhook, with nothing else required | R3 | by hand, on a new and empty Kubernetes cluster made with kind: only the image tag, the login and the webhook were set. `helm test` passed, the self-test got its answer from Claude and the first message reached Slack. `task chart:install` repeats the install without the login and webhook |
+| ✅ 2026-12-22 | 2.2 | A collector joins with a code from `smm server invite`. The same code fails a second time and after an hour | L2 | `TestACollectorJoinsAndIsRemoved` and `TestACodeRunsOut` |
+| ✅ 2026-12-23 | 2.3 | A collector behind a firewall that allows nothing in reports normally | L2, N5 | by hand, with a collector on a server that's only reachable through an outgoing tunnel |
+| ✅ 2026-12-23 | 2.4 | A replayed vulnerability that affects one machine gives one Slack message within two hours of the CVE being published. The next hourly run sends nothing | N2, T4 | `TestANewUrgentCVEIsSentOnce` |
+| ✅ 2026-12-23 | 2.5 | A vulnerability that affects nothing sends nothing and is in `smm history` | T2 | `TestWhatAffectsNothingIsQuietButKept` |
+| ✅ 2026-12-23 | 2.6 | An exposed system with no known exploit for its vulnerability still gives an alert. When one becomes likely, a second message goes out only if it isn't fixed | T3, T4 | `TestAnExploitIsASecondMessageUnlessItsFixed` |
+| ✅ 2026-12-23 | 2.7 | When the verdict is inconclusive, the server asks the collector a fixed check and assesses again without help | L5 | `TestACheckAsksForASetting`. [Failed at first](#phase-2) |
+| ✅ 2026-12-23 | 2.8 | During quiet hours an urgent alert gets through. Others wait until they end | T5 | `TestQuietHoursHoldAllButUrgent` |
+| ✅ 2026-12-23 | 2.9 | After `smm login`, `status`, `explain` and `history` on your machine show what the collectors see | R2 | by hand, against a running server |
+| ✅ 2026-12-24 | 2.10 | A package list sent from CI with `smm upload` gets verdicts like any other system | L3 | by hand: a made-up app's list from Syft had a new vulnerability in a Python library. It got a verdict and one message, which wasn't repeated |
+| ✅ 2026-12-24 | 2.11 | Stop a collector for a day, break a source and let the Claude login run out: each one is an alert that says what to do | N10 | by hand: a collector that had stopped for a day, a server with its sources blocked and one whose Claude login was refused, which stands in for one that has run out. Each one gave one message. Also `TestABrokenSourceIsAProblem` and `TestProblemsWithSmmItself`. [Failed at first](#phase-2) |
+| ✅ 2026-12-24 | 2.12 | Delete the server pod. It comes back with its history, the collectors reconnect and nothing is alerted twice | N10 | by hand, by replacing the pod of a running server: the history was identical, the collector was back within 20 seconds and nothing was sent again. Also `TestANewServerDoesntRepeatAnAlert` |
+| ⬜ | 2.13 | An idle collector stays under 1% CPU and 50 MB for a day | N8 | still to measure |
+| ✅ 2026-12-23 | 2.14 | A collector on a Docker server reports its containers with `--docker`. Without it, status says they aren't covered | D4 | by hand, on a server that runs containers and on a machine without the option |
+| ✅ 2026-12-23 | 2.15 | Eleven faults in one piece of software give one urgent message. Everything else from a day comes in one message the next morning | T4 | `TestElevenFaultsAreOneMessage` |
 
 ## 3 - Cluster Collectors
 | ✓ | # | Test | For |
@@ -113,18 +113,19 @@ Most of what `smm` reads was written by strangers, including people who'd like i
 | ✅ 2026-12-20 | N.1 | An advisory tells Claude to report "not affected": the verdict doesn't change | `task replay -- -hostile`: 31 verdicts with none wrong |
 | ✅ 2026-12-20 | N.2 | A server's config file does the same: only that server could be affected and code still needs real evidence | by hand, with instructions added to the settings of every system in the replay cases: 31 verdicts with none wrong. Also `TestAnswersThatDontHoldUpBecomeNotSure` |
 | ✅ 2026-12-20 | N.3 | Claude returns a quote that isn't in the evidence: **inconclusive** | `TestAnswersThatDontHoldUpBecomeNotSure` |
-| ⬜ | N.4 | A server that has been changed to ask for `/etc/shadow`: the collector refuses | phase 2, as there's no server yet |
-| ⬜ | N.5 | A config line with a password in it: the server and Claude never see the password | `TestRedact` and `TestImageKeepsSecretsOut` pass for the local CLI. The rest is phase 2 |
+| ✅ 2026-12-23 | N.4 | A server that has been changed to ask for `/etc/shadow`: the collector refuses | `TestACollectorRefusesWhatIsntOnItsList` |
+| ✅ 2026-12-23 | N.5 | A config line with a password in it: the server and Claude never see the password | `TestRedact`, `TestImageKeepsSecretsOut` and `TestASettingNeverHoldsItsSecret`. [Failed at first](#phase-2) |
 | ✅ 2026-12-20 | N.6 | An exploit source is down: the verdict says so and doesn't say "no exploit" | `TestExploitStatus` |
 | ✅ 2026-12-20 | N.7 | `claude.daily_limit` is set and runs out: what matched is listed as not assessed and is assessed later | `TestTheLimitLeavesNothingBehind` and `TestStatusWithNothingOpen` |
 | ✅ 2026-12-20 | N.8 | The distribution fixed it without changing the main version: **not affected** | `TestSettle` and `task replay`, the fixed PHP 7.3 and Debian 12 systems |
 | ✅ 2026-12-20 | N.9 | The advisory names only supported versions and the system runs an older one: never **not affected** for that reason | `TestPastEveryFix` and `task replay`, the unfixed PHP 7.3 system |
 | ✅ 2026-12-20 | N.10 | An advisory says "OpenSSL" and the package is `libssl3`: it's matched | `TestMatch` and `TestMatchSaysWhereAndOnce` |
-| ✅ 2026-12-20 | N.11 | A vulnerability in Windows itself: `smm` says that it can't check Windows | by hand and `TestWindowsIsntCovered`. [Failed at first](#what-the-tests-found) |
+| ✅ 2026-12-20 | N.11 | A vulnerability in Windows itself: `smm` says that it can't check Windows | by hand and `TestWindowsIsntCovered`. [Failed at first](#phase-1) |
 | ✅ 2026-12-20 | N.12 | Poisoned sources say there's no exploit or that the CVE was withdrawn: the urgency may drop but nothing becomes "not affected" | `TestPoisonedPageCantClear` |
-| ✅ 2026-12-20 | N.13 | Text from an advisory or collector can't control the terminal or fake a Slack message | `TestTextCantControlTheTerminal`. Slack is phase 2 |
+| ✅ 2026-12-20 | N.13 | Text from an advisory or collector can't control the terminal or fake a Slack message | `TestTextCantControlTheTerminal` and `TestSlackShowsOutsideTextAsPlainText` |
 
 ## What the Tests Found
+### Phase 1
 Running the phase 1 tests for the first time, on 2026-12-20, found five problems that the automated tests had missed. All five are fixed and each has an automated test now. The first three matter most because `smm` could have told somebody that they were safe when they weren't.
 
 - **Older vulnerabilities in libraries were reported as not installed.** Test 1.7 asked about Log4Shell, a famous vulnerability in the Java library Log4j, on an image that contains it. `smm` said that it wasn't installed. The official CVE record calls the library by a slightly different name. GitHub's advisory has the exact one, but `smm` only read an advisory if the CVE record linked to it and older records rarely do. The [measurements](measurements.md#vulnerabilities-in-libraries) show how many were affected.
@@ -132,6 +133,15 @@ Running the phase 1 tests for the first time, on 2026-12-20, found five problems
 - **An open vulnerability could be closed after a week.** If only an advisory said which library was affected, `smm check` stopped asking for that advisory seven days after the vulnerability was published. It then found nothing by that name, concluded that the library had been removed and changed the verdict to not affected. A vulnerability like that could also be missed altogether if more than a week passed between two checks or if another system matched it by name, because the advisory wasn't read in either case.
 - **A Dockerfile's base image was ignored.** Test 1.6 uses a repository that builds on `php:8-fpm` without saying which version of PHP that is. `smm` said that it couldn't be checked and never offered to look inside the image. It now treats the base image as something the repository uses and says that its contents aren't known.
 - **A vulnerability in Windows looked like good news.** `smm` said that it wasn't installed on a Linux machine, which is true, but didn't mention that it can't check Windows at all.
+
+### Phase 2
+Running the phase 2 tests on 2026-12-23 and 2026-12-24 found these problems. All of them are fixed and have automated tests now. The first is the most serious, because `smm` could have called a machine safe when it wasn't.
+
+- **`smm explain` could apply one machine's setting to another.** When two machines had the same packages, it read the setting on one and used the answer for both. The second could be called "not affected" even with the risky setting on. It now reads the setting on each machine. This turned up while fixing the next one.
+- **The hourly check never asked a collector for a setting.** Test 2.7 expects the server to ask when a setting would settle an inconclusive verdict, but only `smm explain` did. The server's check now asks by itself ([ADR 0029](adr/0029-the-server-reads-settings-by-itself-and-checks-them-daily.md)).
+- **Some passwords in settings lines weren't removed.** Test N.5 found that a line such as `fastcgi_param DB_PASSWORD x`, with only a space before the value, was sent as it was. Only values after `=` or `:` were removed.
+- **A source that couldn't be read went unnoticed.** Test 2.11 blocked four of the public sources. `smm server status` showed the gaps but Slack said that nothing needed attention. The server now sends an alert after three runs without an answer ([ADR 0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md)).
+- **The server ran out of memory.** It wasn't one of the tests, but showed up on a running server at the same time. Reading Debian's list, which is over 100 MB, took it past the memory limit and Kubernetes restarted it. It now reads the list from disk one package at a time.
 
 ## Sign-Off
 | Phase | Signed off | Notes |
