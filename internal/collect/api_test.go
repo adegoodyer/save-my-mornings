@@ -28,12 +28,13 @@ type kubeAPI struct {
 	refuse map[string]int              // path to a status
 	asked  []string
 	auth   []string
+	apis   string
 	expire int // how many times to say that the rest of a list is gone
 }
 
 func newKubeAPI(t *testing.T, files ...string) (*kubeAPI, API) {
 	t.Helper()
-	k := &kubeAPI{lists: map[string][]map[string]any{}, maps: map[string]string{}, refuse: map[string]int{}}
+	k := &kubeAPI{lists: map[string][]map[string]any{}, maps: map[string]string{}, refuse: map[string]int{}, apis: apis}
 	for _, f := range files {
 		b, err := os.ReadFile(filepath.Join("testdata/cluster", f))
 		if err != nil {
@@ -83,6 +84,10 @@ func (k *kubeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 		_, _ = w.Write([]byte(data))
+		return
+	}
+	if r.URL.Path == "/apis" {
+		_, _ = w.Write([]byte(k.apis))
 		return
 	}
 	if last == "version" {

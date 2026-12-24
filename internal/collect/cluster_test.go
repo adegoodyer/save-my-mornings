@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 )
+
+// apis is what a cluster with Traefik, Cilium and Gateway API says it has.
+const apis = `{"groups":[{"name":"traefik.io","versions":[{"version":"v1alpha1"}],"preferredVersion":{"version":"v1alpha1"}},{"name":"cilium.io","versions":[{"version":"v2"},{"version":"v2alpha1"}],"preferredVersion":{"version":"v2"}},{"name":"gateway.networking.k8s.io","versions":[{"version":"v1"},{"version":"v1alpha2"}],"preferredVersion":{"version":"v1"}}]}`
 
 // cluster is a kubectl that answers from testdata and notes what it was asked.
 func cluster(t *testing.T, extra string) (Clusters, string) {
@@ -28,6 +32,7 @@ case "$*" in
 *" get pods,"*) cat core.json ;;
 *" get ingressroutes."*) cat routes.json ;;
 *" get sbomreports."*) cat reports.json ;;
+*" --raw /apis") echo '` + apis + `' ;;
 *" version "*) echo '{"serverVersion":{"gitVersion":"v1.36.7"}}' ;;
 *) echo "error: the server doesn't have a resource type" >&2; exit 1 ;;
 esac
@@ -253,6 +258,81 @@ func TestClusterErrors(t *testing.T) {
 	for _, name := range []string{"", "--kubeconfig=x"} {
 		if _, err := k.Read(t.Context(), name); err == nil || !strings.Contains(err.Error(), "isn't a kubeconfig context") {
 			t.Errorf("%q: got %v", name, err)
+		}
+	}
+}
+
+// Each kind of route leads to the Service that its own documentation says.
+func TestRoutesOfEachKind(t *testing.T) {
+	route := func(kind, spec string) object {
+		return object{Kind: kind, Metadata: meta{Name: "r", Namespace: "edge"}, Spec: []byte(spec)}
+	}
+	for name, tt := range map[string]struct {
+		o     object
+		to    []string
+		hosts []string
+	}{
+		"OpenShift": {route("Route", `{"host":"shop.example.com","to":{"kind":"Service","name":"shop"},"alternateBackends":[{"kind":"Service","name":"new"}]}`), []string{"edge/new", "edge/shop"}, []string{"shop.example.com"}},
+		"Istio": {route("VirtualService", `{"hosts":["shop.example.com"],"gateways":["mesh","edge/public"],"http":[{"route":[{"destination":{"host":"shop.shop.svc.cluster.local"}}]}],"tcp":[{"route":[{"destination":{"host":"db.data"}}]}],"tls":[{"route":[{"destination":{"host":"near"}}]}]}`),
+			[]string{"data/db", "edge/near", "shop/shop"}, []string{"shop.example.com"}},
+		"Istio, inside only":      {route("VirtualService", `{"hosts":["shop"],"http":[{"route":[{"destination":{"host":"shop"}}]}]}`), nil, []string{"shop"}},
+		"Istio, only the mesh":    {route("VirtualService", `{"hosts":["shop"],"gateways":["mesh"],"http":[{"route":[{"destination":{"host":"shop"}}]}]}`), nil, []string{"shop"}},
+		"Istio, part of another":  {route("VirtualService", `{"http":[{"route":[{"destination":{"host":"shop"}}]}]}`), []string{"edge/shop"}, nil},
+		"Gateway API, gRPC":       {route("GRPCRoute", `{"hostnames":["g.example.com"],"rules":[{"backendRefs":[{"name":"g","namespace":"api"}]}]}`), []string{"api/g"}, []string{"g.example.com"}},
+		"Gateway API, TCP":        {route("TCPRoute", `{"rules":[{"backendRefs":[{"name":"db"}]}]}`), []string{"edge/db"}, nil},
+		"Traefik, other than web": {route("IngressRouteTCP", "{\"routes\":[{\"match\":\"HostSNI(`db.example.com`)\",\"services\":[{\"name\":\"db\"}]}]}"), []string{"edge/db"}, []string{"db.example.com"}},
+	} {
+		to := map[string][]string{}
+		if err := readRoute(tt.o, to); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := slices.Sorted(maps.Keys(to)); !slices.Equal(got, tt.to) {
+			t.Errorf("%s leads to %q, not %q", name, got, tt.to)
+		}
+		if got := routeHosts(tt.o); !slices.Equal(got, tt.hosts) {
+			t.Errorf("%s has names %q, not %q", name, got, tt.hosts)
+		}
+	}
+}
+
+// Routes that can't be read are said, so that nobody takes a system for private.
+func TestRoutesThatCantBeRead(t *testing.T) {
+	contour := strings.Replace(apis, `{"groups":[`, `{"groups":[{"name":"projectcontour.io","versions":[{"version":"v1"}],"preferredVersion":{"version":"v1"}},`, 1)
+	k, _ := cluster(t, `*" --raw /apis") echo '`+contour+`' ;;`)
+	c, err := k.Read(t.Context(), "example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.Gaps, "\n"); !strings.Contains(got, "routes from Contour can't be read") {
+		t.Errorf("gaps: %s", got)
+	}
+	if got := facts(system(t, c, "shop/shop, container web"), "openssl"); !strings.Contains(got, "the cluster has Contour, whose routes into it can't be read") {
+		t.Errorf("a system with a Service:\n%s", got)
+	}
+
+	// when the cluster won't say what it has, each kind is still asked for
+	k, log := cluster(t, `*" --raw /apis") echo "Error from server (Forbidden): not allowed" >&2; exit 1 ;;`)
+	c, err = k.Read(t.Context(), "example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(log)
+	if got := strings.Join(c.Gaps, "\n"); !strings.Contains(got, "which kinds of route the cluster has couldn't be read") || !strings.Contains(string(b), "get virtualservices.networking.istio.io") {
+		t.Errorf("gaps: %s\nasked:\n%s", got, b)
+	}
+}
+
+// A plain cluster, with nothing added to it, isn't asked for anything it doesn't have.
+func TestAPlainCluster(t *testing.T) {
+	k, a := newKubeAPI(t, "core.json")
+	k.apis = `{"groups":[{"name":"networking.k8s.io","versions":[{"version":"v1"}],"preferredVersion":{"version":"v1"}}]}`
+	c, err := a.Read(t.Context())
+	if err != nil || len(c.Systems) == 0 || len(c.Gaps) != 1 {
+		t.Errorf("%d systems, gaps %q, %v", len(c.Systems), c.Gaps, err)
+	}
+	for _, asked := range k.asked {
+		if strings.Contains(asked, "istio") || strings.Contains(asked, "traefik") || strings.Contains(asked, "cilium") {
+			t.Errorf("it asked for %s", asked)
 		}
 	}
 }

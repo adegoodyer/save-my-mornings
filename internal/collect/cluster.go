@@ -32,7 +32,8 @@ type kube interface {
 	list(ctx context.Context, kinds string) ([]object, error)
 	configMap(ctx context.Context, namespace, name string) (map[string]string, error) // errNoMap if there's none
 	version(ctx context.Context) (string, error)
-	packageLists(ctx context.Context) ([]object, error) // Trivy Operator's. errNotRead if they aren't asked for
+	groups(ctx context.Context) (map[string][]string, error) // the API groups it has and their versions, the preferred one first
+	packageLists(ctx context.Context) ([]object, error)      // Trivy Operator's. errNotRead if they aren't asked for
 }
 
 var (
@@ -54,7 +55,21 @@ const (
 	reportsKind = "sbomreports.aquasecurity.github.io"
 )
 
-var routeKinds = []string{"ingressroutes.traefik.io", "httproutes.gateway.networking.k8s.io", "ciliumnetworkpolicies.cilium.io"}
+// routeKinds are asked for if the cluster has them. Every cluster has Ingress, which is in coreKinds.
+var routeKinds = []string{
+	"httproutes.gateway.networking.k8s.io", "grpcroutes.gateway.networking.k8s.io", "tlsroutes.gateway.networking.k8s.io", "tcproutes.gateway.networking.k8s.io",
+	"routes.route.openshift.io", "virtualservices.networking.istio.io",
+	"ingressroutes.traefik.io", "ingressroutetcps.traefik.io", "ingressroutes.traefik.containo.us", "ingressroutetcps.traefik.containo.us",
+	"ciliumnetworkpolicies.cilium.io",
+}
+
+// otherRoutes are ways into a cluster that smm can't read, by the API group they add to it.
+var otherRoutes = map[string]string{
+	"apisix.apache.org": "Apache APISIX", "configuration.konghq.com": "Kong", "gateway.solo.io": "Gloo Gateway", "getambassador.io": "Emissary-ingress", "k8s.nginx.org": "NGINX Ingress Controller",
+	"projectcontour.io": "Contour", "serving.knative.dev": "Knative", "zalando.org": "Skipper",
+}
+
+func groupOf(kind string) string { _, group, _ := strings.Cut(kind, "."); return group }
 
 type meta struct {
 	Name, Namespace string
@@ -132,8 +147,25 @@ func readCluster(ctx context.Context, k kube, name string, who func(context.Cont
 	if err != nil {
 		return Cluster{}, err
 	}
+	groups, err := k.groups(ctx)
+	if err != nil {
+		out.Gaps = append(out.Gaps, "which kinds of route the cluster has couldn't be read, so who can reach a system may be wrong: "+err.Error())
+	}
+	var unreadable []string
+	for group, name := range otherRoutes {
+		if _, ok := groups[group]; ok {
+			unreadable = append(unreadable, name)
+		}
+	}
+	slices.Sort(unreadable)
+	if len(unreadable) > 0 {
+		out.Gaps = append(out.Gaps, "routes from "+strings.Join(unreadable, " and ")+" can't be read, so more may be reachable from outside the cluster than is shown")
+	}
 	var routes []object
 	for _, kind := range routeKinds {
+		if _, ok := groups[groupOf(kind)]; !ok && err == nil {
+			continue
+		}
 		found, err := k.list(ctx, kind)
 		if err != nil {
 			out.missing(kind, err)
@@ -153,7 +185,7 @@ func readCluster(ctx context.Context, k kube, name string, who func(context.Cont
 		out.Gaps = append(out.Gaps, "the control plane's version couldn't be read")
 	}
 	seen := asked{kube: k}
-	if err := out.build(core, routes, reports, version, unread, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
+	if err := out.build(core, routes, reports, version, unread, unreadable, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
 		func(p pod, k container) ([]string, error) { return settingsOf(ctx, p, k, &seen) }); err != nil {
 		return Cluster{}, fmt.Errorf("%s: %w", name, err)
 	}
@@ -201,6 +233,39 @@ func (k kubectl) configMap(ctx context.Context, namespace, name string) (map[str
 	return m.Data, err
 }
 
+func (k kubectl) groups(ctx context.Context) (map[string][]string, error) {
+	b, err := k.run(ctx, "get", "--raw", "/apis")
+	if err != nil {
+		return nil, err
+	}
+	var l groupList
+	err = json.Unmarshal(b, &l)
+	return l.versions(), err
+}
+
+// groupList is the Kubernetes API's own list of what it has.
+type groupList struct {
+	Groups []struct {
+		Name             string
+		Versions         []struct{ Version string }
+		PreferredVersion struct{ Version string }
+	}
+}
+
+func (l groupList) versions() map[string][]string {
+	out := map[string][]string{}
+	for _, g := range l.Groups {
+		all := []string{g.PreferredVersion.Version}
+		for _, v := range g.Versions {
+			if v.Version != g.PreferredVersion.Version {
+				all = append(all, v.Version)
+			}
+		}
+		out[g.Name] = all
+	}
+	return out
+}
+
 func (k kubectl) version(ctx context.Context) (string, error) {
 	b, err := k.run(ctx, "version", "--output=json")
 	if err != nil {
@@ -225,8 +290,9 @@ func (k kubectl) run(ctx context.Context, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// build works out the systems. unread means that package lists weren't asked for at all.
-func (c *Cluster) build(core, routes, reports []object, version string, unread bool, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
+// build works out the systems. unread means that package lists weren't asked for at all and
+// unreadable is what else routes requests into the cluster.
+func (c *Cluster) build(core, routes, reports []object, version string, unread bool, unreadable []string, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
 	var pods []pod
 	var services []service
 	var policies []policy
@@ -250,7 +316,7 @@ func (c *Cluster) build(core, routes, reports []object, version string, unread b
 			var p policy
 			p, err = readPolicy(o)
 			policies = append(policies, p)
-		case "Ingress", "IngressRoute", "HTTPRoute":
+		case "Ingress", "IngressRoute", "IngressRouteTCP", "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "Route", "VirtualService":
 			err = readRoute(o, to)
 			hosts[routeID(o)] = routeHosts(o)
 		}
@@ -295,7 +361,7 @@ func (c *Cluster) build(core, routes, reports []object, version string, unread b
 			if !ok && (unread || len(reports) > 0) {
 				inv.Gaps = []string{"there's no package list for image " + k.Image}
 			}
-			inv.Context = p.context(k, inv, services, policies, to, at)
+			inv.Context = p.context(k, inv, services, policies, to, at, unreadable)
 			says, err := settings(p, k)
 			if err != nil && !slices.Contains(c.Gaps, p.Namespace+": "+err.Error()) {
 				c.Gaps = append(c.Gaps, p.Namespace+": "+err.Error())
@@ -345,7 +411,7 @@ func (p pod) reported() string {
 	return p.OwnerReferences[0].Name
 }
 
-func (p pod) context(k container, inv Inventory, services []service, policies []policy, to map[string][]string, at map[string]origin) []assess.Fact {
+func (p pod) context(k container, inv Inventory, services []service, policies []policy, to map[string][]string, at map[string]origin, unreadable []string) []assess.Fact {
 	var facts []assess.Fact
 	add := func(kind, format string, a ...any) {
 		facts = append(facts, assess.Fact{Kind: kind, Text: redact(fmt.Sprintf(format, a...))})
@@ -382,6 +448,10 @@ func (p pod) context(k container, inv Inventory, services []service, policies []
 		case "NodePort":
 			add("exposure", "a NodePort Service opens it on every node's address")
 		}
+	}
+	if found && len(unreadable) > 0 {
+		// "routes into" counts as a way in, so that a private one isn't taken for the only one
+		add("exposure", "the cluster has %s, whose routes into it can't be read here. One may lead to it, even from the internet", strings.Join(unreadable, " and "))
 	}
 	if !found && !p.Spec.HostNetwork {
 		add("exposure", "no Service leads to it. A tunnel still could")
@@ -480,11 +550,16 @@ func routeHosts(o object) []string {
 		Rules     []struct{ Host string }  // Ingress
 		Routes    []struct{ Match string } // Traefik
 		Hostnames []string                 // Gateway API
+		Hosts     []string                 // Istio
+		Host      string                   // OpenShift
 	}
 	if json.Unmarshal(o.Spec, &s) != nil {
 		return nil // readRoute says what's wrong with it
 	}
-	out := s.Hostnames
+	out := slices.Concat(s.Hostnames, s.Hosts)
+	if s.Host != "" {
+		out = append(out, s.Host)
+	}
 	for _, r := range s.Rules {
 		if r.Host != "" {
 			out = append(out, r.Host)
@@ -628,7 +703,42 @@ func readRoute(o object, to map[string][]string) error {
 				link(p.Backend.Service)
 			}
 		}
-	case "IngressRoute", "HTTPRoute":
+	case "Route":
+		var s struct {
+			To                ref
+			AlternateBackends []ref
+		}
+		if err := json.Unmarshal(o.Spec, &s); err != nil {
+			return err
+		}
+		for _, r := range append(s.AlternateBackends, s.To) {
+			link(r)
+		}
+	case "VirtualService":
+		type rule struct {
+			Route []struct{ Destination struct{ Host string } }
+		}
+		var s struct {
+			Hosts, Gateways []string
+			HTTP, TLS, TCP  []rule
+		}
+		if err := json.Unmarshal(o.Spec, &s); err != nil {
+			return err
+		}
+		// without a gateway it's only for traffic inside the cluster. One without hosts belongs to
+		// another that points to it, which may have one
+		if len(s.Hosts) > 0 && !slices.ContainsFunc(s.Gateways, func(g string) bool { return g != "mesh" }) {
+			return nil
+		}
+		for _, r := range slices.Concat(s.HTTP, s.TLS, s.TCP) {
+			for _, d := range r.Route {
+				// reviews, reviews.shop or reviews.shop.svc.cluster.local
+				name, rest, _ := strings.Cut(d.Destination.Host, ".")
+				namespace, _, _ := strings.Cut(rest, ".")
+				link(ref{Name: name, Namespace: namespace})
+			}
+		}
+	case "IngressRoute", "IngressRouteTCP", "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute":
 		var s struct {
 			Routes []struct{ Services []ref }    // Traefik
 			Rules  []struct{ BackendRefs []ref } // Gateway API
