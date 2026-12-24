@@ -87,13 +87,17 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if err != nil {
 				return fmt.Errorf("--token-file: %w", err)
 			}
+			web := investigate.NewWeb(filepath.Join(data, "web"), p.Lasting("fresh_for.sources"))
+			web.Keep = p.Lasting("keep.downloads")
+			// before the database is opened, which may need the space
+			if err := web.DropUnfinished(); err != nil {
+				log.Error("couldn't delete downloads that were cut off", "error", err.Error())
+			}
 			st, err := store.Open(data)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = st.Close() }()
-			web := investigate.NewWeb(filepath.Join(data, "web"), p.Lasting("fresh_for.sources"))
-			web.Keep = p.Lasting("keep.downloads")
 			s := &server.Server{
 				Store: st, News: web, Every: between, CatchUp: p.Lasting("find.catch_up"), KeepRuns: p.Lasting("keep.runs"),
 				Token: token, Log: log, Now: app.now, Version: app.Version, TestEvery: 24 * time.Hour,
