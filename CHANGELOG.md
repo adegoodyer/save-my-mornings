@@ -16,7 +16,9 @@
 - a CVE counts as new again when GitHub publishes an advisory about it that names something you run. That can be weeks after the CVE came out, when `smm check` had stopped looking. It would have missed about 4% of the library vulnerabilities that were measured (ADR 0032)
 - Slack messages are easier to read: each piece of software has its own part with its name in bold, links to its CVEs, the systems it's on, why it matters and the fix. Long explanations no longer stop in the middle of a sentence (ADR 0031)
 - routes into a Kubernetes cluster are now read for Istio, OpenShift, Traefik's TCP routes and Gateway API's gRPC, TLS and TCP routes. If a cluster has another kind that can't be read, such as Contour's, `smm` says so instead of treating what's behind it as private (ADR 0034)
-- `smm collector run --cluster`, the first part of a collector for Kubernetes clusters: it runs inside a cluster and reports which images run, how they can be reached and a few settings, without ever reading Secrets. It doesn't read the packages inside containers yet and the Helm chart doesn't install it yet (ADR 0033)
+- `smm collector run --cluster`, the first part of a collector for Kubernetes clusters: it runs inside a cluster and reports which images run, how they can be reached and a few settings, without ever reading Secrets. The Helm chart doesn't install it yet (ADR 0033)
+- the packages inside a cluster's containers: `smm collector scanner` runs beside the collector and reads each running image from its registry once, so a cluster needs nothing else installed. Where Trivy Operator is running, its lists are used first (ADR 0035)
+- `smm check` no longer uses a package list that Trivy Operator made for an older image of the same StatefulSet or DaemonSet
 - `smm status` says when the last check failed and why, then shows what the one before it found. Before, it said "0 of 0 systems"
 - a short break in the network no longer ends a check: `smm` tries the CVE list again for about a minute and a half. For days that are over, it uses the copy it already has
 - `smm mute` and `smm unmute` accept the name of one container, as `smm status` shows it

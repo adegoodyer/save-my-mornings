@@ -97,7 +97,8 @@ Release: **1.2**
 | ⬜ | 3.2 | packages in running images, from the registry or from Trivy Operator, a scanner that many clusters already run |
 | ⬜ | 3.3 | node collector |
 | ⬜ | 3.4 | Helm chart for both |
-| ⬜ | 3.5 | a month of use, then the acceptance tests |
+| ⬜ | 3.5 | private images in cloud registries whose logins expire within hours, such as Amazon ECR, Google Artifact Registry and Azure Container Registry, using the identity that the cloud gives a pod |
+| ⬜ | 3.6 | a month of use, then the acceptance tests |
 
 ## Later
 These are ideas with no date and no particular order. Some may never be built.

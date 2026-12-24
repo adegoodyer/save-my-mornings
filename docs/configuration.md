@@ -539,6 +539,23 @@ sudo install -d -m 0700 -o smm -g smm /var/lib/smm
 
 The systemd service that the packages install is in this repository's [`packaging`](../packaging) folder. Copy `smm-collector.service` to `/etc/systemd/system/`, change `/usr/bin/smm` in it to `/usr/local/bin/smm` and run `sudo systemctl daemon-reload` before joining and starting it as above.
 
+#### Settings for a Cluster's Collector
+A collector can also run inside a Kubernetes cluster and report everything that runs there. The Helm chart doesn't install it yet, so this is a reference for its settings and not a guide. It runs in a pod with two containers from the collector's image: the collector itself (`smm collector run --cluster`) and the scanner (`smm collector scanner`). The scanner reads what's inside each running image, which needs far more memory than the collector does.
+
+These are the settings of the two containers:
+
+| Setting | Container | What it does |
+| --- | --- | --- |
+| `SMM_COLLECTOR_CLUSTER=true` | collector | the same as `--cluster` |
+| `SMM_COLLECTOR_SCANNER` | collector | the scanner's address, which is `http://127.0.0.1:8103` unless you change it with the scanner's `--listen`. Without it, only images that Trivy Operator has a package list for are checked. Trivy Operator is a scanner that some clusters already run |
+| `SMM_COLLECTOR_DNS` | collector | the address of a DNS server outside the cluster, to tell which of your routes lead to it from the internet. It's sent the names of your routes |
+| `XDG_CACHE_HOME` | collector | the folder that the package lists are kept in, `/tmp` in the image. On a volume that outlives the pod, images aren't scanned again after a restart |
+| `DOCKER_CONFIG` | scanner | the folder with a Docker `config.json` that has the logins for your private registries. Mount it from a Secret |
+
+The scanner unpacks images in `/tmp`, so that has to be writable and larger than your largest image. In tests it needed up to 460 MB of memory for an image of about 1 GB, so a limit of 1 GB suits most clusters. An image that can't be scanned is shown as not checked with the reason, then tried again after an hour.
+
+Logins that expire within hours don't work yet, which affects private images in registries such as Amazon ECR. Neither do mirrors that only your nodes know about.
+
 These are planned for later steps:
 
 | Setting | What it will control |

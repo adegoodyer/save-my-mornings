@@ -1,0 +1,67 @@
+# What scripts/test-cluster-collector.sh runs. The Helm chart will install the collector itself.
+apiVersion: v1
+kind: Namespace
+metadata: {name: smm}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: smm-collector, namespace: smm}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: smm-collector}
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, nodes]
+    verbs: [list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [coredns]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: smm-collector}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: smm-collector}
+subjects: [{kind: ServiceAccount, name: smm-collector, namespace: smm}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: smm, namespace: smm}
+spec:
+  serviceAccountName: smm-collector
+  securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+  initContainers:
+    - name: token
+      image: smm-collector:test
+      imagePullPolicy: Never
+      command: [sh, -c, "head -c 32 /dev/urandom | sha256sum | cut -c1-64 > /shared/token"]
+      volumeMounts: [{name: shared, mountPath: /shared}]
+  containers:
+    - name: server
+      image: smm-collector:test
+      imagePullPolicy: Never
+      args: [server, --data=/data, --token-file=/shared/token, "--listen=127.0.0.1:8080"]
+      volumeMounts: [{name: shared, mountPath: /shared}, {name: data, mountPath: /data}]
+    - name: collector
+      image: smm-collector:test
+      imagePullPolicy: Never
+      command: [sh, -c, "until [ -s /shared/collector.json ]; do sleep 1; done; exec smm collector run --file /shared/collector.json --cluster --scanner http://127.0.0.1:8103"]
+      resources: {limits: {memory: 100Mi}}
+      securityContext: &small {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      volumeMounts: [{name: shared, mountPath: /shared}, {name: collector, mountPath: /tmp}]
+    - name: scanner
+      image: smm-collector:test
+      imagePullPolicy: Never
+      args: [collector, scanner]
+      resources: {limits: {memory: 1Gi}}
+      securityContext: *small
+      volumeMounts: [{name: scanner, mountPath: /tmp}]
+  volumes:
+    - {name: shared, emptyDir: {}}
+    - {name: data, emptyDir: {}}
+    - {name: collector, emptyDir: {}}
+    - {name: scanner, emptyDir: {}}

@@ -441,7 +441,7 @@ whenever the collector talks to the server, so the secret isn't copied anywhere.
 	join.Flags().StringArrayVar(&headers, "header", nil, "a header every request carries, as Name=file:/path or Name=env:VARIABLE")
 
 	var once, docker, cluster bool
-	var dns string
+	var dns, scannerAt string
 	run := &cobra.Command{
 		Use:   "run",
 		Short: "Report what this machine runs and answer the server's questions, until stopped",
@@ -460,7 +460,11 @@ so it's off unless you turn it on and add the collector's user to the docker gro
 
 With --cluster or SMM_COLLECTOR_CLUSTER=true it reports the Kubernetes cluster it runs in instead of
 a machine: which images run, how they can be reached and a few settings of well-known programs. It
-never reads Secrets. It looks every 15 minutes and reports when something has changed.`,
+never reads Secrets. It looks every 15 minutes and reports when something has changed.
+
+What's in those images comes from Trivy Operator's package lists, if the cluster has it. With --scanner or
+SMM_COLLECTOR_SCANNER the other images are read from their registries by smm collector scanner,
+which runs beside the collector in the same pod. Without either, they're reported as not checked.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, r, err := load(file, &http.Client{Timeout: 2 * time.Minute}) // a held request for questions lasts 50 seconds
@@ -471,15 +475,29 @@ never reads Secrets. It looks every 15 minutes and reports when something has ch
 			docker = docker || os.Getenv("SMM_COLLECTOR_DOCKER") == "true"
 			cluster = cluster || os.Getenv("SMM_COLLECTOR_CLUSTER") == "true"
 			dns = cmp.Or(dns, os.Getenv("SMM_COLLECTOR_DNS"))
+			scannerAt = cmp.Or(scannerAt, os.Getenv("SMM_COLLECTOR_SCANNER"))
 			switch {
 			case docker && cluster:
 				return errors.New("--docker is for a machine and --cluster for a Kubernetes cluster, so use one collector for each")
 			case dns != "" && !cluster:
 				return errors.New("--dns only goes with --cluster")
+			case scannerAt != "" && !cluster:
+				return errors.New("--scanner only goes with --cluster")
 			case docker:
 				c.docker = &collect.Docker{}
 			case cluster:
-				api, err := collect.InCluster(dns)
+				cache, err := os.UserCacheDir()
+				if err != nil {
+					return err
+				}
+				c.images = &collect.Images{Dir: filepath.Join(cache, "smm", "images"), Say: c.say}
+				if scannerAt != "" {
+					if err := scannerURL(scannerAt); err != nil {
+						return err
+					}
+					c.images.Scan = askScanner(scannerAt, &http.Client{Timeout: scanFor + time.Minute, Transport: &http.Transport{}})
+				}
+				api, err := collect.InCluster(dns, c.images)
 				if err != nil {
 					return err
 				}
@@ -495,7 +513,8 @@ never reads Secrets. It looks every 15 minutes and reports when something has ch
 	run.Flags().BoolVar(&docker, "docker", false, "also report the containers on this machine, through Docker's socket (default $SMM_COLLECTOR_DOCKER)")
 	run.Flags().BoolVar(&cluster, "cluster", false, "report the Kubernetes cluster this runs in instead of a machine (default $SMM_COLLECTOR_CLUSTER)")
 	run.Flags().StringVar(&dns, "dns", "", "with --cluster, the address of a DNS server outside it, to tell which names lead to it from the internet. It's sent the names of your routes (default $SMM_COLLECTOR_DNS)")
-	cmd.AddCommand(join, check, run)
+	run.Flags().StringVar(&scannerAt, "scanner", "", "with --cluster, the address of smm collector scanner in the same pod, such as http://"+scannerPort+" (default $SMM_COLLECTOR_SCANNER)")
+	cmd.AddCommand(join, check, run, newScanner(app))
 	return cmd
 }
 

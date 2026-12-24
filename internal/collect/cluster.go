@@ -33,13 +33,27 @@ type kube interface {
 	configMap(ctx context.Context, namespace, name string) (map[string]string, error) // errNoMap if there's none
 	version(ctx context.Context) (string, error)
 	groups(ctx context.Context) (map[string][]string, error) // the API groups it has and their versions, the preferred one first
-	packageLists(ctx context.Context) ([]object, error)      // Trivy Operator's. errNotRead if they aren't asked for
+	// packages finds out what's in the images of these containers and says so for each
+	packages(ctx context.Context, all []running) (func(running) listed, error)
 }
 
-var (
-	errNoKind  = errors.New("the cluster doesn't have that kind of object")
-	errNotRead = errors.New("the packages inside containers aren't read here yet, only which image each one runs")
-)
+var errNoKind = errors.New("the cluster doesn't have that kind of object")
+
+// running is one container that runs in the cluster. It can stand for several that are the same.
+type running struct {
+	pod
+	container
+	name  string
+	image RunningImage
+}
+
+// listed is what's known about the packages in a container.
+type listed struct {
+	os       string
+	packages []Package
+	image    string // the key of the image that has the rest, if they're sent apart
+	gap      string // why they aren't known
+}
 
 // Cluster is what runs in a cluster: one inventory for each different container, one for each
 // kind of node and one for the control plane.
@@ -47,6 +61,18 @@ type Cluster struct {
 	Name    string
 	Systems []Inventory
 	Gaps    []string
+}
+
+// Images are the keys of the images that its systems' packages are in.
+func (c Cluster) Images() []string {
+	var out []string
+	for _, s := range c.Systems {
+		if s.Image != "" {
+			out = append(out, s.Image)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // what is read, besides the settings of the programs in settings.go. Nothing else is asked for.
@@ -72,9 +98,11 @@ var otherRoutes = map[string]string{
 func groupOf(kind string) string { _, group, _ := strings.Cut(kind, "."); return group }
 
 type meta struct {
-	Name, Namespace string
-	Labels          map[string]string
-	OwnerReferences []struct{ Kind, Name string }
+	Name, Namespace   string
+	ResourceVersion   string
+	CreationTimestamp time.Time
+	Labels            map[string]string
+	OwnerReferences   []struct{ Kind, Name string }
 }
 
 type object struct {
@@ -101,6 +129,7 @@ type pod struct {
 	meta
 	Spec struct {
 		HostNetwork bool
+		NodeName    string
 		Containers  []container
 		// Kubernetes lists sidecars here too: those that always restart keep running
 		InitContainers []container
@@ -173,19 +202,19 @@ func readCluster(ctx context.Context, k kube, name string, who func(context.Cont
 		}
 		routes = append(routes, found...)
 	}
-	reports, err := k.packageLists(ctx)
-	unread := errors.Is(err, errNotRead)
-	if unread {
-		out.Gaps = append(out.Gaps, err.Error())
-	} else if err != nil {
-		out.Gaps = append(out.Gaps, "Trivy Operator's package lists couldn't be read, so packages in images aren't known: "+err.Error())
+	packages := func(all []running) func(running) listed {
+		of, err := k.packages(ctx, all)
+		if err != nil {
+			out.Gaps = append(out.Gaps, err.Error())
+		}
+		return of
 	}
 	version, err := k.version(ctx)
 	if err != nil {
 		out.Gaps = append(out.Gaps, "the control plane's version couldn't be read")
 	}
 	seen := asked{kube: k}
-	if err := out.build(core, routes, reports, version, unread, unreadable, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
+	if err := out.build(core, routes, version, unreadable, packages, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
 		func(p pod, k container) ([]string, error) { return settingsOf(ctx, p, k, &seen) }); err != nil {
 		return Cluster{}, fmt.Errorf("%s: %w", name, err)
 	}
@@ -219,7 +248,57 @@ func (k kubectl) list(ctx context.Context, kinds string) ([]object, error) {
 	return l.Items, nil
 }
 
-func (k kubectl) packageLists(ctx context.Context) ([]object, error) { return k.list(ctx, reportsKind) }
+// packages come from Trivy Operator's lists, if the cluster has it.
+func (k kubectl) packages(ctx context.Context, _ []running) (func(running) listed, error) {
+	reports, err := k.list(ctx, reportsKind)
+	if err != nil {
+		err = fmt.Errorf("packages in images aren't known, as Trivy Operator's package lists couldn't be read: %w", err)
+	}
+	type list struct {
+		Image
+		about named
+	}
+	lists, byRepo := map[string]list{}, map[string][]list{}
+	for _, o := range reports {
+		img, image, err := readReport(o)
+		if err != nil {
+			return func(running) listed { return listed{} }, err
+		}
+		l := list{img, image}
+		lists[filedUnder(o.Metadata)] = l
+		byRepo[image.repo] = append(byRepo[image.repo], l)
+	}
+	return func(r running) listed {
+		runs := nameOf(r.Image)
+		for _, key := range r.filed() {
+			// what a StatefulSet runs can change while its name stays, so its list may be an old one
+			if l, ok := lists[key]; ok && l.about.same(runs) {
+				return listed{os: l.OS, packages: l.Packages}
+			}
+		}
+		for _, l := range byRepo[runs.repo] { // another system may run the same image
+			if l.about.same(runs) {
+				return listed{os: l.OS, packages: l.Packages}
+			}
+		}
+		if len(reports) == 0 {
+			return listed{}
+		}
+		return listed{gap: "there's no package list for image " + r.Image}
+	}, err
+}
+
+// filed are the names that Trivy Operator may file a container's list under: what owns the pod or the
+// pod itself.
+func (r running) filed() []string {
+	kind, _ := r.owner()
+	return []string{strings.Join([]string{r.Namespace, kind, r.reported(), r.Name}, "/"), strings.Join([]string{r.Namespace, "Pod", r.pod.Name, r.Name}, "/")}
+}
+
+func filedUnder(m meta) string {
+	label := func(s string) string { return m.Labels["trivy-operator."+s] }
+	return strings.Join([]string{label("resource.namespace"), label("resource.kind"), label("resource.name"), label("container.name")}, "/")
+}
 
 func (k kubectl) configMap(ctx context.Context, namespace, name string) (map[string]string, error) {
 	b, err := k.run(ctx, "get", "configmap", name, "--namespace", namespace, "--output=json")
@@ -290,9 +369,8 @@ func (k kubectl) run(ctx context.Context, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// build works out the systems. unread means that package lists weren't asked for at all and
-// unreadable is what else routes requests into the cluster.
-func (c *Cluster) build(core, routes, reports []object, version string, unread bool, unreadable []string, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
+// build works out the systems. unreadable is what else routes requests into the cluster.
+func (c *Cluster) build(core, routes []object, version string, unreadable []string, packages func([]running) func(running) listed, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
 	var pods []pod
 	var services []service
 	var policies []policy
@@ -324,18 +402,16 @@ func (c *Cluster) build(core, routes, reports []object, version string, unread b
 			return fmt.Errorf("%s %s/%s: %w", o.Kind, o.Metadata.Namespace, o.Metadata.Name, err)
 		}
 	}
-	packages, err := readReports(reports)
-	if err != nil {
-		return err
-	}
 	at := origins(hosts)
+	arch := architectures(nodes)
 
+	var all []running
 	seen := map[string]bool{}
 	for _, p := range pods {
 		if p.Status.Phase != "Running" {
 			continue
 		}
-		kind, owner := p.owner()
+		_, owner := p.owner()
 		images := map[string]string{}
 		for _, s := range slices.Concat(p.Status.ContainerStatuses, p.Status.InitContainerStatuses) {
 			images[s.Name] = s.ImageID
@@ -348,30 +424,31 @@ func (c *Cluster) build(core, routes, reports []object, version string, unread b
 			} else {
 				seen[key] = true
 			}
-			inv := Inventory{Name: name, Collected: time.Now()}
-			// filed under what owns the pod, or the pod itself. Failing that, another
-			// system may run the same image
-			report, ok := packages[strings.Join([]string{p.Namespace, kind, p.reported(), k.Name}, "/")]
-			for _, key := range []string{strings.Join([]string{p.Namespace, "Pod", p.Name, k.Name}, "/"), imageKey(k.Image)} {
-				if !ok {
-					report, ok = packages[key]
-				}
-			}
-			inv.OS, inv.Packages = report.os, append(slices.Clone(report.packages), itself(k.Image))
-			if !ok && (unread || len(reports) > 0) {
-				inv.Gaps = []string{"there's no package list for image " + k.Image}
-			}
-			inv.Context = p.context(k, inv, services, policies, to, at, unreadable)
-			says, err := settings(p, k)
-			if err != nil && !slices.Contains(c.Gaps, p.Namespace+": "+err.Error()) {
-				c.Gaps = append(c.Gaps, p.Namespace+": "+err.Error())
-			}
-			for _, s := range says {
-				inv.Context = append(inv.Context, assess.Fact{Kind: "setting", Text: redact(s)})
-			}
-			inv.Settings = stamp(says)
-			c.Systems = append(c.Systems, inv)
+			all = append(all, running{pod: p, container: k, name: name, image: RunningImage{Name: k.Image, Digest: digestOf(images[k.Name]), Arch: arch[p.Spec.NodeName]}})
 		}
+	}
+	contents := packages(all)
+	for _, r := range all {
+		p, k := r.pod, r.container
+		inv := Inventory{Name: r.name, Collected: time.Now()}
+		l := contents(r)
+		inv.OS, inv.Packages, inv.Image = l.os, append(slices.Clone(l.packages), itself(k.Image)), l.image
+		if l.gap != "" {
+			inv.Gaps = []string{l.gap}
+		}
+		inv.Context = p.context(k, inv, services, policies, to, at, unreadable)
+		if l.image != "" {
+			inv.Packages = inv.Packages[len(l.packages):] // they're sent with the image
+		}
+		says, err := settings(p, k)
+		if err != nil && !slices.Contains(c.Gaps, p.Namespace+": "+err.Error()) {
+			c.Gaps = append(c.Gaps, p.Namespace+": "+err.Error())
+		}
+		for _, s := range says {
+			inv.Context = append(inv.Context, assess.Fact{Kind: "setting", Text: redact(s)})
+		}
+		inv.Settings = stamp(says)
+		c.Systems = append(c.Systems, inv)
 	}
 	c.Systems = append(c.Systems, nodeSystems(nodes)...)
 	if version != "" {
@@ -760,9 +837,18 @@ func readRoute(o object, to map[string][]string) error {
 	return nil
 }
 
-// imageKey names an image the way Trivy Operator does, so lists can be found by it.
-func imageKey(image string) string {
-	name, _, _ := strings.Cut(image, "@")
+// named is an image as somebody names it: a repository with a tag, a digest or both.
+type named struct{ repo, tag, digest string }
+
+func nameOf(image string) named {
+	name, digest, _ := strings.Cut(image, "@")
+	n := named{digest: digest}
+	if i := strings.LastIndex(name, ":"); i > strings.LastIndex(name, "/") {
+		name, n.tag = name[:i], name[i+1:]
+	}
+	if n.tag == "" && digest == "" {
+		n.tag = "latest" // what every container engine takes it to mean
+	}
 	first, rest, ok := strings.Cut(name, "/")
 	if !ok || !strings.ContainsAny(first, ".:") && first != "localhost" {
 		first, rest = "index.docker.io", name
@@ -773,7 +859,19 @@ func imageKey(image string) string {
 	if first == "index.docker.io" && !strings.Contains(rest, "/") {
 		rest = "library/" + rest
 	}
-	return "image " + first + "/" + rest
+	n.repo = first + "/" + rest
+	return n
+}
+
+// same reports whether two names are for one image. A digest decides, if both have one.
+func (n named) same(m named) bool {
+	if n.repo != m.repo {
+		return false
+	}
+	if n.digest != "" && m.digest != "" {
+		return n.digest == m.digest
+	}
+	return n.tag != "" && n.tag == m.tag
 }
 
 var talos = regexp.MustCompile(`^Talos \((v[\w.+-]+)\)$`)
@@ -789,79 +887,90 @@ func publicName(image string) string {
 	return rest + ", from a private registry"
 }
 
-type packageList struct {
-	os       string
-	packages []Package
-}
-
-// readReports reads Trivy Operator's package lists, by namespace/kind/name/container.
-func readReports(reports []object) (map[string]packageList, error) {
-	out := map[string]packageList{}
-	for _, o := range reports {
-		var r struct {
-			Registry   struct{ Server string }
-			Artifact   struct{ Repository, Tag string }
-			Components struct {
-				Components []struct {
-					Type, Group, Name, Version, Purl string
-					Properties                       []struct{ Name, Value string }
-				}
+// readReport reads one of Trivy Operator's package lists, with the image it's about.
+func readReport(o object) (Image, named, error) {
+	var r struct {
+		Registry   struct{ Server string }
+		Artifact   struct{ Repository, Tag, Digest string }
+		Components struct {
+			Components []struct {
+				Type, Group, Name, Version, Purl string
+				Properties                       []struct{ Name, Value string }
 			}
-		}
-		if err := json.Unmarshal(o.Report, &r); err != nil {
-			return nil, fmt.Errorf("package list %s/%s: %w", o.Metadata.Namespace, o.Metadata.Name, err)
-		}
-		var l packageList
-		have := map[string]bool{}
-		for _, c := range r.Components.Components {
-			if c.Type == "operating-system" {
-				l.os = strings.TrimSpace(c.Name + " " + c.Version)
-				continue
-			}
-			kind, _, _ := strings.Cut(strings.TrimPrefix(c.Purl, "pkg:"), "/")
-			if c.Type != "library" || kind == "" {
-				continue // a file that holds packages, not a package
-			}
-			p := Package{Name: c.Name, Version: c.Version, Type: kind}
-			switch { // npm's @sigstore/core isn't just core
-			case c.Group != "" && kind == "maven":
-				p.Name = c.Group + ":" + c.Name
-			case c.Group != "":
-				p.Name = c.Group + "/" + c.Name
-			}
-			var epoch, version, release string
-			for _, q := range c.Properties {
-				switch strings.TrimPrefix(q.Name, "aquasecurity:trivy:") {
-				case "SrcName":
-					p.Source = q.Value
-				case "SrcEpoch":
-					epoch = q.Value + ":"
-				case "SrcVersion":
-					version = q.Value
-				case "SrcRelease":
-					release = "-" + q.Value
-				case "FilePath":
-					p.Paths = []string{q.Value}
-				}
-			}
-			if p.Source == p.Name {
-				p.Source = ""
-			}
-			if v := epoch + version + release; version != "" && v != p.Version {
-				p.SourceVersion = v
-			}
-			if key := kind + "/" + p.Name + "@" + p.Version; !have[key] {
-				have[key] = true
-				l.packages = append(l.packages, p)
-			}
-		}
-		label := func(s string) string { return o.Metadata.Labels["trivy-operator."+s] }
-		out[strings.Join([]string{label("resource.namespace"), label("resource.kind"), label("resource.name"), label("container.name")}, "/")] = l
-		if r.Artifact.Tag != "" {
-			out["image "+r.Registry.Server+"/"+r.Artifact.Repository+":"+r.Artifact.Tag] = l
 		}
 	}
-	return out, nil
+	if err := json.Unmarshal(o.Report, &r); err != nil {
+		return Image{}, named{}, fmt.Errorf("package list %s/%s: %w", o.Metadata.Namespace, o.Metadata.Name, err)
+	}
+	var l Image
+	have := map[string]bool{}
+	for _, c := range r.Components.Components {
+		if c.Type == "operating-system" {
+			l.OS = strings.TrimSpace(c.Name + " " + c.Version)
+			continue
+		}
+		kind, _, _ := strings.Cut(strings.TrimPrefix(c.Purl, "pkg:"), "/")
+		if c.Type != "library" || kind == "" {
+			continue // a file that holds packages, not a package
+		}
+		p := Package{Name: c.Name, Version: c.Version, Type: kind}
+		switch { // npm's @sigstore/core isn't just core
+		case c.Group != "" && kind == "maven":
+			p.Name = c.Group + ":" + c.Name
+		case c.Group != "":
+			p.Name = c.Group + "/" + c.Name
+		}
+		var epoch, version, release string
+		for _, q := range c.Properties {
+			switch strings.TrimPrefix(q.Name, "aquasecurity:trivy:") {
+			case "SrcName":
+				p.Source = q.Value
+			case "SrcEpoch":
+				epoch = q.Value + ":"
+			case "SrcVersion":
+				version = q.Value
+			case "SrcRelease":
+				release = "-" + q.Value
+			case "FilePath":
+				p.Paths = []string{q.Value}
+			}
+		}
+		if p.Source == p.Name {
+			p.Source = ""
+		}
+		if v := epoch + version + release; version != "" && v != p.Version {
+			p.SourceVersion = v
+		}
+		if key := kind + "/" + p.Name + "@" + p.Version; !have[key] {
+			have[key] = true
+			l.Packages = append(l.Packages, p)
+		}
+	}
+	return l, named{r.Registry.Server + "/" + r.Artifact.Repository, r.Artifact.Tag, r.Artifact.Digest}, nil
+}
+
+// digestOf takes the digest out of what a container engine says is running, such as
+// docker.io/library/nginx@sha256:... or, for an image that was loaded by hand, just the digest.
+func digestOf(id string) string {
+	if _, digest, ok := strings.Cut(id, "@"); ok {
+		return digest
+	}
+	if i := strings.LastIndex(id, "sha256:"); i >= 0 {
+		return "local " + id[i:] // the engine's own name for it, which a registry doesn't know
+	}
+	return ""
+}
+
+// architectures gives each node's.
+func architectures(nodes []object) map[string]string {
+	out := map[string]string{}
+	for _, n := range nodes {
+		var s struct{ NodeInfo struct{ Architecture string } }
+		if json.Unmarshal(n.Status, &s) == nil {
+			out[n.Metadata.Name] = s.NodeInfo.Architecture
+		}
+	}
+	return out
 }
 
 // nodeSystems gives one system for each kind of node: those that run the same software.

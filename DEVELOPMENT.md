@@ -54,6 +54,7 @@ task chart               # lint the Helm chart and render it with every option o
 task release:snapshot    # the release archives and packages, in dist/
 task packages            # the same, then installs each package in a clean Debian, Rocky Linux and Alpine container (needs Docker)
 task chart:install       # installs the chart on a throwaway kind cluster with an image from this checkout, then helm test (needs Docker)
+task test:cluster        # runs a cluster's collector and scanner on a plain throwaway kind cluster (needs Docker)
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster

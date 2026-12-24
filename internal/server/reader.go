@@ -74,6 +74,13 @@ func inside(s config.System, rep store.Report, found []triage.Found, gaps []stri
 	}
 	for _, c := range cs.Containers {
 		c.Name = s.Name + ": " + c.Name // as smm check names them
+		if c.Image != "" {
+			img, ok := cs.Images[c.Image]
+			if !ok {
+				c.Gaps = append(c.Gaps, "there's no package list for its image in the report")
+			}
+			c.Packages = slices.Concat(img.Packages, c.Packages)
+		}
 		found = append(found, triage.Found{From: s, Inventory: c})
 	}
 	for _, g := range cs.Gaps {
