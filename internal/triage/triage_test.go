@@ -50,7 +50,7 @@ func (w web) Research(ctx context.Context, c *investigate.CaseFile) error {
 	return ctx.Err()
 }
 func (w web) Linked(context.Context, string) ([]investigate.Notice, error) { return nil, nil }
-func (w web) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+func (w web) Advisories(context.Context, time.Time, time.Time, time.Time) ([]investigate.Notice, []string) {
 	return nil, nil
 }
 func (w web) Standing(context.Context, string) (string, bool, error) { return "", false, nil }

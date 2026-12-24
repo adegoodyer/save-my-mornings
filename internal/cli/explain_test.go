@@ -41,7 +41,7 @@ func (w world) Build(_ context.Context, id string) (investigate.CaseFile, error)
 }
 func (w world) Research(context.Context, *investigate.CaseFile) error        { return nil }
 func (w world) Linked(context.Context, string) ([]investigate.Notice, error) { return nil, nil }
-func (w world) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+func (w world) Advisories(context.Context, time.Time, time.Time, time.Time) ([]investigate.Notice, []string) {
 	return nil, nil
 }
 func (w world) Standing(context.Context, string) (string, bool, error) { return "", false, nil }

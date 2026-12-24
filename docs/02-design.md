@@ -171,7 +171,7 @@ Some situations need special care:
 
 - **The same problem in many places.** A fault in curl, a tool for downloading files, might be in fifty containers. Upgrading curl fixes them all, so `smm` assesses the container that's easiest for an attacker to reach. If that one is affected or it can't tell, the others are assumed to be the same and say so. "Not affected" is never assumed in this way, so in that case the next one is assessed too.
 - **A system that was switched off.** `smm` remembers how far each system has been checked and catches up when it's back, for up to 60 days. If it's been longer, it says what it skipped.
-- **News that arrives late.** It can take days before anyone records which packages a vulnerability is in. `smm` looks at each one again for two weeks after it's published. An older vulnerability counts as new if CISA, the US cybersecurity agency, adds it to its list of those used in real attacks.
+- **News that arrives late.** It can take days before anyone records which packages a vulnerability is in. `smm` looks at each one again for two weeks after it's published. An older vulnerability counts as new if CISA, the US cybersecurity agency, adds it to its list of those used in real attacks. It also counts as new if GitHub publishes an advisory about it that names something you run, which can [take weeks](measurements.md#advisories-that-come-late).
 - **Something that changes.** A vulnerability is looked at again when the package is upgraded, its CVE record is edited, an exploit appears, the distribution releases a fix or a [setting](#settings-of-programs-in-a-cluster) that the verdict relied on is changed.
 - **A better version of `smm`.** Each verdict is stored with the version of the rules that produced it. After an update that changes the rules, `smm` judges up to 150 open vulnerabilities again in each check. It starts with the most urgent and says how many are left. You're only told about those that turn out to be worse.
 - **Running out of Claude usage.** If Claude can't answer, the rest are listed as not assessed and the next check continues with them. Stopping a check partway through is safe for the same reason, as each verdict is saved as soon as it's made.
@@ -605,6 +605,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Topic | Decision | Why |
 | --- | --- | --- |
 | What to look at | start with what you run, not with what's rated severe | [0010](adr/0010-match-every-cve-first-and-ignore-ratings.md) |
+| When a vulnerability is new | when it's published and again when an advisory about it comes out | [0032](adr/0032-a-new-advisory-is-news-however-old-its-cve-is.md) |
 | When to alert | alert when you're affected, without waiting for an exploit | [0011](adr/0011-alert-when-affected-without-waiting-for-an-exploit.md) |
 | Verdicts | have "inconclusive" as a verdict and "not affected" needs proof | [0005](adr/0005-inconclusive-is-a-verdict-and-not-affected-needs-proof.md) |
 | Research | keep research apart from your systems | [0012](adr/0012-keep-research-apart-from-your-systems.md) |
