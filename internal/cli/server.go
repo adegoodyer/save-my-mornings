@@ -118,6 +118,7 @@ never told about a system. The assessor weighs one system's facts and can only r
 			if s.Proxies, err = config.Prefixes(p.Get("server.trusted_proxies")); err != nil {
 				return err
 			}
+			s.Answers = web.Answers
 			s.SilentAfter = p.Lasting("collectors.silent_after")
 			if h, ok := server.HeartbeatURL(p.Get("heartbeat.url")); ok {
 				s.Heartbeat = h

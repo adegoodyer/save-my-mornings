@@ -367,7 +367,7 @@ It should print "Sent 214 packages to https://smm.example.com as shop-api", with
 The server has no machine to ask about an uploaded system, so it can't run the fixed checks. A verdict that needs a setting stays inconclusive and says that it came from an uploaded list.
 
 ### Knowing When smm Itself Stops Working
-The server tells you in Slack when something about `smm` itself goes wrong: a collector goes quiet, the hourly runs keep failing, Claude stops answering or a collector is out of date. Each message says what to do. The [design](02-design.md#alerts-in-slack) lists when each counts. `smm server status` shows the open ones too, under "smm itself".
+The server tells you in Slack when something about `smm` itself goes wrong: a collector goes quiet, the hourly runs keep failing, a source such as Debian's list can't be read, Claude stops answering or a collector is out of date. Each message says what to do. The [design](02-design.md#alerts-in-slack) lists when each counts. `smm server status` shows the open ones too, under "smm itself".
 
 None of that helps if the server stops, so give it an outside monitor as well. It contacts the monitor's address after each run that finishes. The monitor alerts you if the contacts stop. Two that work:
 

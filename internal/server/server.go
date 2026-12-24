@@ -78,6 +78,9 @@ type Server struct {
 	// Check checks the systems that collectors report on, as smm check does. Without it, a run
 	// only reads what the CVE list published.
 	Check func(ctx context.Context, systems []config.System) (store.Run, error)
+	// Answers gives the sites that were asked for something since the last call. The error is nil
+	// if a site answered at least once. Without it, a source that can't be read is never a problem.
+	Answers func() map[string]error
 
 	poll        time.Duration // how often a held request for questions looks again: a second when 0
 	alertsEvery time.Duration // 5 minutes when 0
@@ -164,7 +167,12 @@ func (s *Server) Run(ctx context.Context, listen string) error {
 
 // Once does one run: it checks the systems that collectors report on. Without an investigator and
 // an assessor it only reads what the CVE list published since the last run.
-func (s *Server) Once(ctx context.Context) (store.Run, error) {
+func (s *Server) Once(ctx context.Context) (run store.Run, err error) {
+	defer func() {
+		if err := s.noteSources(ctx, err != nil); err != nil {
+			s.Log.Error("couldn't note which sources answered", "error", err.Error())
+		}
+	}()
 	if s.Check != nil {
 		return s.checkCollectors(ctx)
 	}

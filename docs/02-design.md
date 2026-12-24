@@ -553,7 +553,7 @@ The server sends its alerts to Slack, based on the same [urgency](#alerts):
 - **Soon** ones are collected into a single message each morning, which goes when quiet hours end and also says how many earlier ones have been fixed.
 - **Can wait** ones are never sent. `smm server status --all` shows them.
 - You won't be told twice, unless something becomes more urgent or a fix comes out for something that had none. A muted one isn't sent at all.
-- The first time alerts are turned on, what's already open goes in one summary rather than a message for each, so that turning them on doesn't flood the channel.
+- The first time alerts are turned on, what's already open goes in one summary rather than a message for each, so that turning them on doesn't flood the channel. If the last check couldn't read everything it needs, that first message says so instead of saying that nothing needs you.
 
 Each message ends with the command that shows more detail, such as `smm explain CVE-2026-1234`. Messages go through a Slack incoming webhook, which is an address that Slack gives you for posting to one channel. It needs no Slack app or bot, because nothing here needs more than posting. The server keeps a record of what it has sent about each CVE on each system, with its urgency and whether there was a fix, so that it can tell what's new. If a message can't be sent, it's tried again a few minutes later.
 
@@ -565,6 +565,7 @@ You're also told when `smm` itself needs attention, with what to do about it:
 | --- | --- |
 | a collector has gone quiet | nothing from it for `collectors.silent_after`, 1 day by default. Uploaded package lists don't count, because they only come with a release |
 | the hourly runs keep failing | 3 in a row, such as when the CVE list can't be reached |
+| a source can't be read | 3 runs in a row got no usable answer from OSV, GitHub's list of advisories, Debian's security tracker, Alpine's security database or CISA's list of exploited vulnerabilities. The runs still finish, so without this a vulnerability could be missed without anyone knowing ([ADR 0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md)) |
 | Claude isn't answering | the self-test failed twice in a row, which usually means the login has run out or was revoked |
 | a collector is out of date | it runs an older release of `smm` than the server. This one waits for the morning message |
 | the heartbeat address isn't usable | `heartbeat.url` is set but isn't an `https://` address. The server carries on without a heartbeat instead of stopping, because the address usually holds a token and a mistake in it shouldn't take the server down |
@@ -614,6 +615,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
 | Watching the server | it contacts an outside monitor after each run, which alerts when that stops | [0027](adr/0027-tell-an-outside-monitor-after-each-run.md) |
 | A machine's containers | read through Docker's socket with Syft, only with `--docker` | [0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) |
+| A source that can't be read | a problem after 3 runs in a row, counted by whether its site answers | [0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md) |
 | Settings on the server | read without asking and checked again once a day | [0029](adr/0029-the-server-reads-settings-by-itself-and-checks-them-daily.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
 | The server's login | the server runs Claude Code with its owner's own login | [0022](adr/0022-server-runs-claude-code-with-the-owners-own-login.md) |

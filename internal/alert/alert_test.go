@@ -106,6 +106,18 @@ func TestTheFirstRunSendsOneSummary(t *testing.T) {
 	if got := empty.run(); len(got) != 1 || !strings.Contains(got[0].Lines[0], "Nothing needs you") {
 		t.Errorf("with nothing open: %+v", got)
 	}
+
+	partly := newLab(t)
+	id, err := partly.st.Start(t.Context(), partly.clock, partly.clock)
+	if err == nil {
+		err = partly.st.Finish(store.Run{ID: id, Started: partly.clock, Finished: partly.clock, Gaps: []string{"OSV couldn't be read"}})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := partly.run(); len(got) != 1 || strings.Contains(got[0].Lines[0], "Nothing needs you") || !strings.Contains(got[0].Lines[0], "smm server status") {
+		t.Errorf("when the check couldn't read everything: %+v", got)
+	}
 }
 
 func TestUrgentIsSentOnceForEachPieceOfSoftware(t *testing.T) {
