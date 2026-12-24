@@ -33,8 +33,11 @@ type API struct {
 	// Outside, if it's set, does so with a DNS server that sees what people outside see
 	Outside Lookup
 	Images  *Images
-	accept  string // what to ask for: whole objects when empty
-	page    int    // how many objects are asked for at a time: 100 when 0
+	Nodes   *Nodes // what the nodes' collectors say. Nil if there are none
+	// NamespaceFile has the pod's own namespace, for tests to replace
+	NamespaceFile string
+	accept        string // what to ask for: whole objects when empty
+	page          int    // how many objects are asked for at a time: 100 when 0
 }
 
 // Lookup finds the addresses of a name.
@@ -331,9 +334,16 @@ var (
 )
 
 func (a API) get(ctx context.Context, path string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL+path, nil)
+	return a.ask(ctx, http.MethodGet, path, nil, into)
+}
+
+func (a API) ask(ctx context.Context, method, path string, body io.Reader, into any) error {
+	req, err := http.NewRequestWithContext(ctx, method, a.URL+path, body)
 	if err != nil {
 		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", cmp.Or(a.accept, "application/json"))
 	if a.TokenFile != "" {
@@ -349,7 +359,7 @@ func (a API) get(ctx context.Context, path string, into any) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
-	case http.StatusOK:
+	case http.StatusOK, http.StatusCreated:
 		if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(into); err != nil {
 			return fmt.Errorf("the Kubernetes API's answer: %w", err)
 		}
@@ -371,6 +381,6 @@ func (c Cluster) Digest() string {
 		systems[i].Collected = time.Time{}
 	}
 	h := sha256.New()
-	_ = json.NewEncoder(h).Encode([]any{systems, c.Gaps})
+	_ = json.NewEncoder(h).Encode([]any{systems, c.Gaps, c.Kernels})
 	return hex.EncodeToString(h.Sum(nil))
 }

@@ -441,7 +441,7 @@ whenever the collector talks to the server, so the secret isn't copied anywhere.
 	join.Flags().StringArrayVar(&headers, "header", nil, "a header every request carries, as Name=file:/path or Name=env:VARIABLE")
 
 	var once, docker, cluster bool
-	var dns, scannerAt string
+	var dns, scannerAt, nodes, nodesAt string
 	run := &cobra.Command{
 		Use:   "run",
 		Short: "Report what this machine runs and answer the server's questions, until stopped",
@@ -464,7 +464,11 @@ never reads Secrets. It looks every 15 minutes and reports when something has ch
 
 What's in those images comes from Trivy Operator's package lists, if the cluster has it. With --scanner or
 SMM_COLLECTOR_SCANNER the other images are read from their registries by smm collector scanner,
-which runs beside the collector in the same pod. Without either, they're reported as not checked.`,
+which runs beside the collector in the same pod. Without either, they're reported as not checked.
+
+With --nodes or SMM_COLLECTOR_NODES it also listens for smm collector node, which reads the kernel of
+the node it runs on. Give the name of the service account those pods run as, in this pod's own
+namespace. Kubernetes is asked whether each one really is what it says.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, r, err := load(file, &http.Client{Timeout: 2 * time.Minute}) // a held request for questions lasts 50 seconds
@@ -476,7 +480,13 @@ which runs beside the collector in the same pod. Without either, they're reporte
 			cluster = cluster || os.Getenv("SMM_COLLECTOR_CLUSTER") == "true"
 			dns = cmp.Or(dns, os.Getenv("SMM_COLLECTOR_DNS"))
 			scannerAt = cmp.Or(scannerAt, os.Getenv("SMM_COLLECTOR_SCANNER"))
+			nodes = cmp.Or(nodes, os.Getenv("SMM_COLLECTOR_NODES"))
+			nodesAt = cmp.Or(nodesAt, os.Getenv("SMM_COLLECTOR_NODES_LISTEN"), nodesPort)
 			switch {
+			case nodes != "" && !cluster:
+				return errors.New("--nodes only goes with --cluster")
+			case nodes != "" && once:
+				return errors.New("--nodes doesn't go with --once, as the nodes' collectors need something that keeps running")
 			case docker && cluster:
 				return errors.New("--docker is for a machine and --cluster for a Kubernetes cluster, so use one collector for each")
 			case dns != "" && !cluster:
@@ -501,6 +511,14 @@ which runs beside the collector in the same pod. Without either, they're reporte
 				if err != nil {
 					return err
 				}
+				if nodes != "" {
+					c.nodes = make(chan struct{}, 1)
+					api.Nodes = &collect.Nodes{Changed: func() { poke(c.nodes) }}
+					desk := &nodeDesk{nodes: api.Nodes, say: c.say, whose: func(ctx context.Context, token string) (string, error) { return api.NodeOf(ctx, token, nodes) }}
+					if err := desk.serve(cmd.Context(), nodesAt); err != nil {
+						return err
+					}
+				}
 				c.cluster = api.Read
 			}
 			if once {
@@ -514,7 +532,9 @@ which runs beside the collector in the same pod. Without either, they're reporte
 	run.Flags().BoolVar(&cluster, "cluster", false, "report the Kubernetes cluster this runs in instead of a machine (default $SMM_COLLECTOR_CLUSTER)")
 	run.Flags().StringVar(&dns, "dns", "", "with --cluster, the address of a DNS server outside it, to tell which names lead to it from the internet. It's sent the names of your routes (default $SMM_COLLECTOR_DNS)")
 	run.Flags().StringVar(&scannerAt, "scanner", "", "with --cluster, the address of smm collector scanner in the same pod, such as http://"+scannerPort+" (default $SMM_COLLECTOR_SCANNER)")
-	cmd.AddCommand(join, check, run, newScanner(app))
+	run.Flags().StringVar(&nodes, "nodes", "", "with --cluster, also listen for the collectors on its nodes, which run as this service account (default $SMM_COLLECTOR_NODES)")
+	run.Flags().StringVar(&nodesAt, "nodes-listen", "", "the address to listen on for them (default $SMM_COLLECTOR_NODES_LISTEN or "+nodesPort+")")
+	cmd.AddCommand(join, check, run, newScanner(app), newNode(app))
 	return cmd
 }
 

@@ -32,9 +32,12 @@ type collecting struct {
 	// cluster reads the cluster it runs in instead of a machine, with --cluster
 	cluster func(context.Context) (collect.Cluster, error)
 	images  *collect.Images // what's in the images that run there
+	nodes   chan struct{}   // poked when a node's collector says something new. Nil without --nodes
+	waiting int             // nodes that hadn't said anything when the cluster was last read
 
 	every, look, retry time.Duration // tests make them short
 	wait               string        // how long the server holds a request for questions
+	hold, settle       time.Duration // for the nodes' collectors to speak up, at the start and later
 }
 
 // changes are what changes when packages are installed or removed, plus the kernel's version. A
@@ -87,6 +90,7 @@ func (c *collecting) prepare(ctx context.Context) (news string, report func(cont
 	if err != nil {
 		return "", nil, fmt.Errorf("the cluster: %w", err)
 	}
+	c.waiting = len(found.Waiting)
 	return found.Digest(), func(ctx context.Context) error {
 		body, err := c.clusterReport(found)
 		if err != nil {
@@ -109,7 +113,7 @@ func (c *collecting) prepare(ctx context.Context) (news string, report func(cont
 // clusterReport is the report as compressed JSON. The images are copied in from their files one at a
 // time, as all of them together can take more memory than the collector has.
 func (c *collecting) clusterReport(found collect.Cluster) ([]byte, error) {
-	head, err := json.Marshal(server.Containers{Containers: found.Systems, Gaps: found.Gaps})
+	head, err := json.Marshal(server.Containers{Containers: found.Systems, Gaps: found.Gaps, Kernels: found.Kernels})
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +254,16 @@ func (c *collecting) run(ctx context.Context) error {
 		}()
 	}
 
+	// a collector that has just started has heard from no node yet. Reporting straight away would
+	// take back what's known about their kernels, only to say it again a minute later
+	hold, settle := cmpDur(c.hold, 90*time.Second), cmpDur(c.settle, time.Minute)
+	held := make(<-chan time.Time)
+	holding := c.nodes != nil
+	if holding {
+		held = time.After(hold)
+	}
+	var soon <-chan time.Time // when to look again after a node's news, as others often follow
+
 	var last time.Time
 	seen := ""
 	tick := time.NewTicker(look)
@@ -257,7 +271,10 @@ func (c *collecting) run(ctx context.Context) error {
 	for {
 		news, report, err := c.prepare(ctx)
 		poke(scan)
-		if err == nil && (news != seen || time.Since(last) >= every) {
+		if err == nil && c.waiting == 0 {
+			holding = false
+		}
+		if err == nil && !holding && (news != seen || time.Since(last) >= every) {
 			if err = report(ctx); err == nil {
 				seen, last = news, time.Now()
 			}
@@ -270,14 +287,28 @@ func (c *collecting) run(ctx context.Context) error {
 				c.say("couldn't report, so trying again in %s: %v", look, err)
 			}
 		}
-		select {
-		case <-ctx.Done():
-			if err := context.Cause(ctx); !errors.Is(err, context.Canceled) {
-				return err
+		for look := false; !look; {
+			select {
+			case <-ctx.Done():
+				if err := context.Cause(ctx); !errors.Is(err, context.Canceled) {
+					return err
+				}
+				return nil
+			case <-tick.C:
+				look = true
+			case <-scanned:
+				look = true
+			case <-held:
+				holding, look = false, true
+			case <-c.nodes:
+				if soon == nil && holding {
+					soon = time.After(settle / 6)
+				} else if soon == nil {
+					soon = time.After(settle)
+				}
+			case <-soon:
+				soon, look = nil, true
 			}
-			return nil
-		case <-tick.C:
-		case <-scanned:
 		}
 	}
 }

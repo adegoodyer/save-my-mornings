@@ -81,7 +81,16 @@ func inside(s config.System, rep store.Report, found []triage.Found, gaps []stri
 			}
 			c.Packages = slices.Concat(img.Packages, c.Packages)
 		}
-		found = append(found, triage.Found{From: s, Inventory: c})
+		f := triage.Found{From: s, Inventory: c}
+		if text := cs.Kernels[strings.TrimPrefix(c.Name, s.Name+": ")]; text != "" {
+			m, err := collect.ParseMachine(c.Name, text)
+			if err != nil {
+				f.Gaps = append(f.Gaps, "what its nodes' collectors read couldn't be used: "+err.Error())
+			} else {
+				f.Machine, f.Kernel = &m, m.Kernel
+			}
+		}
+		found = append(found, f)
 	}
 	for _, g := range cs.Gaps {
 		gaps = append(gaps, s.Name+": "+g)

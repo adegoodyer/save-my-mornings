@@ -552,9 +552,28 @@ These are the settings of the two containers:
 | `XDG_CACHE_HOME` | collector | the folder that the package lists are kept in, `/tmp` in the image. On a volume that outlives the pod, images aren't scanned again after a restart |
 | `DOCKER_CONFIG` | scanner | the folder with a Docker `config.json` that has the logins for your private registries. Mount it from a Secret |
 
+A third part, `smm collector node`, runs in a pod of its own on each node, which is a machine that the cluster is made of. It reads the node's kernel for the collector, as described below the scanner.
+
 The scanner unpacks images in `/tmp`, so that has to be writable and larger than your largest image. In tests it needed up to 460 MB of memory for an image of about 1 GB, so a limit of 1 GB suits most clusters. An image that can't be scanned is shown as not checked with the reason, then tried again after an hour.
 
 Logins that expire within hours don't work yet, which affects private images in registries such as Amazon ECR. Neither do mirrors that only your nodes know about.
+
+The collectors on the nodes read which parts of the kernel, called modules, are loaded or could be. Many kernel vulnerabilities are in a module that isn't used, so this rules them out. These are the settings for them:
+
+| Setting | Container | What it does |
+| --- | --- | --- |
+| `SMM_COLLECTOR_NODES` | the cluster's collector | the name of the service account, a pod's identity in Kubernetes, that the nodes' collectors run as. It has to be in the same namespace. Without it, the collector doesn't listen for them |
+| `SMM_COLLECTOR_NODES_LISTEN` | the cluster's collector | the address to listen on for them, `:8104` by default |
+| `SMM_NODE_COLLECTOR` | the node's collector | where the cluster's collector is, such as `http://smm-collector:8104` |
+
+The pods on the nodes need two mounts:
+
+- **`/lib/modules` from the node, read-only.** Without it only loaded modules are known. Stricter clusters forbid such a mount: those with Kubernetes' `baseline` or `restricted` pod security level, OpenShift and GKE Autopilot. Either give the namespace an exception or leave the mount out.
+- **A token for the audience `smm-collector`** at `/var/run/secrets/smm/token`, from a `projected` volume. The cluster's collector asks Kubernetes whose it is, so its own service account has to be allowed to `create` the resource `tokenreviews`.
+
+The packages of the node's own system aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.
+
+[`scripts/test-cluster-collector.yaml`](../scripts/test-cluster-collector.yaml) has a complete example of all three parts, which this repository's tests run.
 
 These are planned for later steps:
 

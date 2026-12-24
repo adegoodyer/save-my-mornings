@@ -35,6 +35,8 @@ type kube interface {
 	groups(ctx context.Context) (map[string][]string, error) // the API groups it has and their versions, the preferred one first
 	// packages finds out what's in the images of these containers and says so for each
 	packages(ctx context.Context, all []running) (func(running) listed, error)
+	// nodes gives a system for each kind of node, what their kernels have and which said nothing
+	nodes(objects []object) (systems []Inventory, kernels map[string]string, waiting []string)
 }
 
 var errNoKind = errors.New("the cluster doesn't have that kind of object")
@@ -61,6 +63,8 @@ type Cluster struct {
 	Name    string
 	Systems []Inventory
 	Gaps    []string
+	Kernels map[string]string // by the system's name: what the nodes' collectors read, for ParseMachine
+	Waiting []string          // nodes whose collectors haven't reported
 }
 
 // Images are the keys of the images that its systems' packages are in.
@@ -214,7 +218,7 @@ func readCluster(ctx context.Context, k kube, name string, who func(context.Cont
 		out.Gaps = append(out.Gaps, "the control plane's version couldn't be read")
 	}
 	seen := asked{kube: k}
-	if err := out.build(core, routes, version, unreadable, packages, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
+	if err := out.build(core, routes, version, unreadable, packages, k.nodes, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
 		func(p pod, k container) ([]string, error) { return settingsOf(ctx, p, k, &seen) }); err != nil {
 		return Cluster{}, fmt.Errorf("%s: %w", name, err)
 	}
@@ -370,7 +374,7 @@ func (k kubectl) run(ctx context.Context, args ...string) ([]byte, error) {
 }
 
 // build works out the systems. unreadable is what else routes requests into the cluster.
-func (c *Cluster) build(core, routes []object, version string, unreadable []string, packages func([]running) func(running) listed, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
+func (c *Cluster) build(core, routes []object, version string, unreadable []string, packages func([]running) func(running) listed, nodeSystems func([]object) ([]Inventory, map[string]string, []string), origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
 	var pods []pod
 	var services []service
 	var policies []policy
@@ -450,7 +454,9 @@ func (c *Cluster) build(core, routes []object, version string, unreadable []stri
 		inv.Settings = stamp(says)
 		c.Systems = append(c.Systems, inv)
 	}
-	c.Systems = append(c.Systems, nodeSystems(nodes)...)
+	var kinds []Inventory
+	kinds, c.Kernels, c.Waiting = nodeSystems(nodes)
+	c.Systems = append(c.Systems, kinds...)
 	if version != "" {
 		c.Systems = append(c.Systems, Inventory{Name: "control plane", Collected: time.Now(), Packages: []Package{
 			{Name: "kube-apiserver", Version: version, Type: "Kubernetes", Source: "kubernetes"}}})
@@ -973,43 +979,13 @@ func architectures(nodes []object) map[string]string {
 	return out
 }
 
-// nodeSystems gives one system for each kind of node: those that run the same software.
-func nodeSystems(nodes []object) []Inventory {
-	type info struct{ KernelVersion, OsImage, KubeletVersion, ContainerRuntimeVersion, Architecture string }
-	names := map[info][]string{}
-	var kinds []info
-	for _, n := range nodes {
-		var s struct{ NodeInfo info }
-		if json.Unmarshal(n.Status, &s) != nil {
-			continue
-		}
-		if names[s.NodeInfo] == nil {
-			kinds = append(kinds, s.NodeInfo)
-		}
-		names[s.NodeInfo] = append(names[s.NodeInfo], n.Metadata.Name)
-	}
+// nodes gives one system for each kind of node, named after the nodes.
+func (k kubectl) nodes(objects []object) ([]Inventory, map[string]string, []string) {
 	var out []Inventory
-	for _, k := range kinds {
-		engine, version, _ := strings.Cut(k.ContainerRuntimeVersion, "://")
-		out = append(out, Inventory{
-			Name: "nodes " + strings.Join(names[k], ", "), Collected: time.Now(), OS: k.OsImage,
-			Kernel: &Kernel{Version: k.KernelVersion},
-			Packages: []Package{
-				{Name: "linux", Version: k.KernelVersion, Type: "kernel", Note: "the kernel that's running"},
-				{Name: "kubelet", Version: k.KubeletVersion, Type: "Kubernetes", Source: "kubernetes"},
-				{Name: engine, Version: version, Type: "container runtime"},
-			},
-			Context: []assess.Fact{
-				{Kind: "os", Text: fmt.Sprintf("%s, %s, on %d nodes", k.OsImage, k.Architecture, len(names[k]))},
-				{Kind: "exposure", Text: "every container on these nodes shares this kernel"},
-			},
-			Gaps: []string{"the nodes' kernel modules, CPU features and other packages aren't visible through Kubernetes"},
-		})
-		// Talos is one piece of software, with advisories of its own
-		if m := talos.FindStringSubmatch(k.OsImage); m != nil {
-			last := &out[len(out)-1]
-			last.Packages = append(last.Packages, Package{Name: "talos", Version: m[1], Type: "operating system"})
-		}
+	for _, g := range nodeGroups(objects) {
+		inv := g.inventory()
+		inv.Name = "nodes " + strings.Join(g.names, ", ")
+		out = append(out, inv)
 	}
-	return out
+	return out, nil, nil
 }

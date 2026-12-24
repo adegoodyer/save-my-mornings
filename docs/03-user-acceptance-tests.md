@@ -89,7 +89,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | --- | --- | --- | --- |
 | ⬜ | 3.1 | One Helm chart puts a collector in the cluster and one on each node | L4 |
 | ⬜ | 3.2 | The cluster collector's account can't read Secrets: `kubectl auth can-i get secrets` says no `[A]` | N6 |
-| ⬜ | 3.3 | Node collectors run with no added privileges and report the kernel, modules and CPU | L4 |
+| ⬜ | 3.3 | Node collectors run as an ordinary user with no added rights, mount only the node's `/lib/modules` read-only and report the kernel, modules and CPU | L4 |
 | ⬜ | 3.4 | Every running image is covered, with Trivy Operator and without it. Status shows any that aren't | D4 |
 | ⬜ | 3.5 | A public service and an internal one with the same image get different answers to "exposed" | D1 |
 | ⬜ | 3.6 | A new node reports within 10 minutes. A removed one goes without an alert | L4 |
