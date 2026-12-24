@@ -96,12 +96,23 @@ func (w *Web) Get(ctx context.Context, address string) ([]byte, error) {
 }
 
 func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, error) {
-	u, err := url.Parse(address)
-	if err != nil {
+	file, err := w.fetch(ctx, address, most)
+	if file == "" {
 		return nil, err
 	}
+	b, readErr := os.ReadFile(file)
+	return b, errors.Join(err, readErr)
+}
+
+// fetch is get for a page that's too big to hold in memory. It gives the file with the copy, which
+// is empty when there's none to use.
+func (w *Web) fetch(ctx context.Context, address string, most int64) (string, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", err
+	}
 	if err := checkURL(u); err != nil {
-		return nil, err
+		return "", err
 	}
 	sum := sha256.Sum256([]byte(address))
 	file := filepath.Join(w.Dir, hex.EncodeToString(sum[:]))
@@ -112,14 +123,16 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 	if fresh == 0 {
 		fresh = time.Hour
 	}
-	old, oldErr := os.ReadFile(file)
-	if info, err := os.Stat(file); err == nil && oldErr == nil && time.Since(info.ModTime()) < fresh {
-		return old, nil
+	old := "" // the copy there is, if any
+	if info, err := os.Stat(file); err == nil {
+		if old = file; time.Since(info.ModTime()) < fresh {
+			return old, nil
+		}
 	}
 
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	r.Header.Set("User-Agent", "Mozilla/5.0 (compatible; smm)")
 	if u.Hostname() == "api.github.com" {
@@ -129,15 +142,12 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 		}
 	}
 	tag, _ := os.ReadFile(file + ".etag")
-	if oldErr == nil && len(tag) > 0 {
+	if old != "" && len(tag) > 0 {
 		r.Header.Set("If-None-Match", string(tag))
 	}
 	resp, err := w.client.Do(r)
 	if err != nil {
-		if oldErr == nil {
-			return old, err
-		}
-		return nil, err
+		return old, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
@@ -145,33 +155,36 @@ func (w *Web) get(ctx context.Context, address string, most int64) ([]byte, erro
 		now := time.Now()
 		return old, os.Chtimes(file, now, now)
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, errNotFound
+		return "", errNotFound
 	case resp.StatusCode != http.StatusOK:
 		err := fmt.Errorf("%s answered %s", u.Hostname(), resp.Status)
 		if resp.Header.Get("X-RateLimit-Remaining") == "0" {
 			err = ErrLimit
 		}
-		if oldErr == nil {
-			return old, err
-		}
-		return nil, err
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > most {
-		return nil, fmt.Errorf("%s is too big", u.Redacted())
+		return old, err
 	}
 	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
-		return nil, err
+		return "", err
 	}
-	// the old tag goes first: if this stops halfway, the page is only fetched again
-	_ = os.Remove(file + ".etag")
-	if err := replace(file, b); err != nil {
-		return nil, err
+	err = replace(file, func(f io.Writer) error {
+		n, err := io.Copy(f, io.LimitReader(resp.Body, most+1))
+		if err == nil && n > most {
+			err = fmt.Errorf("%s is too big", u.Redacted())
+		}
+		if err == nil {
+			// the old tag goes before the new page is put in place: if this stops halfway, the page
+			// is only fetched again
+			_ = os.Remove(file + ".etag")
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
 	}
-	return b, replace(file+".etag", []byte(resp.Header.Get("ETag")))
+	return file, replace(file+".etag", func(f io.Writer) error {
+		_, err := io.WriteString(f, resp.Header.Get("ETag"))
+		return err
+	})
 }
 
 type list struct {
@@ -182,6 +195,18 @@ type list struct {
 
 // remember keeps what was read from a big list for as long as a copy of it is fresh.
 func remember[T any](ctx context.Context, w *Web, address string, most int64, read func([]byte) (T, error)) (T, error) {
+	return rememberFile(ctx, w, address, most, func(f io.Reader) (T, error) {
+		raw, err := io.ReadAll(f)
+		if err != nil {
+			var none T
+			return none, err
+		}
+		return read(raw)
+	})
+}
+
+// rememberFile is remember for a list that's too big to hold in memory while it's read.
+func rememberFile[T any](ctx context.Context, w *Web, address string, most int64, read func(io.Reader) (T, error)) (T, error) {
 	k, _ := w.kept.LoadOrStore(address, &list{})
 	l := k.(*list)
 	l.Lock()
@@ -190,11 +215,16 @@ func remember[T any](ctx context.Context, w *Web, address string, most int64, re
 		return old, nil
 	}
 	var none T
-	raw, err := w.get(ctx, address, most)
-	if len(raw) == 0 {
+	file, err := w.fetch(ctx, address, most)
+	if file == "" {
 		return none, err
 	}
-	all, readErr := read(raw)
+	f, openErr := os.Open(file)
+	if openErr != nil {
+		return none, openErr
+	}
+	defer func() { _ = f.Close() }()
+	all, readErr := read(f)
 	if readErr != nil {
 		return none, readErr
 	}
@@ -205,14 +235,13 @@ func remember[T any](ctx context.Context, w *Web, address string, most int64, re
 }
 
 // replace writes a file in one step, so that another smm never reads half of it.
-func replace(file string, b []byte) error {
+func replace(file string, write func(io.Writer) error) error {
 	f, err := os.CreateTemp(filepath.Dir(file), "new-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
-	_, err = f.Write(b)
-	if err := errors.Join(err, f.Close()); err != nil {
+	if err := errors.Join(write(f), f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), file)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strconv"
@@ -115,24 +116,39 @@ const maxList = 256 << 20
 // fetched, so nobody learns which packages matter here. Other distributions mostly use the
 // same names. What could be read is given with an error.
 func (w *Web) Sources(ctx context.Context) (map[string][]string, error) {
-	debian, err := remember(ctx, w, "https://security-tracker.debian.org/tracker/data/json", maxList, func(raw []byte) (map[string][]string, error) {
-		var v map[string]map[string]struct{}
-		if err := json.Unmarshal(raw, &v); err != nil || len(v) == 0 {
-			return nil, errOtherList
-		}
-		out := map[string][]string{}
-		for source, cves := range v {
-			for id := range cves {
-				out[id] = append(out[id], source)
-			}
-		}
-		return out, nil
-	})
+	debian, err := rememberFile(ctx, w, "https://security-tracker.debian.org/tracker/data/json", maxList, debianSources)
 	out := make(map[string][]string, len(debian))
 	for id, sources := range debian {
 		out[id] = slices.Clone(sources)
 	}
 	return out, errors.Join(err, w.alpineSources(ctx, out))
+}
+
+// debianSources reads Debian's list one source package at a time. All of it at once, with the copy
+// it replaces, took more memory than the rest of a check together.
+func debianSources(f io.Reader) (map[string][]string, error) {
+	d := json.NewDecoder(f)
+	if t, err := d.Token(); err != nil || t != json.Delim('{') {
+		return nil, errOtherList
+	}
+	out := map[string][]string{}
+	for d.More() {
+		source, err := d.Token()
+		if err != nil {
+			return nil, errOtherList
+		}
+		var cves map[string]struct{}
+		if err := d.Decode(&cves); err != nil {
+			return nil, errOtherList
+		}
+		for id := range cves {
+			out[id] = append(out[id], source.(string))
+		}
+	}
+	if _, err := d.Token(); err != nil || len(out) == 0 { // the closing bracket, so it isn't half a list
+		return nil, errOtherList
+	}
+	return out, nil
 }
 
 var alpineBranch = regexp.MustCompile(`href="v3\.(\d+)/"`)
