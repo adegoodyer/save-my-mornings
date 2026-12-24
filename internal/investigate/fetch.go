@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -234,9 +235,12 @@ func rememberFile[T any](ctx context.Context, w *Web, address string, most int64
 	return all, err
 }
 
+// unfinished starts the name of a file that's still being written. Copies are named by a hash, so none of them starts with it.
+const unfinished = "new-"
+
 // replace writes a file in one step, so that another smm never reads half of it.
 func replace(file string, write func(io.Writer) error) error {
-	f, err := os.CreateTemp(filepath.Dir(file), "new-")
+	f, err := os.CreateTemp(filepath.Dir(file), unfinished)
 	if err != nil {
 		return err
 	}
@@ -245,6 +249,21 @@ func replace(file string, write func(io.Writer) error) error {
 		return err
 	}
 	return os.Rename(f.Name(), file)
+}
+
+// DropUnfinished deletes downloads that were cut off when smm was killed. Only call it while nothing
+// else uses the folder, as it can't tell them from downloads that are still going.
+func (w *Web) DropUnfinished() error {
+	files, err := os.ReadDir(w.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	for _, f := range files {
+		if f.Type().IsRegular() && strings.HasPrefix(f.Name(), unfinished) {
+			err = errors.Join(err, os.Remove(filepath.Join(w.Dir, f.Name())))
+		}
+	}
+	return err
 }
 
 // Tidy deletes copies that nothing has used for a while. A copy that's still in use is

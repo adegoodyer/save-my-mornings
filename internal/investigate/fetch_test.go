@@ -1,6 +1,9 @@
 package investigate
 
 import (
+	"errors"
+	"io"
+	"io/fs"
 	"net/netip"
 	"net/url"
 	"os"
@@ -40,6 +43,32 @@ func TestOnlyOrdinaryAddresses(t *testing.T) {
 		if got := checkURL(u) == nil; got != want {
 			t.Errorf("%s: got %v", s, got)
 		}
+	}
+}
+
+func TestDropUnfinishedKeepsCopies(t *testing.T) {
+	w := NewWeb(t.TempDir(), 0)
+	page := strings.Repeat("ab", 32)
+	for _, name := range []string{page, page + ".etag"} {
+		if err := os.WriteFile(filepath.Join(w.Dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// what a kill leaves behind: replace never gets to delete or rename its file
+	err := replace(filepath.Join(w.Dir, page), func(io.Writer) error {
+		if files, _ := os.ReadDir(w.Dir); len(files) != 3 {
+			t.Errorf("while it's written: %v", files)
+		}
+		return w.DropUnfinished()
+	})
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the unfinished file was still there: %v", err)
+	}
+	if left, _ := os.ReadDir(w.Dir); len(left) != 2 || left[0].Name() != page || left[1].Name() != page+".etag" {
+		t.Errorf("left %v", left)
+	}
+	if err := NewWeb(filepath.Join(t.TempDir(), "none"), 0).DropUnfinished(); err != nil {
+		t.Errorf("before anything was fetched: %v", err)
 	}
 }
 
