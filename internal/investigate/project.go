@@ -21,6 +21,7 @@ type Notice struct {
 	Repo      string // the project that published it, empty for GitHub's own list
 	Record    cve.Record
 	Withdrawn bool
+	Listed    time.Time // when it could first be read. GitHub reviews some long after they're published
 }
 
 // Libraries are the packages it says are affected.
@@ -54,6 +55,7 @@ type published struct {
 	Severity    string
 	PublishedAt string `json:"published_at"`
 	UpdatedAt   string `json:"updated_at"`
+	ReviewedAt  string `json:"github_reviewed_at"`
 	WithdrawnAt string `json:"withdrawn_at"`
 	State       string
 	Affected    []struct {
@@ -115,7 +117,11 @@ func (p published) record(repo string) Notice {
 		score, _ := json.Marshal(map[string]any{"baseScore": p.CVSS.Score, "vectorString": p.CVSS.Vector})
 		r.Containers.CNA.Metrics = []map[string]json.RawMessage{{"cvss": score}}
 	}
-	return Notice{CVE: p.CVE, Repo: repo, Record: r, Withdrawn: p.WithdrawnAt != "" || p.State != "" && p.State != "published"}
+	listed := r.Published()
+	if at, err := time.Parse(time.RFC3339, p.ReviewedAt); err == nil && at.After(listed) {
+		listed = at
+	}
+	return Notice{CVE: p.CVE, Repo: repo, Record: r, Listed: listed, Withdrawn: p.WithdrawnAt != "" || p.State != "" && p.State != "published"}
 }
 
 var (
@@ -192,8 +198,9 @@ func (b Builder) Project(ctx context.Context, repo string) ([]Notice, error) {
 }
 
 // Advisories gives what the followed projects have ever published and what GitHub
-// has reviewed since a day. Those are about libraries. It also says what couldn't be read.
-func (b Builder) Advisories(ctx context.Context, since, now time.Time) (out []Notice, gaps []string) {
+// has published since a day. Those are about libraries. It also gives those that GitHub reviewed
+// since the last check but dates from before. It says what couldn't be read too.
+func (b Builder) Advisories(ctx context.Context, since, last, now time.Time) (out []Notice, gaps []string) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 6)
@@ -222,21 +229,41 @@ func (b Builder) Advisories(ctx context.Context, since, now time.Time) (out []No
 			return found, err
 		})
 	}
-	const days = 3
-	for d := since.UTC().Truncate(24 * time.Hour); !d.After(now); d = d.AddDate(0, 0, days) {
-		read("GitHub's list of advisories from "+d.Format(time.DateOnly), func() ([]Notice, error) { return b.reviewedIn(ctx, d, days) })
+	const part = 3 * oneDay
+	for d := since.UTC().Truncate(oneDay); !d.After(now); d = d.Add(part) {
+		read("GitHub's list of advisories from "+d.Format(time.DateOnly), func() ([]Notice, error) { return b.reviewedIn(ctx, "published", d, part) })
+	}
+	// a few days more than needed, in case GitHub couldn't be read the last time
+	if early := now.Add(-part); early.Before(last) {
+		last = early
+	}
+	if last.Before(since) {
+		last = since
+	}
+	last = last.UTC().Truncate(oneDay)
+	for d := last; !d.After(now); d = d.Add(part) {
+		read("GitHub's list of advisories reviewed from "+d.Format(time.DateOnly), func() ([]Notice, error) {
+			found, err := b.reviewedIn(ctx, "updated", d, part)
+			return slices.DeleteFunc(found, func(n Notice) bool { return n.Listed.Before(last) }), err // only edited
+		})
 	}
 	wg.Wait()
 	slices.SortFunc(out, func(a, b Notice) int { return strings.Compare(a.ID()+a.Repo, b.ID()+b.Repo) })
+	out = slices.CompactFunc(out, func(a, b Notice) bool { return a.ID() == b.ID() && a.Repo == b.Repo })
 	slices.Sort(gaps)
 	return out, gaps
 }
 
-// reviewedIn reads GitHub's own list for some days. It gives a hundred at most, so a busy
-// stretch is read a part at a time.
-func (b Builder) reviewedIn(ctx context.Context, from time.Time, days int) ([]Notice, error) {
-	to := from.AddDate(0, 0, days-1)
-	raw, err := b.Web.Get(ctx, fmt.Sprintf("%sadvisories?type=reviewed&per_page=%d&published=%s..%s", github, most, from.Format(time.DateOnly), to.Format(time.DateOnly)))
+const oneDay = 24 * time.Hour
+
+// reviewedIn reads GitHub's own list for some time, by when each was published or updated. It
+// gives a hundred at most, so a busy stretch is read a part at a time.
+func (b Builder) reviewedIn(ctx context.Context, by string, from time.Time, long time.Duration) ([]Notice, error) {
+	layout, to := time.DateOnly, from.Add(long-oneDay)
+	if long%oneDay != 0 {
+		layout, to = time.RFC3339, from.Add(long-time.Second)
+	}
+	raw, err := b.Web.Get(ctx, fmt.Sprintf("%sadvisories?type=reviewed&per_page=%d&%s=%s..%s", github, most, by, from.Format(layout), to.Format(layout)))
 	if len(raw) == 0 {
 		return nil, err
 	}
@@ -244,14 +271,17 @@ func (b Builder) reviewedIn(ctx context.Context, from time.Time, days int) ([]No
 	if json.Unmarshal(raw, &v) != nil {
 		return nil, errOtherList
 	}
-	if len(v) >= most && days > 1 {
-		half := days / 2
-		a, err1 := b.reviewedIn(ctx, from, half)
-		c, err2 := b.reviewedIn(ctx, from.AddDate(0, 0, half), days-half)
+	if len(v) >= most && long > time.Hour {
+		half := long / 2
+		if long > oneDay {
+			half = half.Truncate(oneDay)
+		}
+		a, err1 := b.reviewedIn(ctx, by, from, half)
+		c, err2 := b.reviewedIn(ctx, by, from.Add(half), long-half)
 		return append(a, c...), errors.Join(err1, err2)
 	}
 	if len(v) >= most {
-		err = errors.Join(err, fmt.Errorf("there were over %d, so some were left out", most))
+		err = errors.Join(err, fmt.Errorf("there were over %d in an hour, so some were left out", most))
 	}
 	var out []Notice
 	for _, p := range v {

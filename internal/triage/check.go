@@ -37,8 +37,8 @@ type News interface {
 	Known(ctx context.Context, r cve.Record) assess.Exploit
 	Rulings(ctx context.Context, id string) (investigate.CaseFile, error)
 	// Advisories gives everything that the followed projects have published and what GitHub
-	// has reviewed lately, with what couldn't be read.
-	Advisories(ctx context.Context, since, now time.Time) ([]investigate.Notice, []string)
+	// has reviewed lately, with what couldn't be read. The last check was at last.
+	Advisories(ctx context.Context, since, last, now time.Time) ([]investigate.Notice, []string)
 	// Standing says whether an advisory has a CVE number now or is gone.
 	Standing(ctx context.Context, id string) (number string, gone bool, err error)
 }
@@ -194,7 +194,7 @@ func (k *checking) run(ctx context.Context, systems []config.System) error {
 		newsErr = k.Sources.Changes(ctx, from, k.until, func(r cve.Record) { records = append(records, r) })
 	})
 	wg.Go(func() { k.lists, listErr = k.Sources.Sources(ctx) })
-	wg.Go(func() { notices, unread = k.Sources.Advisories(ctx, from, k.until) })
+	wg.Go(func() { notices, unread = k.Sources.Advisories(ctx, from, k.out.Since, k.until) })
 	var r Report
 	k.found = k.read(ctx, systems, &r)
 	wg.Wait()
@@ -294,10 +294,10 @@ func (k *checking) candidates(ctx context.Context, records []cve.Record) ([]cand
 
 	var kernel []cve.Record
 	var fresh []matched
-	for _, r := range records {
+	for _, r := range append(records, k.late(ctx, records)...) {
 		id := r.CVEMetadata.CVEID
 		published := r.Published()
-		if _, known := k.known[id]; !known && published.Before(k.earliest()) && !k.theirs[id] {
+		if _, known := k.known[id]; !known && k.news(r).Before(k.earliest()) && !k.theirs[id] {
 			continue // an old one that somebody edited
 		}
 		if !published.Before(k.out.Since) {
@@ -385,6 +385,49 @@ func (k *checking) sort(notices []investigate.Notice) []cve.Record {
 			out = append(out, n.Record)
 		}
 	}
+	return out
+}
+
+// news is when there was last something new to know about a CVE: when it was published or when an
+// advisory on it could first be read. That can be weeks later and be the first to name a library.
+func (k *checking) news(r cve.Record) time.Time {
+	out := r.Published()
+	for _, n := range k.linked[r.CVEMetadata.CVEID] {
+		if n.Listed.After(out) {
+			out = n.Listed
+		}
+	}
+	return out
+}
+
+// late gives the CVEs that aren't new themselves but have a new advisory on something that's
+// here. Their records are only fetched for those, as there are dozens a week.
+func (k *checking) late(ctx context.Context, records []cve.Record) []cve.Record {
+	have := map[string]bool{}
+	for _, r := range records {
+		have[r.CVEMetadata.CVEID] = true
+	}
+	var ids []string
+	for id := range k.linked {
+		var r cve.Record
+		r.CVEMetadata.CVEID = id
+		if !have[id] && !k.news(r).Before(k.earliest()) && len(k.about(r)) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	var out []cve.Record
+	var mu sync.Mutex
+	each(ids, 8, func(id string) {
+		r, err := k.Sources.Record(ctx, id)
+		if err != nil {
+			k.gap(id + " has a new advisory but its record couldn't be read: " + err.Error())
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		out = append(out, r)
+	})
 	return out
 }
 
@@ -521,7 +564,7 @@ func (k *checking) earliest() time.Time {
 func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, always bool) (candidate, bool) {
 	id := r.CVEMetadata.CVEID
 	c := candidate{record: r, hits: perSystem(len(k.found), hits)}
-	published := r.Published()
+	news := k.news(r)
 	fixed := map[int]bool{}
 	for _, h := range hits {
 		if was, seen := fixed[h.System]; !seen || was {
@@ -538,7 +581,7 @@ func (k *checking) narrow(ctx context.Context, r cve.Record, hits []match.Hit, a
 			continue
 		case judged && before.Packages == k.packages(r, f, c.hits[i]) && !edited && !k.due(ctx, id, r, before) && !settles:
 			continue
-		case !judged && !always && published.Before(k.floor(f.From.Name)):
+		case !judged && !always && news.Before(k.floor(f.From.Name)):
 			continue
 		case !judged && fixed[i]:
 			// taken for fixed by its version. Nobody sees this, so it's written down

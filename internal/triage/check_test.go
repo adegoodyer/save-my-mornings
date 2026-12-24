@@ -30,6 +30,7 @@ type feed struct {
 	searched  *[]string
 	notices   []investigate.Notice
 	standing  map[string]string // what an advisory is called now or "gone"
+	edited    []string          // old records that are among the changes
 }
 
 func (f feed) Number(_ context.Context, id string) (string, error) { return id, nil }
@@ -62,7 +63,7 @@ func (f feed) Linked(_ context.Context, id string) (out []investigate.Notice, _ 
 	}
 	return out, nil
 }
-func (f feed) Advisories(context.Context, time.Time, time.Time) ([]investigate.Notice, []string) {
+func (f feed) Advisories(context.Context, time.Time, time.Time, time.Time) ([]investigate.Notice, []string) {
 	return f.notices, nil
 }
 func (f feed) Standing(_ context.Context, id string) (string, bool, error) {
@@ -78,7 +79,7 @@ func (f feed) Lists(_ context.Context, r cve.Record) ([]string, []match.Library,
 }
 func (f feed) Changes(_ context.Context, since, now time.Time, use func(cve.Record)) error {
 	for _, r := range f.records {
-		if !r.Published().Before(since) && !r.Published().After(now) {
+		if !r.Published().Before(since) && !r.Published().After(now) || slices.Contains(f.edited, r.CVEMetadata.CVEID) {
 			use(r)
 		}
 	}
@@ -337,6 +338,61 @@ func TestWhatOnlyAnAdvisoryNames(t *testing.T) {
 	n.Record.Containers.CNA.Affected[0].Product, n.Record.Containers.CNA.Affected[0].CollectionURL = "@sigstore/core", "npm"
 	l.feed.notices = []investigate.Notice{n}
 	l.expect("by GitHub's list", l.check(noon).Changed, id+" web affected")
+}
+
+// GitHub can take weeks to list a CVE and may be the first to name the library.
+func TestAnAdvisoryWeeksLater(t *testing.T) {
+	const id, other, elsewhere = "CVE-2031-1001", "CVE-2031-1002", "CVE-2031-1003"
+	listed := func(ghsa, number, library string, at time.Time) investigate.Notice {
+		n := notice(ghsa, number, "", "9.0.0", 0)
+		n.Record.Containers.CNA.Affected[0].Product, n.Record.Containers.CNA.Affected[0].CollectionURL = library, "npm"
+		n.Listed = at
+		return n
+	}
+	with := func() *lab {
+		l := newLab(t)
+		l.sys["web"][0].Packages = append(l.sys["web"][0].Packages, collect.Package{Type: "npm", Name: "@sigstore/core", Version: "3.0.0"})
+		l.feed.records = []cve.Record{about(id, "sigstore-js", day24, ""), about(other, "sigstore-js", day24, "")}
+		return l
+	}
+	l := with()
+	l.expect("nobody names it yet", l.check(noon).Changed)
+	at := noon.Add(40 * day24)
+	l.expect("still", l.check(at.Add(-day24)).Changed)
+	l.feed.notices = []investigate.Notice{
+		listed("GHSA-2222-2222-2222", id, "@sigstore/core", at.Add(-time.Hour)),
+		listed("GHSA-3333-3333-3333", elsewhere, "not-installed", at.Add(-time.Hour)), // has no record to read
+	}
+	c := l.check(at)
+	l.expect("40 days later", c.Changed, id+" web affected")
+	if len(c.Gaps) > 0 {
+		t.Errorf("one that isn't installed was looked up: %q", c.Gaps)
+	}
+	l.expect("only once", l.check(at.Add(day24)).Changed)
+	l.feed.notices = nil
+	l.expect("nor once the list has moved on", l.check(at.Add(30*day24)).Changed)
+
+	// the record was edited at the same time, so it's among the changes too
+	l = with()
+	l.feed.records[0].CVEMetadata.DatePublished = noon.Add(-300 * day24).Format(time.RFC3339)
+	l.feed.edited = []string{id}
+	l.check(noon)
+	l.feed.notices = []investigate.Notice{listed("GHSA-2222-2222-2222", id, "@sigstore/core", noon.Add(time.Hour))}
+	l.expect("an old one that was edited", l.check(noon.Add(day24)).Changed, id+" web affected")
+
+	// what was listed before a system was added isn't news there
+	l = with()
+	l.feed.records = l.feed.records[:1]
+	l.feed.records[0].CVEMetadata.DatePublished = noon.Add(-300 * day24).Format(time.RFC3339)
+	l.feed.notices = []investigate.Notice{listed("GHSA-2222-2222-2222", id, "@sigstore/core", noon.Add(-10*day24))}
+	l.expect("listed before the first check looks", l.check(noon).Changed)
+
+	l = with()
+	l.feed.records = nil
+	l.feed.notices = []investigate.Notice{listed("GHSA-2222-2222-2222", id, "@sigstore/core", noon.Add(-time.Hour))}
+	if c := l.check(noon); len(c.Gaps) != 1 || !strings.Contains(c.Gaps[0], id+" has a new advisory") {
+		t.Errorf("a record that can't be read isn't said: %q", c.Gaps)
+	}
 }
 
 func TestAnExploitRaisesIt(t *testing.T) {

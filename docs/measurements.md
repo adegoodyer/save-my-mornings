@@ -13,6 +13,7 @@
     - [What Was Wrongly Cleared](#what-was-wrongly-cleared)
     - [What the Assessor Said](#what-the-assessor-said)
   - [Vulnerabilities in Libraries](#vulnerabilities-in-libraries)
+    - [Advisories That Come Late](#advisories-that-come-late)
   - [What a Check Costs](#what-a-check-costs)
   - [The Live Run](#the-live-run)
   - [Ratings](#ratings)
@@ -286,6 +287,24 @@ This table shows how many it recognised **before the fix**. "Recent" is from 202
 The older ones were much worse because their CVE records rarely link to GitHub's advisory, which was the only way that `smm` found one. That mostly affected `smm explain`, as `smm check` concentrates on what's new. Java and .NET were also poor for recent ones, because Syft writes their names differently from the advisories.
 
 **So**: `smm` now looks up the advisory for every CVE you ask about and allows for the different ways of writing a name. `smm check` uses GitHub's whole list of advisories, which it was already downloading. All 1,153 are recognised after the fix. That's less impressive than it sounds, because the test takes the library's name from the same advisories that `smm` now reads. A library that Syft or Trivy doesn't recognise would still be missed.
+
+### Advisories That Come Late
+The measurement above assumed that GitHub's advisory is there when `smm` looks. `smm check` looked at each new CVE for two weeks, so an advisory that came later was never used. To find out how often that happens, the advisories that GitHub published between 2026-09-01 and 2026-12-24 were compared on 2026-12-24 with the CVE records they're about. For each one, code pretended that the library was installed and asked whether `smm` would have recognised it from the CVE record alone.
+
+This table shows how many came too late **before the fix**:
+
+| CVEs in libraries | Number |
+| --- | --- |
+| measured | 2,901 |
+| advisory came more than two weeks after the CVE was published | 556 (19%) |
+| of those, library not recognised from the CVE record | 111 (3.8%) |
+| of those, rated critical or high | 66 |
+
+The delay was long for many of them: 57 of the 111 took more than 60 days. For 11 of them, GitHub's list also gave a publication date more than two weeks before the review, so a search for recently published advisories wouldn't have found them either.
+
+The real share may be a little higher, because more advisories about recent CVEs will still come. The records are also as they were on the day of the measurement and some may have named less at first.
+
+**So**: a new advisory now counts as news however old its CVE is and `smm` also searches GitHub's list for those reviewed since the last check ([ADR 0032](adr/0032-a-new-advisory-is-news-however-old-its-cve-is.md)).
 
 ## What a Check Costs
 `smm check` on one real setup: a cluster of 225 containers, its nodes, a server and a laptop.

@@ -67,10 +67,11 @@ func TestProjectsAdvisories(t *testing.T) {
 		projectPage: "[" + strings.Join([]string{onGitHub("GHSA-2222-2222-2222", "", ""), onGitHub("GHSA-3333-3333-3333", "CVE-2031-1000", ""), onGitHub("GHSA-4444-4444-4444", "", `,"withdrawn_at":"2031-01-03T00:00:00Z"`)}, ",") + "]",
 		"https://api.github.com/advisories?type=reviewed&per_page=100&published=2031-01-01..2031-01-03": `[{"ghsa_id":"GHSA-5555-5555-5555","html_url":"https://github.com/advisories/GHSA-5555-5555-5555","summary":"Crash in lib",
 			"published_at":"2031-01-01T10:00:00Z","vulnerabilities":[{"package":{"ecosystem":"pip","name":"lib"},"vulnerable_version_range":"< 2","first_patched_version":"2.0.1"}]}]`,
+		"https://api.github.com/advisories?type=reviewed&per_page=100&updated=2031-01-01..2031-01-03": "[]",
 	})
 	b.Projects = []match.Project{{Repo: "acme/shop"}, {Repo: "acme/gone"}}
 	day := time.Date(2031, 1, 1, 9, 0, 0, 0, time.UTC)
-	got, gaps := b.Advisories(ctx, day, day.Add(24*time.Hour))
+	got, gaps := b.Advisories(ctx, day, day, day.Add(24*time.Hour))
 	var ids []string
 	for _, n := range got {
 		ids = append(ids, n.ID()+n.CVE)
@@ -126,10 +127,42 @@ func TestABusyStretchIsReadInParts(t *testing.T) {
 	}
 	full := "[" + strings.Join(all, ",") + "]"
 	const list = "https://api.github.com/advisories?type=reviewed&per_page=100&published="
-	b, _ := builder(t, map[string]string{list + "2031-01-01..2031-01-03": full, list + "2031-01-01..2031-01-01": full, list + "2031-01-02..2031-01-03": `[{"ghsa_id":"GHSA-5555-5555-5555"}]`})
-	got, err := b.reviewedIn(context.Background(), time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), 3)
-	if len(got) != most+1 || err == nil || !strings.Contains(err.Error(), "left out") {
-		t.Errorf("got %d, %v", len(got), err)
+	pages := map[string]string{
+		list + "2031-01-01..2031-01-03": full, list + "2031-01-01..2031-01-01": full, list + "2031-01-02..2031-01-03": `[{"ghsa_id":"GHSA-5555-5555-5555"}]`,
+		list + "2031-01-01T00:00:00Z..2031-01-01T11:59:59Z": `[{"ghsa_id":"GHSA-6666-6666-6666"}]`, list + "2031-01-01T12:00:00Z..2031-01-01T23:59:59Z": `[{"ghsa_id":"GHSA-7777-7777-7777"}]`,
+	}
+	b, _ := builder(t, pages)
+	start := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+	if got, err := b.reviewedIn(context.Background(), "published", start, 3*oneDay); len(got) != 3 || err != nil {
+		t.Errorf("a busy day: got %d, %v", len(got), err)
+	}
+	pages = map[string]string{list + "2031-01-01T00:00:00Z..2031-01-01T00:59:59Z": full}
+	b, _ = builder(t, pages)
+	if got, err := b.reviewedIn(context.Background(), "published", start, time.Hour); len(got) != most || err == nil || !strings.Contains(err.Error(), "left out") {
+		t.Errorf("a busy hour: got %d, %v", len(got), err)
+	}
+}
+
+// GitHub gives some the date on which the project published them, weeks before it reviewed them. A
+// search by that date doesn't find them any more.
+func TestReviewedLongAfterItWasPublished(t *testing.T) {
+	const list = "https://api.github.com/advisories?type=reviewed&per_page=100&"
+	one := func(id, published, reviewed string) string {
+		return fmt.Sprintf(`{"ghsa_id":%q,"cve_id":"CVE-2030-1","published_at":%q,"github_reviewed_at":%q,"updated_at":"2031-02-03T00:00:00Z","vulnerabilities":[{"package":{"ecosystem":"npm","name":"lib"}}]}`, id, published, reviewed)
+	}
+	both := one("GHSA-3333-3333-3333", "2031-02-02T10:00:00Z", "2031-02-02T10:00:00Z")
+	b, _ := builder(t, map[string]string{
+		list + "published=2031-02-01..2031-02-03": "[" + both + "]",
+		list + "updated=2031-02-01..2031-02-03": "[" + strings.Join([]string{both, one("GHSA-2222-2222-2222", "2030-11-20T10:00:00Z", "2031-02-02T10:00:00Z"),
+			one("GHSA-4444-4444-4444", "2030-11-20T10:00:00Z", "2030-11-21T10:00:00Z")}, ",") + "]",
+	})
+	since := time.Date(2031, 2, 1, 0, 0, 0, 0, time.UTC)
+	got, gaps := b.Advisories(context.Background(), since, since, since.Add(2*oneDay))
+	if len(gaps) > 0 || len(got) != 2 || got[0].ID() != "GHSA-2222-2222-2222" || got[1].ID() != "GHSA-3333-3333-3333" {
+		t.Fatalf("one that was only edited or comes twice shouldn't be there: %+v, %q", got, gaps)
+	}
+	if want := time.Date(2031, 2, 2, 10, 0, 0, 0, time.UTC); !got[0].Listed.Equal(want) {
+		t.Errorf("listed %s, want %s", got[0].Listed, want)
 	}
 }
 

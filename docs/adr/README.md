@@ -41,5 +41,6 @@ The table lists every record, in the order the decisions were made:
 | [0029 - The server reads settings by itself and checks them again daily](0029-the-server-reads-settings-by-itself-and-checks-them-daily.md) | accepted (2026-12-23) | nobody is there to ask and a verdict that rests on a setting is only true while the setting stays the same |
 | [0030 - Raise a source that can't be read after three runs](0030-raise-a-source-that-cant-be-read-after-three-runs.md) | accepted (2026-12-24) | the runs still finish without it, so nobody would notice, but a short outage isn't worth a message |
 | [0031 - Lay Slack messages out with rich text](0031-lay-slack-messages-out-with-rich-text.md) | accepted (2026-12-24) | plain text was safe but hard to read, while rich text is just as safe because formatting is kept apart from the words |
+| [0032 - A new advisory is news, however old its CVE is](0032-a-new-advisory-is-news-however-old-its-cve-is.md) | accepted (2026-12-24) | GitHub can take weeks to name the library, when the CVE itself is no longer new |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.
