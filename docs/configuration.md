@@ -212,7 +212,7 @@ journalctl --user -u smm-check -o cat -e
 
 `loginctl enable-linger` lets the timer run when you aren't logged in. The fourth command waits until the check has finished, which can take several minutes the first time. The last one shows what the check printed and you can use it on any other day too. You should see the same result as when you run `smm check` yourself, so if it says that a command or a system couldn't be found, go back to the three things above.
 
-If something needs your attention, `smm` finishes with exit code 1. The service file tells systemd that this is normal. Exit code 2 means that something couldn't be checked, so systemd marks the service as failed and the output says why.
+If something needs your attention, `smm` finishes with exit code 1. The service file tells systemd that this is normal. Exit code 2 means that something couldn't be checked, so systemd marks the service as failed and the output says why. `smm status` also says when the last check failed. The next one that works covers what it missed.
 
 ## Server Settings
 > [!NOTE]
@@ -309,7 +309,7 @@ smm explain CVE-2026-1234 -p server
 smm mute curl web-server -p server --for 14d
 ```
 
-`smm explain` runs on the server and can take a few minutes, because the server builds a case file and asks the collectors anything it needs. Muting on this profile changes what the server alerts on, so a muted entry also stops its Slack messages. The `smm server` commands, such as `smm server collectors`, use the login of the profile you're using, so they no longer need `SMM_SERVER` and `SMM_SERVER_TOKEN`. To make the profile check from your machine again, run `smm logout -p server`.
+`smm explain` runs on the server and can take a few minutes, because the server builds a case file and asks the collectors anything it needs. To mute something in one container only, give its name as `smm status` shows it, in quotes: `smm mute curl "web-server: shop" -p server`. Muting on this profile changes what the server alerts on, so a muted entry also stops its Slack messages. The `smm server` commands, such as `smm server collectors`, use the login of the profile you're using, so they no longer need `SMM_SERVER` and `SMM_SERVER_TOKEN`. To make the profile check from your machine again, run `smm logout -p server`.
 
 ### Alerts in Slack
 The server sends what needs you to one Slack channel: urgent problems straight away and anything marked soon in one message each morning. The [design](02-design.md#alerts-in-slack) explains what's sent and when. It sends through an incoming webhook, which is an address that only posts to the channel you choose. Anyone who has it can post there, so keep it in a Secret.

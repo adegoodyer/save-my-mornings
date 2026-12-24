@@ -30,6 +30,7 @@ func New(p config.Profile, say func(string, ...any)) (Engine, error) {
 	searching.Search = true
 	web := investigate.NewWeb(filepath.Join(dir, "web"), p.Lasting("fresh_for.sources"))
 	web.Keep = p.Lasting("keep.downloads")
+	web.Waits = []time.Duration{5 * time.Second, 20 * time.Second, time.Minute}
 	var projects []match.Project
 	for _, s := range p.Sources {
 		if !s.Off {

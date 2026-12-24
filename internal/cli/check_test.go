@@ -155,6 +155,42 @@ func TestStatusWithNothingOpen(t *testing.T) {
 	}
 }
 
+// A check that failed says nothing about your systems, so what's shown is from the one before.
+func TestStatusAfterAFailedCheck(t *testing.T) {
+	fails := func(ctx context.Context, st *store.Store) {
+		run, err := st.Start(ctx, noon.Add(time.Hour), noon)
+		must(t, err)
+		must(t, st.Finish(store.Run{ID: run, Finished: noon.Add(time.Hour), Since: noon, Error: "the CVE list couldn't be read: i/o timeout"}))
+	}
+	kept(t, func(ctx context.Context, st *store.Store) { found(t)(ctx, st); fails(ctx, st) })
+	code, out, _ := typed(t, noon.Add(3*time.Hour), "status")
+	for _, want := range []string{"1 urgent, 1 soon", "Checked 3 hours ago: 3 of 4 systems", "The last check failed 2 hours ago", "the CVE list couldn't be read: i/o timeout"} {
+		if code != ExitAction || !strings.Contains(out, want) {
+			t.Errorf("exit %d, no %q in:\n%s", code, want, out)
+		}
+	}
+	if _, out, _ := typed(t, noon.Add(3*time.Hour), "status", "--json"); !strings.Contains(out, `"last_check_failed"`) {
+		t.Errorf("JSON:\n%s", out)
+	}
+	if _, out, _ := typed(t, noon.Add(3*time.Hour), "status", "--markdown"); !strings.Contains(out, "The last check failed on 2031-01-10 13:00 UTC") {
+		t.Errorf("Markdown:\n%s", out)
+	}
+
+	kept(t, func(ctx context.Context, st *store.Store) {
+		run, err := st.Start(ctx, noon, noon)
+		must(t, err)
+		must(t, st.Finish(store.Run{ID: run, Finished: noon, Since: noon, Systems: 2}))
+		fails(ctx, st)
+	})
+	if code, out, _ := typed(t, noon.Add(2*time.Hour), "status"); code != ExitError || !strings.Contains(out, "The last check failed") {
+		t.Errorf("with nothing open, exit code 0 would say that all is well: exit %d\n%s", code, out)
+	}
+	kept(t, fails)
+	if code, out, errs := typed(t, noon.Add(2*time.Hour), "status"); code != ExitError || out != "" || !strings.Contains(errs, "nothing has been checked yet, as the last try failed: the CVE list") {
+		t.Errorf("when none has worked: exit %d, %s%s", code, out, errs)
+	}
+}
+
 func TestFormats(t *testing.T) {
 	kept(t, found(t))
 	_, out, _ := typed(t, noon, "status", "--json")

@@ -202,3 +202,37 @@ func TestCatchesUp(t *testing.T) {
 		t.Errorf("a missing day went unnoticed: %v", err)
 	}
 }
+
+// A break in the network doesn't end a check when waiting a little or an old copy will do.
+func TestABreakInTheNetwork(t *testing.T) {
+	const day = "https://github.com/CVEProject/cvelistV5/releases/download/cve_2031-01-01_at_end_of_day/2031-01-01_delta_CVEs_at_end_of_day.zip"
+	const today = "https://github.com/CVEProject/cvelistV5/releases/download/cve_2031-01-02_0900Z/2031-01-02_delta_CVEs_at_0900Z.zip"
+	since, now := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2031, 1, 2, 9, 20, 0, 0, time.UTC)
+	old, fresh := changes(t, "CVE-2031-1001|PUBLISHED|2031-01-01T08:00:00Z|x"), changes(t, "CVE-2031-1002|PUBLISHED|2031-01-02T08:00:00Z|y")
+	b, s := builder(t, map[string]string{day: old, today: fresh})
+	read := func() (n int, err error) {
+		err = b.Web.Changes(context.Background(), since, now, func(cve.Record) { n++ })
+		return n, err
+	}
+	if n, err := read(); n != 2 || err != nil {
+		t.Fatalf("got %d, %v", n, err)
+	}
+	b.Web.Fresh = time.Nanosecond // every copy is old now
+	s.pages[day] = "down"
+	if n, err := read(); n != 2 || err != nil {
+		t.Errorf("a day that's over: got %d, %v", n, err)
+	}
+	s.pages[today] = "down"
+	if _, err := read(); err == nil {
+		t.Error("an old copy of today was taken for all of it")
+	}
+	b.Web.Waits = []time.Duration{time.Millisecond, 300 * time.Millisecond}
+	time.AfterFunc(100*time.Millisecond, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.pages[today] = fresh
+	})
+	if n, err := read(); n != 2 || err != nil {
+		t.Errorf("once it's back: got %d, %v", n, err)
+	}
+}

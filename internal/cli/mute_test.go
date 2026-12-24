@@ -61,6 +61,27 @@ func TestMute(t *testing.T) {
 	}
 }
 
+// The name of one container works too, in full or as status shows it.
+func TestMuteOneContainer(t *testing.T) {
+	for _, name := range []string{"lab: shop/web", "lab: shop/web, container web"} {
+		kept(t, func(ctx context.Context, st *store.Store) {
+			found(t)(ctx, st)
+			_, err := st.Save(ctx, store.CVE{ID: "CVE-2031-1003", Title: "Leak in curl", Published: "2031-01-09"},
+				[]store.Verdict{{System: "lab: shop/db, container db", Source: "lab", Verdict: assess.NotSure, Urgency: assess.Soon, Software: "curl", Packages: "curl 1", Detail: []byte(`{"reason":"r"}`)}}, noon)
+			must(t, err)
+		})
+		if code, out, errs := typed(t, noon, "mute", "curl", name); code != ExitOK || !strings.Contains(out, "curl on lab: shop/web: CVE-2031-1003") {
+			t.Errorf("%s: exit %d, %s%s", name, code, out, errs)
+		}
+		if _, out, _ := typed(t, noon, "status"); !strings.Contains(out, "lab: shop/db") || strings.Contains(out, "lab: shop/web") {
+			t.Errorf("%s: only that one should be muted:\n%s", name, out)
+		}
+		if code, _, errs := typed(t, noon, "unmute", "curl", name); code != ExitOK {
+			t.Errorf("unmute %s: exit %d, %s", name, code, errs)
+		}
+	}
+}
+
 func TestMuteRefuses(t *testing.T) {
 	kept(t, found(t))
 	for want, args := range map[string][]string{

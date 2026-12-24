@@ -24,9 +24,10 @@ import (
 // Web fetches public pages and keeps copies. It can't reach the network it runs in: some
 // addresses come from pages that anyone can write.
 type Web struct {
-	Dir    string        // where copies are kept
-	Fresh  time.Duration // how long a copy will do; default an hour
-	Keep   time.Duration // how long an unused copy stays; default 30 days
+	Dir    string          // where copies are kept
+	Fresh  time.Duration   // how long a copy will do; default an hour
+	Keep   time.Duration   // how long an unused copy stays; default 30 days
+	Waits  []time.Duration // before each new try of a page that nothing can go on without; default none
 	client *http.Client
 	kept   sync.Map // lists that were read, by address
 	seen   sync.Map // advisories from GitHub's list, by ID, as asking for each counts towards its limit

@@ -31,6 +31,7 @@ is first. Nothing is muted for longer than mute.longest, which is 90 days unless
 To see what's muted: smm status --all`,
 		Example: `  smm mute CVE-2031-1001 --reason "waiting for the new image"
   smm mute nginx laptop --for 14d
+  smm mute nginx "web-server: shop"
   smm mute CVE-2031-1001 --until 2031-03-01`,
 		Args: named("smm mute CVE-2031-1001"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -101,8 +102,6 @@ func named(example string) cobra.PositionalArgs {
 
 func spot(v store.Verdict) store.Spot { return store.Spot{CVE: v.CVE, System: v.System} }
 
-// pick gives the open verdicts about a CVE or a piece of software, on the systems named or on
-// all of them.
 // systems are the names that may follow the CVE or software, with what to call them in an error.
 type systems struct {
 	names []string
@@ -117,16 +116,26 @@ func inSettings(p config.Profile) systems {
 	return s
 }
 
+// pick gives the open verdicts about a CVE or a piece of software, on the systems named or on
+// all of them. A name is a whole system's or that of one part of it, such as a container, as smm
+// status shows it.
 func pick(ctx context.Context, st *store.Store, known systems, args []string) ([]store.Verdict, error) {
+	now, err := st.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	on := func(v store.Verdict, name string) bool {
+		return v.Source == name || v.System == name || short([]string{v.System}) == name
+	}
 	for _, a := range args[1:] {
-		if !slices.Contains(known.names, a) {
+		if !slices.Contains(known.names, a) && !slices.ContainsFunc(now, func(v store.Verdict) bool { return on(v, a) }) {
 			return nil, fmt.Errorf("%s isn't %s", a, known.where)
 		}
 	}
-	now, err := st.Current(ctx)
 	return slices.DeleteFunc(now, func(v store.Verdict) bool {
-		return !v.Open() || !strings.EqualFold(v.CVE, args[0]) && !strings.EqualFold(v.Software, args[0]) || len(args) > 1 && !slices.Contains(args[1:], v.Source)
-	}), err
+		return !v.Open() || !strings.EqualFold(v.CVE, args[0]) && !strings.EqualFold(v.Software, args[0]) ||
+			len(args) > 1 && !slices.ContainsFunc(args[1:], func(a string) bool { return on(v, a) })
+	}), nil
 }
 
 // mute is smm mute, here or on a server.
