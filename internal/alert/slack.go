@@ -29,12 +29,17 @@ type Message struct {
 
 // Item is one thing in a message, such as a piece of software with its vulnerabilities.
 type Item struct {
-	Title  string
-	Where  string // how urgent and on which systems
-	CVEs   []string
-	More   int // how many CVEs aren't listed
-	Fields []Field
+	Title   string
+	Urgency string // only when the heading doesn't say it
+	On      string // which systems
+	CVEs    []CVE
+	More    int // how many CVEs aren't listed
+	Fields  []Field
+	Alone   bool // the message is only about this, so each field gets space around it
 }
+
+// CVE is a vulnerability's number and what it's called, if there's room for that.
+type CVE struct{ ID, Title string }
 
 // Field is a labelled paragraph. Without a label it's only the text.
 type Field struct{ Label, Text string }
@@ -91,7 +96,14 @@ func blocks(m Message) []map[string]any {
 		if i > 0 || len(m.Lines) > 0 {
 			out = append(out, map[string]any{"type": "divider"})
 		}
-		out = append(out, rich(it.lines()))
+		if top := it.top(); len(top) > 0 {
+			out = append(out, rich(top))
+		}
+		for _, f := range it.Fields {
+			if it.Alone && f.Text != "" {
+				out = append(out, rich(f.lines(true)))
+			}
+		}
 	}
 	if len(m.Notes) > 0 {
 		out = append(out, map[string]any{"type": "divider"}, rich(paragraphs(m.Notes)))
@@ -124,39 +136,71 @@ func paragraphs(lines []string) [][]any {
 	return out
 }
 
-func (it Item) lines() [][]any {
+// top is everything above the fields that have a block of their own.
+func (it Item) top() [][]any {
 	var out [][]any
+	var l []any
 	if it.Title != "" {
-		l := []any{text(cut(strings.Join(strings.Fields(it.Title), " "), 200), true)}
-		if it.Where != "" {
-			l = append(l, text(", ", false), outside(it.Where))
-		}
+		l = append(l, text(cut(strings.Join(strings.Fields(it.Title), " "), 200), true))
+	}
+	if it.Urgency != "" {
+		l = append(l, text(", "+it.Urgency, false))
+	}
+	if it.On != "" && len(l) > 0 {
+		l = append(l, text(" on ", false), outside(it.On))
+	} else if it.On != "" {
+		l = append(l, text("On ", false), outside(it.On))
+	}
+	if len(l) > 0 {
 		out = append(out, l)
 	}
-	if len(it.CVEs) > 0 {
-		var l []any
-		for i, id := range it.CVEs {
-			if i > 0 {
-				l = append(l, text(", ", false))
+	out = append(out, it.cves()...)
+	if !it.Alone {
+		for _, f := range it.Fields {
+			if f.Text != "" {
+				out = append(out, f.lines(false)...)
 			}
-			l = append(l, reference(id))
 		}
-		if it.More > 0 {
-			l = append(l, text(fmt.Sprintf(" and %d more", it.More), false))
-		}
-		out = append(out, l)
-	}
-	for _, f := range it.Fields {
-		if f.Text == "" {
-			continue
-		}
-		var l []any
-		if f.Label != "" {
-			l = append(l, text(f.Label+": ", true))
-		}
-		out = append(out, append(l, outside(f.Text)))
 	}
 	return out
+}
+
+// cves puts those with a title on a line each and the others on one line.
+func (it Item) cves() [][]any {
+	var out [][]any
+	var l []any
+	for _, c := range it.CVEs {
+		if c.Title != "" {
+			out = append(out, []any{reference(c.ID), text("  ", false), outside(c.Title)})
+			continue
+		}
+		if len(l) > 0 {
+			l = append(l, text(", ", false))
+		}
+		l = append(l, reference(c.ID))
+	}
+	if it.More > 0 {
+		more := fmt.Sprintf("and %d more", it.More)
+		if len(l) > 0 {
+			more = " " + more
+		}
+		l = append(l, text(more, false))
+	}
+	if len(l) > 0 {
+		out = append(out, l)
+	}
+	return out
+}
+
+// lines gives a field with its label on the same line or above it.
+func (f Field) lines(above bool) [][]any {
+	switch {
+	case f.Label == "":
+		return [][]any{{outside(f.Text)}}
+	case above:
+		return [][]any{{text(f.Label, true)}, {outside(f.Text)}}
+	}
+	return [][]any{{text(f.Label+": ", true), outside(f.Text)}}
 }
 
 var (
