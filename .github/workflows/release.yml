@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write # the GitHub release
-      packages: write # the chart in ghcr.io
+      packages: write # the charts in ghcr.io
       id-token: write # signing
       attestations: write # signing
     steps:
@@ -46,24 +46,33 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
-      # the Helm chart, as an OCI artifact beside the image: helm install smm oci://ghcr.io/adegoodyer/charts/smm
-      - name: Publish the chart
-        id: chart
+      # the Helm charts, as OCI artifacts beside the images: helm install smm oci://ghcr.io/adegoodyer/charts/smm
+      - name: Publish the charts
+        id: charts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          helm package charts/smm --version "$v" --app-version "$v" -d "$RUNNER_TEMP"
           printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          helm push "$RUNNER_TEMP/smm-$v.tgz" oci://ghcr.io/adegoodyer/charts 2>&1 | tee "$RUNNER_TEMP/push.txt"
-          digest=$(grep -oE 'sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.txt" | head -1)
-          [ -n "$digest" ] || { echo "helm push didn't say the chart's digest"; exit 1; }
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          for chart in smm smm-collector; do
+            helm package "charts/$chart" --version "$v" --app-version "$v" -d "$RUNNER_TEMP"
+            helm push "$RUNNER_TEMP/$chart-$v.tgz" oci://ghcr.io/adegoodyer/charts 2>&1 | tee "$RUNNER_TEMP/push.txt"
+            digest=$(grep -oE 'sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.txt" | head -1)
+            [ -n "$digest" ] || { echo "helm push didn't say the digest of $chart"; exit 1; }
+            echo "$chart=$digest" >> "$GITHUB_OUTPUT"
+          done
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Sign the chart
-        run: cosign sign --yes "ghcr.io/adegoodyer/charts/smm@${{ steps.chart.outputs.digest }}"
+      - name: Sign the charts
+        run: |
+          cosign sign --yes "ghcr.io/adegoodyer/charts/smm@${{ steps.charts.outputs.smm }}"
+          cosign sign --yes "ghcr.io/adegoodyer/charts/smm-collector@${{ steps.charts.outputs.smm-collector }}"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ghcr.io/adegoodyer/charts/smm
-          subject-digest: ${{ steps.chart.outputs.digest }}
+          subject-digest: ${{ steps.charts.outputs.smm }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/adegoodyer/charts/smm-collector
+          subject-digest: ${{ steps.charts.outputs.smm-collector }}
           push-to-registry: true

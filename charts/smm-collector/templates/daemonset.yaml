@@ -1,0 +1,69 @@
+{{- if .Values.nodes.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "smm-collector.name" . }}-node
+  labels:
+    app.kubernetes.io/name: smm-collector-node
+    {{- include "smm-collector.labels" . | nindent 4 }}
+spec:
+  updateStrategy:
+    rollingUpdate: {maxUnavailable: 25%}
+  selector:
+    matchLabels: {{- include "smm-collector.nodeSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "smm-collector.nodeSelector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "smm-collector.name" . }}-node
+      enableServiceLinks: false # those variables start with SMM_COLLECTOR_ too, as smm's settings do
+      automountServiceAccountToken: false # it only gets the token below, which Kubernetes itself refuses
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: node
+          image: {{ include "smm-collector.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [collector, node, "--to=http://{{ include "smm-collector.name" . }}:8104"]
+          resources: {{- toYaml .Values.nodes.resources | nindent 12 }}
+          securityContext: {{- include "smm-collector.confined" . | nindent 12 }}
+          volumeMounts:
+            - {name: token, mountPath: /var/run/secrets/smm, readOnly: true}
+            {{- if .Values.nodes.modules }}
+            - {name: modules, mountPath: /lib/modules, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: token
+          projected:
+            sources: [{serviceAccountToken: {audience: smm-collector, path: token}}]
+        {{- if .Values.nodes.modules }}
+        - name: modules
+          hostPath: {path: /lib/modules}
+        {{- end }}
+      {{- with .Values.nodes.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodes.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodes.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "smm-collector.name" . }}
+  labels:
+    app.kubernetes.io/name: smm-collector
+    {{- include "smm-collector.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "smm-collector.selector" . | nindent 4 }}
+  ports:
+    - {name: nodes, port: 8104, targetPort: nodes}
+{{- end }}

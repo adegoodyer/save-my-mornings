@@ -30,6 +30,7 @@ internal/
   ask/               tries out the Claude Code skill on made-up systems
   server/            the server with its hourly run and HTTP API, plus the investigator and assessor it calls
 charts/smm/          the Helm chart for the server
+  smm-collector/     the Helm chart for what reports a cluster
 Dockerfile           the server's image, built by .github/workflows/image.yml
 docs/                requirements, design, acceptance tests, roadmap
   images/src/        the script that draws the diagrams
@@ -54,7 +55,7 @@ task chart               # lint the Helm chart and render it with every option o
 task release:snapshot    # the release archives and packages, in dist/
 task packages            # the same, then installs each package in a clean Debian, Rocky Linux and Alpine container (needs Docker)
 task chart:install       # installs the chart on a throwaway kind cluster with an image from this checkout, then helm test (needs Docker)
-task test:cluster        # runs a cluster's collector and scanner on a plain throwaway kind cluster (needs Docker)
+task test:cluster        # installs both charts on a plain throwaway kind cluster of three nodes (needs Docker)
 task facts -- -names nginx nginx:1.29.3   # what's collected from an image or folder
 task facts -- -names linux -modules tls local   # ... or a machine: local or ssh:<host>
 task facts -- -names nginx k8s:<context>        # ... or a cluster
@@ -83,7 +84,7 @@ task ask                 # try out the Claude Code skill. Uses your Claude login
 ## Releasing
 1. rename `[Unreleased]` in the changelog to the version, such as `## [0.1.0] - 2027-01-31`, then start a new one above it
 2. if anything in `plugin/` changed, raise `version` in `plugin/.claude-plugin/plugin.json`, as nobody gets the change without that
-3. set `appVersion` in `charts/smm/Chart.yaml` to the version and raise the chart's own `version`
+3. set `appVersion` in the `Chart.yaml` of `charts/smm` and `charts/smm-collector` to the version and raise each chart's own `version`
 4. merge, then tag `v0.1.0` and push the tag. The workflow builds it, with that section as the notes
 5. check the signature on a download: `gh attestation verify <archive> -R adegoodyer/save-my-mornings`. To check the image: `gh attestation verify oci://ghcr.io/adegoodyer/save-my-mornings:0.1.0 -R adegoodyer/save-my-mornings`
 

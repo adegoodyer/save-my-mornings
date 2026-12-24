@@ -1,0 +1,29 @@
+The collector reports this cluster to your server within a few minutes. To see how it's doing:
+
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "smm-collector.name" . }} -c collector
+
+It should say "reported this cluster". To check that the server knows its key:
+
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+{{- if .Values.nodes.enabled }}
+
+One pod on each node reads its kernel. To see that they're all there:
+
+  kubectl -n {{ .Release.Namespace }} get daemonset {{ include "smm-collector.name" . }}-node
+{{- if .Values.nodes.modules }}
+
+If CURRENT is lower than DESIRED, the cluster refuses their mount of the node's /lib/modules folder.
+Either give this namespace an exception:
+
+  kubectl label namespace {{ .Release.Namespace }} --overwrite pod-security.kubernetes.io/enforce=privileged
+
+or leave the mount out with --set nodes.modules=false. Kernel modules that aren't loaded can then no
+longer be told apart from ones that the kernel doesn't have. OpenShift and GKE Autopilot have rules of
+their own, so leave the mount out there.
+{{- end }}
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+The images' package lists aren't on a volume, so every image is scanned again after a restart. To
+keep them: --set persistence.enabled=true
+{{- end }}

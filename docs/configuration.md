@@ -216,7 +216,7 @@ If something needs your attention, `smm` finishes with exit code 1. The service 
 
 ## Server Settings
 > [!NOTE]
-> The server checks the machines whose collectors report to it and the package lists that are uploaded, then sends alerts to Slack. It can't fully check a Kubernetes cluster yet, so use `smm check` for those. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) shows when that comes.
+> The server checks the machines whose collectors report to it and the package lists that are uploaded, then sends alerts to Slack. It also checks Kubernetes clusters with a [collector inside them](#covering-a-kubernetes-cluster).
 
 The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. Each release publishes the chart to GitHub's registry, signed the same way as the image.
 
@@ -257,7 +257,7 @@ read -rs SMM_SERVER_TOKEN; export SMM_SERVER_TOKEN
 smm server invite monitor
 ```
 
-`smm server invite` prints a code that works once, within an hour, with the command to run on the machine that the collector will run on. They only send the token over `https`, apart from to `localhost`.
+`smm server invite` prints a code that works once, within an hour, with the command to run on the machine that the collector will run on. They only send the token over `https`, apart from to `localhost` or to a service inside the same Kubernetes cluster.
 
 These are the chart's settings:
 
@@ -539,41 +539,100 @@ sudo install -d -m 0700 -o smm -g smm /var/lib/smm
 
 The systemd service that the packages install is in this repository's [`packaging`](../packaging) folder. Copy `smm-collector.service` to `/etc/systemd/system/`, change `/usr/bin/smm` in it to `/usr/local/bin/smm` and run `sudo systemctl daemon-reload` before joining and starting it as above.
 
-#### Settings for a Cluster's Collector
-A collector can also run inside a Kubernetes cluster and report everything that runs there. The Helm chart doesn't install it yet, so this is a reference for its settings and not a guide. It runs in a pod with two containers from the collector's image: the collector itself (`smm collector run --cluster`) and the scanner (`smm collector scanner`). The scanner reads what's inside each running image, which needs far more memory than the collector does.
+### Covering a Kubernetes Cluster
+A collector can also run inside a Kubernetes cluster and report everything that runs there: each container with the packages inside it, how it can be reached and the kernel of the machines that the cluster is made of, which are called nodes. It's installed with a Helm chart of its own, `smm-collector`, in each cluster that you want covered. The server can be in the same cluster, in another one or anywhere else that the cluster can reach.
 
-These are the settings of the two containers:
+The chart installs these parts:
 
-| Setting | Container | What it does |
+| Part | What it does | What it may read |
 | --- | --- | --- |
-| `SMM_COLLECTOR_CLUSTER=true` | collector | the same as `--cluster` |
-| `SMM_COLLECTOR_SCANNER` | collector | the scanner's address, which is `http://127.0.0.1:8103` unless you change it with the scanner's `--listen`. Without it, only images that Trivy Operator has a package list for are checked. Trivy Operator is a scanner that some clusters already run |
-| `SMM_COLLECTOR_DNS` | collector | the address of a DNS server outside the cluster, to tell which of your routes lead to it from the internet. It's sent the names of your routes |
-| `XDG_CACHE_HOME` | collector | the folder that the package lists are kept in, `/tmp` in the image. On a volume that outlives the pod, images aren't scanned again after a restart |
-| `DOCKER_CONFIG` | scanner | the folder with a Docker `config.json` that has the logins for your private registries. Mount it from a Secret |
+| the collector | asks the Kubernetes API what's running and reports it to the server | the lists of pods, services, nodes and routes, plus a few settings by name. Never Secrets |
+| the scanner, in the same pod | fetches each running image one at a time from its registry and lists the packages in it | only what a registry gives it |
+| one small pod on each Linux node | reads the kernel's version, which of its parts, called modules, are loaded or could be and what the processor can do | an ordinary container's view, plus the node's `/lib/modules` folder read-only |
 
-A third part, `smm collector node`, runs in a pod of its own on each node, which is a machine that the cluster is made of. It reads the node's kernel for the collector, as described below the scanner.
+If the cluster has Trivy Operator, a scanner that some clusters already run, its package lists are used first to save the scanner that work.
 
-The scanner unpacks images in `/tmp`, so that has to be writable and larger than your largest image. In tests it needed up to 460 MB of memory for an image of about 1 GB, so a limit of 1 GB suits most clusters. An image that can't be scanned is shown as not checked with the reason, then tried again after an hour.
+#### Installing It
+You join the server from your own machine and give the cluster the file that this writes. First get a code. The name is how the cluster appears in what `smm` shows, so use something you'll recognise:
 
-Logins that expire within hours don't work yet, which affects private images in registries such as Amazon ECR. Neither do mirrors that only your nodes know about.
+```bash
+smm server invite homelab
+```
 
-The collectors on the nodes read which parts of the kernel, called modules, are loaded or could be. Many kernel vulnerabilities are in a module that isn't used, so this rules them out. These are the settings for them:
+Join with that code within an hour, which writes the collector's key to a file in the current folder. Then put the file in a Secret in the cluster and delete it. If you use several clusters, add `--context` to each `kubectl` command and `--kube-context` to each `helm` command:
 
-| Setting | Container | What it does |
+```bash
+smm collector join --file collector.json https://smm.example.com smm-K7QX-M2PF-9TRB-W4HJ
+kubectl create namespace smm-collector
+kubectl -n smm-collector create secret generic smm-collector --from-file=collector.json
+rm collector.json
+```
+
+Now check the chart's signature and install it, with the release you want in place of `1.2.0`. The verify step should end by saying the verification succeeded:
+
+```bash
+gh attestation verify oci://ghcr.io/adegoodyer/charts/smm-collector:1.2.0 -R adegoodyer/save-my-mornings
+helm install smm-collector oci://ghcr.io/adegoodyer/charts/smm-collector --version 1.2.0 \
+  --namespace smm-collector --set join.secret=smm-collector
+helm test smm-collector --namespace smm-collector
+```
+
+`helm test` should finish with `Phase: Succeeded`, which means the server knows the collector's key. There's no release yet. Until there is, clone this repository and install from its [`charts/smm-collector`](../charts/smm-collector) folder with `--set image.tag=sha-<commit>`, an image built from a change on `master`.
+
+Then look at what the collector says:
+
+```bash
+kubectl -n smm-collector logs deploy/smm-collector -c collector
+```
+
+You should see `reported this cluster to https://smm.example.com` within about two minutes, as it waits up to 90 seconds for the pods on the nodes. The first report often has few images, because they're still being scanned. It reports again as the scans are done, which can take an hour or more on a large cluster. Images that aren't scanned yet or can't be are shown as not checked, with the reason.
+
+#### When the Server Is in the Same Cluster
+The collector can use the server's service, so nothing has to leave the cluster and the server needs no Ingress. Set the address with `server`, such as `--set server=http://smm.smm.svc:8080` for a server called `smm` in the namespace `smm`. It's used instead of the one in the key's file, so you can join through a port-forward to `http://localhost:8080`.
+
+`smm` only accepts plain `http` for names that end in `.svc` or `.svc.cluster.local`, which only work inside a cluster. Anyone who can read the traffic between pods could copy the collector's key and send false reports with it, so use the server's `https` address if it has one.
+
+#### Clusters With Stricter Rules
+Some clusters don't let a pod mount a folder of its node, which the pods on the nodes do with `/lib/modules`. That's so in a namespace with Kubernetes' `baseline` or `restricted` pod security level, which Talos Linux uses by default. It's also so on OpenShift and GKE Autopilot. The pods on the nodes then don't start and this shows fewer under `CURRENT` than under `DESIRED`:
+
+```bash
+kubectl -n smm-collector get daemonset smm-collector-node
+```
+
+There are two ways to solve it:
+
+- **Give the namespace an exception.** On a cluster that uses pod security levels, that's a label on it. It applies to every pod in the namespace, so keep the namespace for the collector alone:
+
+  ```bash
+  kubectl label namespace smm-collector --overwrite pod-security.kubernetes.io/enforce=privileged
+  ```
+
+- **Leave the mount out** with `--set nodes.modules=false`. Only modules that are loaded are known then, so a vulnerability in one that isn't loaded can't be ruled out.
+
+On OpenShift, also set `podSecurityContext.runAsUser`, `podSecurityContext.runAsGroup` and `podSecurityContext.fsGroup` to `null`, because it chooses those itself. This chart hasn't been tried on OpenShift or GKE Autopilot yet.
+
+#### Settings of the Chart
+These are the ones you're most likely to change. The chart's [`values.yaml`](../charts/smm-collector/values.yaml) has the rest:
+
+| Setting | Default | What it does |
 | --- | --- | --- |
-| `SMM_COLLECTOR_NODES` | the cluster's collector | the name of the service account, a pod's identity in Kubernetes, that the nodes' collectors run as. It has to be in the same namespace. Without it, the collector doesn't listen for them |
-| `SMM_COLLECTOR_NODES_LISTEN` | the cluster's collector | the address to listen on for them, `:8104` by default |
-| `SMM_NODE_COLLECTOR` | the node's collector | where the cluster's collector is, such as `http://smm-collector:8104` |
+| `join.secret` | none, so it has to be set | the Secret with the file that `smm collector join` wrote, under the key `collector.json` |
+| `server` | the address in that file | the server's address |
+| `headersSecret` | none | a Secret whose keys become environment variables, for headers that you joined with as `--header Name=env:VARIABLE` |
+| `scanner.enabled` | `true` | whether images are scanned. Without it, only those that Trivy Operator has a list for are checked |
+| `scanner.registrySecret` | none | a Secret with the logins for your private registries, of the type that `kubectl create secret docker-registry` makes |
+| `scanner.resources` | a memory limit of 1 GB | an image of about 1 GB needed 460 MB. If the log says that the scanner stopped, raise the limit |
+| `nodes.enabled` | `true` | whether a pod runs on each node |
+| `nodes.modules` | `true` | whether those pods mount `/lib/modules` |
+| `persistence.enabled` | `false` | keep the package lists on a volume. Without one, every image is scanned again after a restart, which can run into the download limits of a registry such as Docker Hub |
+| `configMaps` | none | names of more ConfigMaps to read. The collector may read the usual ones of Argo CD, Cilium and CoreDNS, but yours may have other names |
+| `dns` | the cluster's own | the address of a DNS server outside the cluster, to tell which of your routes lead to it from the internet. It's sent the names of your routes |
+| `env` | none | more environment variables, such as `HTTPS_PROXY` |
 
-The pods on the nodes need two mounts:
-
-- **`/lib/modules` from the node, read-only.** Without it only loaded modules are known. Stricter clusters forbid such a mount: those with Kubernetes' `baseline` or `restricted` pod security level, OpenShift and GKE Autopilot. Either give the namespace an exception or leave the mount out.
-- **A token for the audience `smm-collector`** at `/var/run/secrets/smm/token`, from a `projected` volume. The cluster's collector asks Kubernetes whose it is, so its own service account has to be allowed to `create` the resource `tokenreviews`.
-
-The packages of the node's own system aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.
-
-[`scripts/test-cluster-collector.yaml`](../scripts/test-cluster-collector.yaml) has a complete example of all three parts, which this repository's tests run.
+#### What Isn't Covered
+- **Private images in registries whose logins expire within hours**, such as Amazon ECR, are shown as not checked. So are images that nodes fetch through a mirror when the scanner can't reach the original registry.
+- **The packages of the nodes' own system** aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.
+- **Windows nodes** and ones that can't run the pod, such as AWS Fargate's, only have what Kubernetes says about them.
 
 These are planned for later steps:
 

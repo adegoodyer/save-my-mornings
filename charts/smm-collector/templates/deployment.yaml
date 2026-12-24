@@ -1,0 +1,127 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "smm-collector.name" . }}
+  labels:
+    app.kubernetes.io/name: smm-collector
+    {{- include "smm-collector.labels" . | nindent 4 }}
+spec:
+  replicas: 1 # two would report the same cluster twice
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "smm-collector.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "smm-collector.selector" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "smm-collector.name" . }}
+      enableServiceLinks: false # those variables start with SMM_COLLECTOR_ too, as smm's settings do
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: collector
+          image: {{ include "smm-collector.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - collector
+            - run
+            - --cluster
+            - --file=/run/secrets/smm/collector.json
+            {{- if .Values.scanner.enabled }}
+            - --scanner=http://127.0.0.1:8103
+            {{- end }}
+            {{- if .Values.nodes.enabled }}
+            - --nodes={{ include "smm-collector.name" . }}-node
+            {{- end }}
+            {{- with .Values.dns }}
+            - --dns={{ . }}
+            {{- end }}
+          env:
+            - {name: XDG_CACHE_HOME, value: /cache}
+            {{- with .Values.server }}
+            - {name: SMM_COLLECTOR_SERVER, value: {{ . | quote }}}
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          {{- with .Values.headersSecret }}
+          envFrom:
+            - secretRef: {name: {{ . }}}
+          {{- end }}
+          {{- if .Values.nodes.enabled }}
+          ports:
+            - {name: nodes, containerPort: 8104}
+          readinessProbe:
+            httpGet: {path: /healthz, port: nodes}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: nodes}
+            periodSeconds: 30
+          {{- end }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- include "smm-collector.confined" . | nindent 12 }}
+          volumeMounts:
+            - {name: join, mountPath: /run/secrets/smm, readOnly: true}
+            - {name: cache, mountPath: /cache}
+            - {name: tmp, mountPath: /tmp}
+        {{- if .Values.scanner.enabled }}
+        # it only listens inside this pod, as whoever can reach it can use its registry logins
+        - name: scanner
+          image: {{ include "smm-collector.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [collector, scanner]
+          env:
+            - {name: HOME, value: /tmp}
+            {{- if .Values.scanner.registrySecret }}
+            - {name: DOCKER_CONFIG, value: /run/secrets/registry}
+            {{- end }}
+            {{- range $k, $v := .Values.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+          resources: {{- toYaml .Values.scanner.resources | nindent 12 }}
+          securityContext: {{- include "smm-collector.confined" . | nindent 12 }}
+          volumeMounts:
+            - {name: scans, mountPath: /tmp}
+            {{- if .Values.scanner.registrySecret }}
+            - {name: registry, mountPath: /run/secrets/registry, readOnly: true}
+            {{- end }}
+        {{- end }}
+      volumes:
+        - name: join
+          secret:
+            secretName: {{ include "smm-collector.joinSecret" . }}
+            items: [{key: {{ .Values.join.key }}, path: collector.json}]
+        - name: cache
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "smm-collector.name" . }}
+          {{- else }}
+          emptyDir: {sizeLimit: {{ .Values.persistence.size }}}
+          {{- end }}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- if .Values.scanner.enabled }}
+        - name: scans
+          emptyDir: {sizeLimit: {{ .Values.scanner.tmpSize }}}
+        {{- with .Values.scanner.registrySecret }}
+        - name: registry
+          secret:
+            secretName: {{ . }}
+            items: [{key: .dockerconfigjson, path: config.json}]
+        {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

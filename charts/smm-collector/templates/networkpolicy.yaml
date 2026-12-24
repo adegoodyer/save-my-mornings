@@ -1,0 +1,21 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "smm-collector.name" . }}
+  labels:
+    app.kubernetes.io/name: smm-collector
+    {{- include "smm-collector.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [smm-collector, smm-collector-node]}
+      - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name | quote }}]}
+  policyTypes: [Ingress]
+  ingress:
+    # nothing listens on this port in the node pods, so it only opens the collector
+    - from:
+        - podSelector:
+            matchLabels: {{- include "smm-collector.nodeSelector" . | nindent 14 }}
+      ports: [{port: 8104, protocol: TCP}]
+{{- end }}

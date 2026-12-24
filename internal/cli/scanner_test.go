@@ -42,9 +42,14 @@ func TestTheScanner(t *testing.T) {
 		t.Errorf("a slow one: %v", err)
 	}
 	srv.Close()
-	if _, err := askScanner(srv.URL, &http.Client{})(t.Context(), "nginx", ""); !errors.Is(err, collect.ErrScannerDown) {
-		t.Errorf("no scanner: %v", err)
+	var err error
+	for range 200 { // a port that was only just closed can still answer for a moment
+		if _, err = askScanner(srv.URL, &http.Client{})(t.Context(), "nginx", ""); errors.Is(err, collect.ErrScannerDown) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	t.Errorf("no scanner: %v", err)
 }
 
 // Whoever can reach the scanner can use its registry logins, so it stays inside the pod.

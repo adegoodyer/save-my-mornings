@@ -1,0 +1,92 @@
+# The collector's image from ghcr.io. Each change on master is sha-<commit>, a release is its version.
+image:
+  repository: ghcr.io/adegoodyer/save-my-mornings-collector
+  tag: "" # the chart's appVersion when empty
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The Secret with the file that smm collector join wrote on your own machine, under the key
+# "collector.json". Required: it has the collector's name, its key and the server's address.
+join:
+  secret: ""
+  key: collector.json
+
+# The server's address, if it isn't the one in that file. That's so when you joined through a
+# port-forward. For a server in the same cluster, use its service: http://smm.smm.svc:8080
+server: ""
+
+# A Secret whose keys become environment variables, for headers that the join gave as
+# Name=env:VARIABLE, such as for Cloudflare Access.
+headersSecret: ""
+
+# More environment variables for the collector and the scanner, such as HTTPS_PROXY.
+env: {}
+
+# The address of a DNS server outside the cluster, to tell which routes lead to it from the internet.
+# It's sent the names of your routes.
+dns: ""
+
+# ConfigMaps that the collector may read besides the usual ones of Argo CD, Cilium and CoreDNS, for
+# when yours have other names, such as [rke2-coredns-rke2-coredns]. Any namespace's with that name.
+configMaps: []
+
+# Reads what's in each running image from its registry, one at a time. Without it only images that
+# Trivy Operator has a list for are checked.
+scanner:
+  enabled: true
+  # a Secret of the type kubernetes.io/dockerconfigjson, with logins for private registries
+  registrySecret: ""
+  tmpSize: 10Gi # temporary space, which has to be larger than your largest image
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 1Gi} # an image of about 1 GB needed 460 MB
+
+# One small pod on each Linux node, which reads its kernel.
+nodes:
+  enabled: true
+  # mount the node's /lib/modules folder read-only. Without it only loaded modules are known. Clusters
+  # with the baseline or restricted pod security level refuse the pods unless this is off or the
+  # namespace has an exception
+  modules: true
+  resources:
+    requests: {cpu: 5m, memory: 16Mi}
+    limits: {memory: 64Mi}
+  nodeSelector: {kubernetes.io/os: linux}
+  tolerations: [{operator: Exists}] # every node, the control plane's too
+  # not on AWS Fargate, which can't run it
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions: [{key: eks.amazonaws.com/compute-type, operator: NotIn, values: [fargate]}]
+
+# Where the images' package lists are kept. Without a volume they're scanned again whenever the pod
+# restarts, which can run into the download limits of a registry such as Docker Hub.
+persistence:
+  enabled: false
+  size: 1Gi
+  storageClass: "" # the cluster's default when empty
+
+# About 33 MB for a cluster with 350 containers.
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+
+# Lets only the node pods reach the collector. What the pods connect to isn't limited, as images can
+# come from any registry.
+networkPolicy:
+  enabled: true
+
+# For every pod. OpenShift picks the user and group itself, so set runAsUser, runAsGroup and
+# fsGroup to null there.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: {type: RuntimeDefault}
+
+podAnnotations: {}
+nodeSelector: {kubernetes.io/os: linux}
+tolerations: []
+affinity: {}
