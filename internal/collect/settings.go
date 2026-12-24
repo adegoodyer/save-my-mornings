@@ -209,6 +209,8 @@ func traefik(ctx context.Context, p pod, k container, seen *asked) ([]string, er
 
 var errNoMap = errors.New("there's no such ConfigMap")
 
+const middlewareKind = "middlewares.traefik.io"
+
 // asked remembers what was read, as several containers share it.
 type asked struct {
 	kube        kube
@@ -237,7 +239,7 @@ func (a *asked) dynamic(ctx context.Context) (string, error) {
 		return *cmp.Or(a.middlewares, new(string)), a.failed
 	}
 	var all []object
-	for _, kind := range []string{"middlewares.traefik.io", "ingressroutetcps.traefik.io"} {
+	for _, kind := range []string{middlewareKind, "ingressroutetcps.traefik.io"} {
 		var found []object
 		if found, a.failed = a.kube.list(ctx, kind); a.failed != nil {
 			return "", a.failed

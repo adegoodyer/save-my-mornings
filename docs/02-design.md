@@ -243,6 +243,18 @@ The software inside each container comes from [Trivy Operator](https://aquasecur
 
 How a container can be reached decides how urgent a problem is. `smm` looks at the routes into the cluster and works out whether they lead from the internet or only from a private network by looking up their names in DNS. If it can't tell, it says so. It can't see tunnels, such as those from Cloudflare, so it never treats the absence of a route as proof that something is unreachable.
 
+These are the routes it reads. The first is part of Kubernetes and the others are common additions to it:
+
+| Kind of route | What `smm` reads |
+| --- | --- |
+| Ingress | all of them |
+| Gateway API, the newer standard | HTTP, gRPC, TLS and TCP routes |
+| Istio, a service mesh, which controls the traffic between services | virtual services that use a gateway |
+| OpenShift, Red Hat's version of Kubernetes | routes |
+| Traefik, a proxy | HTTP and TCP routes |
+
+If the cluster has another kind that `smm` knows of but can't read, such as Contour's or Kong's, it says so and doesn't treat anything behind a Service as private. [ADR 0034](adr/0034-say-when-a-cluster-has-routes-that-cant-be-read.md) lists them.
+
 ### Settings of Programs in a Cluster
 Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **inconclusive**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
 
@@ -619,6 +631,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Watching the server | it contacts an outside monitor after each run, which alerts when that stops | [0027](adr/0027-tell-an-outside-monitor-after-each-run.md) |
 | A machine's containers | read through Docker's socket with Syft, only with `--docker` | [0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) |
 | A cluster's collector | asks the Kubernetes API itself, sends only facts and doesn't take a private address as proof | [0033](adr/0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) |
+| Routes into a cluster | read the common kinds and say when there's one that can't be read | [0034](adr/0034-say-when-a-cluster-has-routes-that-cant-be-read.md) |
 | A source that can't be read | a problem after 3 runs in a row, counted by whether its site answers | [0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md) |
 | Settings on the server | read without asking and checked again once a day | [0029](adr/0029-the-server-reads-settings-by-itself-and-checks-them-daily.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |

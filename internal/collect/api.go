@@ -107,40 +107,59 @@ func (a API) who(ctx context.Context, host string) origin {
 	return unknownOrigin
 }
 
-// kindPaths are the only lists that are ever asked for.
-var kindPaths = map[string]string{
-	"pods":                                 "/api/v1/pods",
-	"services":                             "/api/v1/services",
-	"nodes":                                "/api/v1/nodes",
-	"ingresses.networking.k8s.io":          "/apis/networking.k8s.io/v1/ingresses",
-	"networkpolicies.networking.k8s.io":    "/apis/networking.k8s.io/v1/networkpolicies",
-	"ingressroutes.traefik.io":             "/apis/traefik.io/v1alpha1/ingressroutes",
-	"ingressroutetcps.traefik.io":          "/apis/traefik.io/v1alpha1/ingressroutetcps",
-	"middlewares.traefik.io":               "/apis/traefik.io/v1alpha1/middlewares",
-	"httproutes.gateway.networking.k8s.io": "/apis/gateway.networking.k8s.io/v1/httproutes",
-	"ciliumnetworkpolicies.cilium.io":      "/apis/cilium.io/v2/ciliumnetworkpolicies",
+// corePaths are the lists that every cluster has. Those of routeKinds and middlewares are the only
+// others that are ever asked for.
+var corePaths = map[string]string{
+	"pods": "/api/v1/pods", "services": "/api/v1/services", "nodes": "/api/v1/nodes",
+	"ingresses.networking.k8s.io": "/apis/networking.k8s.io/v1/ingresses", "networkpolicies.networking.k8s.io": "/apis/networking.k8s.io/v1/networkpolicies",
 }
 
 func (a API) list(ctx context.Context, kinds string) ([]object, error) {
 	var out []object
 	for kind := range strings.SplitSeq(kinds, ",") {
-		path, ok := kindPaths[kind]
-		if !ok {
-			return nil, fmt.Errorf("%s isn't something a cluster's collector reads", kind)
-		}
-		found, err := a.pages(ctx, path)
-		if errors.Is(err, errExpired) { // the list changed too much while it was read, so start again
-			found, err = a.pages(ctx, path)
-		}
-		if errors.Is(err, errNotThere) {
-			err = errNoKind
-		}
+		found, err := a.kind(ctx, kind)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, found...)
 	}
 	return out, nil
+}
+
+func (a API) kind(ctx context.Context, kind string) ([]object, error) {
+	if path, ok := corePaths[kind]; ok {
+		return a.whole(ctx, path)
+	}
+	if !slices.Contains(routeKinds, kind) && kind != middlewareKind {
+		return nil, fmt.Errorf("%s isn't something a cluster's collector reads", kind)
+	}
+	groups, err := a.groups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	name, group, _ := strings.Cut(kind, ".")
+	for _, version := range groups[group] { // an older one may be all that has it
+		found, err := a.whole(ctx, "/apis/"+group+"/"+url.PathEscape(version)+"/"+name)
+		if !errors.Is(err, errNotThere) {
+			return found, err
+		}
+	}
+	return nil, errNoKind
+}
+
+// whole reads a list, starting again once if it changed too much while it was being read.
+func (a API) whole(ctx context.Context, path string) ([]object, error) {
+	found, err := a.pages(ctx, path)
+	if errors.Is(err, errExpired) {
+		found, err = a.pages(ctx, path)
+	}
+	return found, err
+}
+
+func (a API) groups(ctx context.Context) (map[string][]string, error) {
+	var l groupList
+	err := a.get(ctx, "/apis", &l)
+	return l.versions(), err
 }
 
 // pages reads a list a part at a time, as a large cluster's can take more memory than a
