@@ -59,12 +59,12 @@ func newKubeAPI(t *testing.T, files ...string) (*kubeAPI, API) {
 	home := func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("192.168.1.10")}, nil
 	}
-	return k, API{URL: srv.URL, TokenFile: token, Client: srv.Client(), Inside: home, Outside: home, page: 2}
+	return k, API{URL: srv.URL, TokenFile: token, Client: srv.Client(), Inside: home, Outside: home, page: 2, Images: &Images{Dir: t.TempDir()}}
 }
 
 var listKinds = map[string]string{
 	"pods": "Pod", "services": "Service", "nodes": "Node", "ingresses": "Ingress", "networkpolicies": "NetworkPolicy", "ingressroutes": "IngressRoute",
-	"ingressroutetcps": "IngressRouteTCP", "middlewares": "Middleware", "ciliumnetworkpolicies": "CiliumNetworkPolicy",
+	"ingressroutetcps": "IngressRouteTCP", "middlewares": "Middleware", "ciliumnetworkpolicies": "CiliumNetworkPolicy", "sbomreports": "SbomReport",
 }
 
 func (k *kubeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +72,15 @@ func (k *kubeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer k.mu.Unlock()
 	k.asked = append(k.asked, r.Method+" "+r.URL.Path)
 	k.auth = append(k.auth, r.Header.Get("Authorization"))
+	namesOnly := strings.Contains(r.Header.Get("Accept"), "PartialObjectMetadataList")
+	if ns, name, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/apis/aquasecurity.github.io/v1alpha1/namespaces/"), "/sbomreports/"); ok {
+		for _, o := range k.lists["SbomReport"] {
+			if m := o["metadata"].(map[string]any); m["namespace"] == ns && m["name"] == name {
+				_ = json.NewEncoder(w).Encode(o)
+				return
+			}
+		}
+	}
 	if code := k.refuse[r.URL.Path]; code != 0 {
 		w.WriteHeader(code)
 		_, _ = w.Write([]byte(`{"kind":"Status","message":"that is forbidden"}`))
@@ -97,6 +106,10 @@ func (k *kubeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	kind, ok := listKinds[last]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if last == "sbomreports" && !namesOnly {
+		w.WriteHeader(http.StatusInternalServerError) // far too much to ask for at once
 		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -144,7 +157,7 @@ func TestTheAPIReadsWhatKubectlDoes(t *testing.T) {
 			t.Errorf("%s:\n got %+v\nwant %+v", w.Name, g, w)
 		}
 	}
-	if len(got.Gaps) != 1 || !strings.Contains(got.Gaps[0], "packages inside containers aren't read") {
+	if len(got.Gaps) != 0 {
 		t.Errorf("gaps: %q", got.Gaps)
 	}
 	for i, asked := range k.asked {
@@ -255,7 +268,7 @@ func TestWhoCanReachANameFromInside(t *testing.T) {
 
 func TestInClusterNeedsACluster(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
-	if _, err := InCluster(""); err == nil || !strings.Contains(err.Error(), "isn't a pod") {
+	if _, err := InCluster("", nil); err == nil || !strings.Contains(err.Error(), "isn't a pod") {
 		t.Errorf("got %v", fmt.Sprint(err))
 	}
 }

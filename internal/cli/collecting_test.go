@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -127,7 +128,11 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/collector/v1/report":
 		f.reports++
-		f.report, _ = io.ReadAll(r.Body)
+		body := io.Reader(r.Body)
+		if r.Header.Get("Content-Encoding") == "gzip" {
+			body, _ = gzip.NewReader(r.Body)
+		}
+		f.report, _ = io.ReadAll(body)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	case r.URL.Path == "/collector/v1/questions":
 		qs := f.questions
@@ -350,13 +355,77 @@ func TestAClusterIsReportedWhenItChanges(t *testing.T) {
 	}
 }
 
+// What's known is reported while images are still being scanned, then the rest once they have been. An
+// image that several containers run is only sent once.
+func TestImagesAreScannedWhileItReports(t *testing.T) {
+	f := &fakeServer{}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	const pod = `{"kind":"PodList","items":[{"metadata":{"namespace":"shop","name":"a"},"spec":{"containers":[{"name":"web","image":"nginx:1.29"}]},"status":{"phase":"Running"}},
+		{"metadata":{"namespace":"shop","name":"b"},"spec":{"containers":[{"name":"web","image":"nginx:1.29"}]},"status":{"phase":"Running"}}]}`
+	kube := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/pods" {
+			_, _ = w.Write([]byte(pod))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(kube.Close)
+	let := make(chan struct{})
+	images := &collect.Images{Dir: t.TempDir(), Scan: func(context.Context, string, string) (collect.Image, error) {
+		<-let
+		return collect.Image{OS: "Alpine", Packages: []collect.Package{{Name: "zlib", Version: "1.3"}}}, nil
+	}}
+	api := collect.API{URL: kube.URL, Client: kube.Client(), Images: images}
+	c := &collecting{remote: remote{server: srv.URL, token: "k", client: srv.Client()}, say: func(string, ...any) {}, wait: "0s", look: time.Hour, retry: time.Millisecond, cluster: api.Read, images: images}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- c.run(ctx) }()
+	report := func(n int) string {
+		t.Helper()
+		for range 3000 {
+			f.mu.Lock()
+			got, there := string(f.report), f.reports >= n
+			f.mu.Unlock()
+			if there {
+				return got
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("no report %d", n)
+		return ""
+	}
+	if got := report(1); !strings.Contains(got, "waiting to be scanned") || strings.Contains(got, "zlib") {
+		t.Errorf("before the scan: %s", got)
+	}
+	close(let)
+	got := report(2)
+	var in struct{ Cluster server.Containers }
+	if err := json.Unmarshal([]byte(got), &in); err != nil || len(in.Cluster.Containers) != 2 || len(in.Cluster.Images) != 1 || strings.Count(got, "zlib") != 1 || strings.Contains(got, "no package list") {
+		t.Errorf("after the scan: %v\n%s", err, got)
+	}
+	cancel()
+	must(t, <-done)
+
+	// with --once there's no second report, so it scans first
+	f = &fakeServer{}
+	second := httptest.NewServer(f)
+	t.Cleanup(second.Close)
+	api.Images = &collect.Images{Dir: t.TempDir(), Scan: images.Scan}
+	c = &collecting{remote: remote{server: second.URL, token: "k", client: second.Client()}, say: func(string, ...any) {}, cluster: api.Read, images: api.Images}
+	must(t, c.once(t.Context()))
+	if f.reports != 1 || !strings.Contains(string(f.report), "zlib") {
+		t.Errorf("%d reports, the last: %s", f.reports, f.report)
+	}
+}
+
 func TestClusterOptions(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "collector.json")
 	must(t, os.WriteFile(file, []byte(`{"server":"https://smm.example.com","name":"lab","key":"k"}`), 0o600))
 	t.Setenv("SMM_COLLECTOR_FILE", file)
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	for want, args := range map[string][]string{
-		"one collector for each": {"--docker", "--cluster"}, "only goes with --cluster": {"--dns", "192.0.2.53"}, "isn't a pod": {"--cluster"},
+		"one collector for each": {"--docker", "--cluster"}, "--dns only goes with": {"--dns", "192.0.2.53"}, "--scanner only goes with": {"--scanner", "http://127.0.0.1:1"}, "isn't a scanner's address": {"--cluster", "--scanner", "127.0.0.1:1"}, "isn't a pod": {"--cluster"},
 	} {
 		if code, _, errs := typed(t, noon, append([]string{"collector", "run", "--once"}, args...)...); code != ExitError || !strings.Contains(errs, want) {
 			t.Errorf("%q: exit %d, %s", args, code, errs)

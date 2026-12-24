@@ -44,5 +44,6 @@ The table lists every record, in the order the decisions were made:
 | [0032 - A new advisory is news, however old its CVE is](0032-a-new-advisory-is-news-however-old-its-cve-is.md) | accepted (2026-12-24) | GitHub can take weeks to name the library, when the CVE itself is no longer new |
 | [0033 - A cluster's collector asks the Kubernetes API itself and sends only facts](0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) | accepted (2026-12-24) | `kubectl` needs too much memory, raw objects can hold passwords and a collector should need as little access as possible |
 | [0034 - Say when a cluster has routes that smm can't read](0034-say-when-a-cluster-has-routes-that-cant-be-read.md) | accepted (2026-12-24) | a system that's public through an unknown kind of route would otherwise be taken for a private one |
+| [0035 - Scan every image a cluster runs, in a container beside the collector](0035-scan-every-image-a-cluster-runs.md) | accepted (2026-12-24) | a plain cluster has no package lists, while reading an image takes far more memory than a collector should have |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

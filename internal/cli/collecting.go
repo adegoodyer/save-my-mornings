@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,6 +31,7 @@ type collecting struct {
 	docker   *collect.Docker // the containers too, with --docker
 	// cluster reads the cluster it runs in instead of a machine, with --cluster
 	cluster func(context.Context) (collect.Cluster, error)
+	images  *collect.Images // what's in the images that run there
 
 	every, look, retry time.Duration // tests make them short
 	wait               string        // how long the server holds a request for questions
@@ -83,13 +88,58 @@ func (c *collecting) prepare(ctx context.Context) (news string, report func(cont
 		return "", nil, fmt.Errorf("the cluster: %w", err)
 	}
 	return found.Digest(), func(ctx context.Context) error {
-		body := map[string]any{"cluster": server.Containers{Containers: found.Systems, Gaps: found.Gaps}, "version": c.version}
-		if err := c.remote.do(ctx, http.MethodPost, "/collector/v1/report", body, nil); err != nil {
+		body, err := c.clusterReport(found)
+		if err != nil {
 			return err
 		}
-		c.say("reported this cluster to %s, with %d systems", c.remote.server, len(found.Systems))
+		packed := c.remote
+		packed.headers = maps.Clone(c.remote.headers)
+		if packed.headers == nil {
+			packed.headers = map[string]string{}
+		}
+		packed.headers["Content-Encoding"] = "gzip"
+		if err := packed.send(ctx, http.MethodPost, "/collector/v1/report", "application/json", body, nil); err != nil {
+			return err
+		}
+		c.say("reported this cluster to %s, with %d systems and the packages of %d images", c.remote.server, len(found.Systems), len(found.Images()))
 		return nil
 	}, nil
+}
+
+// clusterReport is the report as compressed JSON. The images are copied in from their files one at a
+// time, as all of them together can take more memory than the collector has.
+func (c *collecting) clusterReport(found collect.Cluster) ([]byte, error) {
+	head, err := json.Marshal(server.Containers{Containers: found.Systems, Gaps: found.Gaps})
+	if err != nil {
+		return nil, err
+	}
+	version, err := json.Marshal(c.version)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	z := gzip.NewWriter(&out)
+	put := func(b ...[]byte) {
+		for _, b := range b {
+			_, _ = z.Write(b) // into memory, so it can't fail
+		}
+	}
+	put([]byte(`{"version":`), version, []byte(`,"cluster":`), head[:len(head)-1], []byte(`,"images":{`))
+	for i, key := range found.Images() {
+		img, err := c.images.Raw(key)
+		if err != nil {
+			return nil, fmt.Errorf("an image's package list: %w", err)
+		}
+		if i > 0 {
+			put([]byte(","))
+		}
+		put([]byte(`"`+key+`":`), img)
+	}
+	put([]byte("}}}"))
+	if err := z.Close(); err != nil { // the end is only written now
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 func (c *collecting) report(ctx context.Context) error {
@@ -151,6 +201,9 @@ func (c *collecting) answer(ctx context.Context, wait string) error {
 
 func (c *collecting) once(ctx context.Context) error {
 	_, report, err := c.prepare(ctx)
+	if err == nil && c.images != nil && c.images.ScanWaiting(ctx) > 0 {
+		_, report, err = c.prepare(ctx)
+	}
 	if err != nil {
 		return err
 	}
@@ -179,12 +232,31 @@ func (c *collecting) run(ctx context.Context) error {
 		}
 	}()
 
+	// images are scanned beside this, as a cluster's first scan can take an hour. What's known is
+	// reported meanwhile
+	scan, scanned := make(chan struct{}, 1), make(chan struct{}, 1)
+	if c.images != nil {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-scan:
+					if c.images.ScanWaiting(ctx) > 0 {
+						poke(scanned)
+					}
+				}
+			}
+		}()
+	}
+
 	var last time.Time
 	seen := ""
 	tick := time.NewTicker(look)
 	defer tick.Stop()
 	for {
 		news, report, err := c.prepare(ctx)
+		poke(scan)
 		if err == nil && (news != seen || time.Since(last) >= every) {
 			if err = report(ctx); err == nil {
 				seen, last = news, time.Now()
@@ -205,7 +277,16 @@ func (c *collecting) run(ctx context.Context) error {
 			}
 			return nil
 		case <-tick.C:
+		case <-scanned:
 		}
+	}
+}
+
+// poke wakes whoever waits on c, once however often it's called before they do.
+func poke(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
 	}
 }
 

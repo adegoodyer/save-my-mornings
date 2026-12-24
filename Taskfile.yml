@@ -49,6 +49,11 @@ tasks:
     cmds:
       - mise exec -- bash scripts/test-chart.sh
 
+  test:cluster:
+    desc: Run a cluster's collector and scanner on a plain throwaway kind cluster (needs Docker)
+    cmds:
+      - mise exec -- bash scripts/test-cluster-collector.sh
+
   diagrams:
     desc: Draw the diagrams again
     cmds:

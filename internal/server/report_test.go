@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -430,6 +431,47 @@ func TestAClustersReport(t *testing.T) {
 	}
 	if _, err := rd.Setting(t.Context(), sys, collect.Setting{Program: "nginx", Name: "listen"}); err == nil || !strings.Contains(err.Error(), "doesn't look inside containers") {
 		t.Errorf("a setting: %v", err)
+	}
+	// two containers run the same image, whose packages come once and compressed
+	web.Gaps, web.Image = nil, "k1"
+	other := web
+	other.Name, other.Image = "shop/db, container db", "k2"
+	twin := web
+	twin.Name = "shop/api, container api"
+	b, err := json.Marshal(map[string]any{"cluster": Containers{Containers: []collect.Inventory{web, twin, other}, Images: map[string]collect.Image{"k1": {Packages: []collect.Package{{Name: "zlib"}}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack := func(b []byte) int {
+		var z bytes.Buffer
+		w := gzip.NewWriter(&z)
+		_, _ = w.Write(b)
+		_ = w.Close()
+		r := httptest.NewRequest("POST", "/collector/v1/report", &z)
+		r.Header.Set("Authorization", "Bearer "+key)
+		r.Header.Set("Content-Encoding", "gzip")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if code := pack(b); code != http.StatusOK {
+		t.Fatalf("compressed: %d", code)
+	}
+	if code := pack(append([]byte(`{"version":"`), bytes.Repeat([]byte("x"), MaxUnpacked)...)); code != http.StatusBadRequest {
+		t.Errorf("one that never stops: %d", code)
+	}
+	found, _, err = rd.Read(t.Context(), sys)
+	if err != nil || len(found) != 3 {
+		t.Fatalf("%d found, %v", len(found), err)
+	}
+	for i, want := range []string{"zlib nginx", "zlib nginx", "nginx"} {
+		var names []string
+		for _, p := range found[i].Packages {
+			names = append(names, p.Name)
+		}
+		if got := strings.Join(names, " "); got != want || (len(found[i].Gaps) == 0) != (i < 2) {
+			t.Errorf("%s has %s, gaps %q", found[i].Name, got, found[i].Gaps)
+		}
 	}
 	clock = clock.Add(73 * time.Hour)
 	if _, _, err := rd.Read(t.Context(), sys); err == nil || !strings.Contains(err.Error(), "too long ago") {

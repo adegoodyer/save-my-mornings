@@ -21,6 +21,8 @@ type Inventory struct {
 	SawSnaps  bool          // the list has every snap, so if it has none there are none
 	Kernel    *Kernel       // nil when it has none of its own, such as a container
 	Gaps      []string      // what couldn't be read, so that finding nothing isn't taken for safe
+	// Image is the key of the image whose packages it has too, when they're sent apart from it
+	Image string `json:",omitempty"`
 }
 
 // Kernel is the Linux kernel that's running.

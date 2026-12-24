@@ -1,6 +1,7 @@
 package server
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -166,11 +167,17 @@ func (s *Server) check(w http.ResponseWriter, _ *http.Request, c store.Collector
 type Containers struct {
 	Containers []collect.Inventory `json:"containers"`
 	Gaps       []string            `json:"gaps,omitempty"`
+	// Images are the packages of the images that a cluster's containers run, by the key each
+	// container has. Many run the same one, so they're only sent once
+	Images map[string]collect.Image `json:"images,omitempty"`
 }
 
 // MaxReport is the most a collector may send about its machine. A busy server with thousands
 // of packages sends well under 1 MB.
 const MaxReport = 16 << 20
+
+// MaxUnpacked is the most that a compressed report may hold: the packages of several hundred images.
+const MaxUnpacked = 64 << 20
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collector) {
 	var in struct {
@@ -178,8 +185,17 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collecto
 		Docker           *Containers // only with --docker
 		Cluster          *Containers // instead of a machine, with --cluster
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxReport)).Decode(&in); err != nil {
-		reply(w, http.StatusBadRequest, map[string]string{"error": "send what the machine script printed, of at most 16 MB"})
+	body := io.Reader(http.MaxBytesReader(w, r.Body, MaxReport))
+	if r.Header.Get("Content-Encoding") == "gzip" {
+		z, err := gzip.NewReader(body)
+		if err != nil {
+			reply(w, http.StatusBadRequest, map[string]string{"error": "the report says it's compressed with gzip but isn't"})
+			return
+		}
+		body = io.LimitReader(z, MaxUnpacked)
+	}
+	if err := json.NewDecoder(body).Decode(&in); err != nil {
+		reply(w, http.StatusBadRequest, map[string]string{"error": "send what the machine script printed or what a cluster runs, of at most 16 MB and 64 MB once unpacked"})
 		return
 	}
 	if in.Cluster != nil {
@@ -235,7 +251,7 @@ func (s *Server) clusterReport(w http.ResponseWriter, r *http.Request, c store.C
 		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.Log.Info("a collector reported", "name", c.Name, "version", version, "systems", len(found.Containers))
+	s.Log.Info("a collector reported", "name", c.Name, "version", version, "systems", len(found.Containers), "images", len(found.Images))
 	reply(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

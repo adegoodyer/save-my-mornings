@@ -11,5 +11,5 @@
   {"type":"library","name":"golang.org/x/net","version":"v0.40.0","purl":"pkg:golang/golang.org/x/net@v0.40.0","properties":[{"name":"aquasecurity:trivy:FilePath","value":"usr/local/bin/app"}]}
  ]}}},
 {"kind":"SbomReport","metadata":{"name":"r2","namespace":"test","labels":{"trivy-operator.resource.namespace":"test","trivy-operator.resource.kind":"Pod","trivy-operator.resource.name":"shop-copy","trivy-operator.container.name":"proxy"}},
- "report":{"components":{"components":[{"type":"library","name":"envoy","version":"1.35.0","purl":"pkg:generic/envoy@1.35.0"}]}}}
+ "report":{"registry": {"server": "registry.internal.example"}, "artifact": {"repository": "team/proxy", "tag": "3"}, "components":{"components":[{"type":"library","name":"envoy","version":"1.35.0","purl":"pkg:generic/envoy@1.35.0"}]}}}
 ]}

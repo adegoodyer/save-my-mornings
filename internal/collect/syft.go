@@ -41,7 +41,7 @@ func (s Syft) scan(ctx context.Context, args ...string) (report, error) {
 	if command == "" {
 		command = "syft"
 	}
-	cmd := exec.CommandContext(ctx, command, append([]string{"scan", "--quiet", "--output", "syft-json"}, args...)...)
+	cmd := exec.CommandContext(ctx, command, append([]string{"scan", "--output", "syft-json"}, args...)...)
 	// Syft leaves npm's development packages out unless asked. A development server that's
 	// open to the network is worth knowing about.
 	cmd.Env = append(os.Environ(), "SYFT_CHECK_FOR_APP_UPDATE=false", "SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES=true")
@@ -59,7 +59,7 @@ func (s Syft) scan(ctx context.Context, args ...string) (report, error) {
 		if errors.Is(err, exec.ErrNotFound) {
 			return r, errors.New("syft isn't installed: see https://github.com/anchore/syft#installation")
 		}
-		return r, fmt.Errorf("syft: %w: %s", err, lastLine(stderr.String()))
+		return r, fmt.Errorf("syft: %w: %s", err, lastLine(complaint(stderr.String())))
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &r); err != nil {
 		return r, fmt.Errorf("syft's output: %w", err)
@@ -125,6 +125,26 @@ func (r report) packages() []Package {
 func person(s string) string {
 	n, _, _ := strings.Cut(s, " <")
 	return strings.TrimSpace(n)
+}
+
+var colour = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// complaint is what Syft gave as its error, without the warnings before it.
+func complaint(s string) string {
+	s = colour.ReplaceAllString(s, "")
+	if i := strings.LastIndex(s, " ERROR "); i >= 0 {
+		s = s[i+len(" ERROR "):]
+	}
+	return s
+}
+
+// registrySays are the errors that registries give, by the names every registry uses for them.
+var registrySays = []struct{ code, means string }{
+	{"TOOMANYREQUESTS", "the registry limits how much can be downloaded and that's used up for now"},
+	{"MANIFEST_UNKNOWN", "the registry doesn't have it, as when it was built or loaded on the node itself"},
+	{"NAME_UNKNOWN", "the registry doesn't have it, as when it was built or loaded on the node itself"},
+	{"UNAUTHORIZED", "the registry needs a login that may read it"},
+	{"DENIED", "the registry needs a login that may read it"},
 }
 
 func lastLine(s string) string {

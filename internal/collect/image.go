@@ -99,10 +99,16 @@ func imageOS(inv Inventory, arch string) string {
 	if arch != "" {
 		os += ", " + arch
 	}
-	for _, p := range inv.Packages {
-		if slices.Contains([]string{"musl", "glibc", "libc6"}, p.Name) {
-			return fmt.Sprintf("%s, C library %s %s", os, p.Name, p.Version)
-		}
+	if p := cLibrary(inv.Packages); p != nil {
+		return fmt.Sprintf("%s, C library %s %s", os, p.Name, p.Version)
 	}
 	return os
+}
+
+func cLibrary(all []Package) *Package {
+	i := slices.IndexFunc(all, func(p Package) bool { return slices.Contains([]string{"musl", "glibc", "libc6"}, p.Name) })
+	if i < 0 {
+		return nil
+	}
+	return &all[i]
 }

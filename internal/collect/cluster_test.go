@@ -13,7 +13,7 @@ import (
 )
 
 // apis is what a cluster with Traefik, Cilium and Gateway API says it has.
-const apis = `{"groups":[{"name":"traefik.io","versions":[{"version":"v1alpha1"}],"preferredVersion":{"version":"v1alpha1"}},{"name":"cilium.io","versions":[{"version":"v2"},{"version":"v2alpha1"}],"preferredVersion":{"version":"v2"}},{"name":"gateway.networking.k8s.io","versions":[{"version":"v1"},{"version":"v1alpha2"}],"preferredVersion":{"version":"v1"}}]}`
+const apis = `{"groups":[{"name":"aquasecurity.github.io","versions":[{"version":"v1alpha1"}],"preferredVersion":{"version":"v1alpha1"}},{"name":"traefik.io","versions":[{"version":"v1alpha1"}],"preferredVersion":{"version":"v1alpha1"}},{"name":"cilium.io","versions":[{"version":"v2"},{"version":"v2alpha1"}],"preferredVersion":{"version":"v2"}},{"name":"gateway.networking.k8s.io","versions":[{"version":"v1"},{"version":"v1alpha2"}],"preferredVersion":{"version":"v1"}}]}`
 
 // cluster is a kubectl that answers from testdata and notes what it was asked.
 func cluster(t *testing.T, extra string) (Clusters, string) {
@@ -331,7 +331,7 @@ func TestAPlainCluster(t *testing.T) {
 		t.Errorf("%d systems, gaps %q, %v", len(c.Systems), c.Gaps, err)
 	}
 	for _, asked := range k.asked {
-		if strings.Contains(asked, "istio") || strings.Contains(asked, "traefik") || strings.Contains(asked, "cilium") {
+		if strings.Contains(asked, "aquasecurity") || strings.Contains(asked, "istio") || strings.Contains(asked, "traefik") || strings.Contains(asked, "cilium") {
 			t.Errorf("it asked for %s", asked)
 		}
 	}
