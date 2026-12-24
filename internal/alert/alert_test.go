@@ -79,6 +79,18 @@ func (l *lab) run() []Message {
 	return l.box.take()
 }
 
+// whole is everything a message says, each part on a line of its own.
+func whole(m Message) string {
+	out := append([]string{}, m.Lines...)
+	for _, it := range m.Items {
+		out = append(out, it.Title+", "+it.Where, strings.Join(it.CVEs, ", "))
+		for _, f := range it.Fields {
+			out = append(out, f.Label+": "+f.Text)
+		}
+	}
+	return strings.Join(append(out, m.Notes...), "\n")
+}
+
 func headings(ms []Message) string {
 	var h []string
 	for _, m := range ms {
@@ -94,8 +106,8 @@ func TestTheFirstRunSendsOneSummary(t *testing.T) {
 	l.verdict("CVE-2031-2", "web", "sudo", assess.Affected, assess.Soon, "")
 	l.verdict("CVE-2031-3", "web", "zlib", assess.Affected, assess.Later, "")
 	got := l.run()
-	if len(got) != 1 || got[0].Heading != "smm will send its alerts here" || len(got[0].Lines) != 3 ||
-		!strings.Contains(got[0].Lines[1], "curl, urgent on 2 systems: CVE-2031-1") || !strings.Contains(got[0].Lines[2], "sudo, soon on 1 system") {
+	if len(got) != 1 || got[0].Heading != "smm will send its alerts here" || len(got[0].Items) != 2 ||
+		!strings.Contains(whole(got[0]), "curl, urgent on db, web\nCVE-2031-1\nWhy: because") || !strings.Contains(whole(got[0]), "sudo, soon on web\nCVE-2031-2") {
 		t.Fatalf("first: %+v", got)
 	}
 	if got := l.run(); len(got) != 0 {
@@ -131,7 +143,7 @@ func TestUrgentIsSentOnceForEachPieceOfSoftware(t *testing.T) {
 		t.Fatalf("urgent: %s", headings(got))
 	}
 	m := got[0]
-	if m.Command != "smm explain CVE-2031-1" || !strings.Contains(strings.Join(m.Lines, "\n"), "CVEs: CVE-2031-1, CVE-2031-2") || !strings.Contains(strings.Join(m.Lines, "\n"), "Fix: upgrade curl") {
+	if m.Command != "smm explain CVE-2031-1" || !strings.Contains(whole(m), "curl, urgent on db, web\nCVE-2031-1, CVE-2031-2\nCVE-2031-1: a fault in curl\nWhy: ") || !strings.Contains(whole(m), "Fix: upgrade curl") {
 		t.Errorf("message: %+v", m)
 	}
 	if got := l.run(); len(got) != 0 {
@@ -157,7 +169,7 @@ func TestSoonWaitsForTheMorning(t *testing.T) {
 	}
 	l.clock = time.Date(2031, 7, 11, 7, 5, 0, 0, london)
 	got := l.run()
-	if headings(got) != "smm: 1 piece of software to look at soon" || !strings.Contains(got[0].Lines[0], "sudo, soon on 1 system: CVE-2031-1") {
+	if headings(got) != "smm: 1 piece of software to look at soon" || !strings.Contains(whole(got[0]), "sudo, soon on web\nCVE-2031-1") {
 		t.Fatalf("the morning message: %+v", got)
 	}
 	l.clock = l.clock.Add(time.Hour)
@@ -174,7 +186,7 @@ func TestSoonWaitsForTheMorning(t *testing.T) {
 	l.verdict("CVE-2031-1", "web", "sudo", assess.NotAffected, assess.Fine, "")
 	l.clock = time.Date(2031, 7, 12, 7, 1, 0, 0, london)
 	got = l.run()
-	if headings(got) != "smm: nothing new needs you" || !strings.Contains(strings.Join(got[0].Lines, " "), "1 entry that you were told about has been fixed") {
+	if headings(got) != "smm: nothing new needs you" || !strings.Contains(whole(got[0]), "1 entry that you were told about has been fixed") {
 		t.Errorf("closed: %+v", got)
 	}
 	l.clock = time.Date(2031, 7, 13, 7, 1, 0, 0, london)
@@ -242,7 +254,7 @@ func TestProblemsWithSmmItselfAreSentOnce(t *testing.T) {
 	quiet := Problem{Key: "collector:web", Title: "web hasn't reported since 9 July", What: "Its machine isn't being checked.", Do: "see what the collector says"}
 	open = []Problem{quiet}
 	got := l.run()
-	if headings(got) != "smm needs attention: web hasn't reported since 9 July" || !strings.Contains(strings.Join(got[0].Lines, " "), "To fix it: see what the collector says") {
+	if headings(got) != "smm needs attention: web hasn't reported since 9 July" || !strings.Contains(whole(got[0]), "To fix it: see what the collector says") {
 		t.Fatalf("a problem: %+v", got)
 	}
 	if got := l.run(); len(got) != 0 {
@@ -268,7 +280,7 @@ func TestProblemsWithSmmItselfAreSentOnce(t *testing.T) {
 	}
 	l.clock = time.Date(2031, 7, 12, 7, 1, 0, 0, london)
 	got = l.run()
-	if headings(got) != "smm: a note about smm itself" || !strings.Contains(strings.Join(got[0].Lines, " "), "smm itself: web runs smm 1.0.0") {
+	if headings(got) != "smm: a note about smm itself" || !strings.Contains(whole(got[0]), "smm itself: web runs smm 1.0.0") {
 		t.Errorf("the morning message: %+v", got)
 	}
 	l.clock = time.Date(2031, 7, 13, 7, 1, 0, 0, london)

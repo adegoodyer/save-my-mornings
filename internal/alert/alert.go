@@ -131,10 +131,7 @@ func (a *Alerter) problems(ctx context.Context, now time.Time) ([]Problem, error
 			continue
 		}
 		m := Message{Heading: "smm needs attention: " + p.Title, Command: "smm server status"}
-		if p.What != "" {
-			m.Lines = append(m.Lines, p.What)
-		}
-		m.Lines = append(m.Lines, "To fix it: "+p.Do)
+		m.Items = []Item{{Fields: []Field{{"", p.What}, {"To fix it", p.Do}}}}
 		if err := a.send(ctx, m, nil, now); err != nil {
 			return nil, err
 		}
@@ -232,7 +229,8 @@ func (a *Alerter) first(ctx context.Context, open []Entry, now time.Time) error 
 			m.Lines[0] = "Nothing was found so far, but the last check couldn't read everything it needs, so something may be missing. smm server status says what it couldn't read. Urgent problems will come here as they're found."
 		}
 	} else {
-		m.Lines = append([]string{"These were already open when alerts were turned on. From now on, only new and changed ones are sent."}, summary(on)...)
+		m.Lines = []string{"These were already open when alerts were turned on. From now on, only new and changed ones are sent."}
+		m.Items, m.Notes = summary(on)
 	}
 	if err := a.send(ctx, m, on, now); err != nil {
 		return err
@@ -265,16 +263,16 @@ func (a *Alerter) morning(ctx context.Context, soon []Entry, waiting []Problem, 
 				m.Heading = "smm: a note about smm itself"
 			}
 		}
-		m.Lines = summary(soon)
+		m.Items, m.Notes = summary(soon)
 		for _, p := range waiting {
-			m.Lines = append(m.Lines, "smm itself: "+p.Title+". "+p.Do)
+			m.Items = append(m.Items, Item{Title: "smm itself: " + p.Title, Fields: []Field{{"To fix it", p.Do}}})
 		}
 		if gone > 0 {
 			verb := "have"
 			if gone == 1 {
 				verb = "has"
 			}
-			m.Lines = append(m.Lines, fmt.Sprintf("%s that you were told about %s been fixed or no longer apply.", plural(gone, "entry", "entries"), verb))
+			m.Notes = append(m.Notes, fmt.Sprintf("%s that you were told about %s been fixed or no longer apply.", plural(gone, "entry", "entries"), verb))
 		}
 		if err := a.send(ctx, m, soon, now); err != nil {
 			return err
@@ -410,44 +408,53 @@ func list(items []string, most int) string {
 }
 
 func urgentMessage(group []Entry) Message {
-	software := cmp.Or(group[0].Software, "some software")
 	systems := distinct(group, func(e Entry) string { return e.System })
-	cves := distinct(group, func(e Entry) string { return e.CVE })
-	lines := []string{fmt.Sprintf("CVEs: %s", list(cves, 5))}
+	it := item(group, 5, 10)
 	if t := group[0].Title; t != "" {
-		lines = append(lines, fmt.Sprintf("%s: %s", group[0].CVE, t))
+		it.Fields = append(it.Fields, Field{group[0].CVE, t})
 	}
-	if r := group[0].Reason; r != "" {
-		lines = append(lines, "Why: "+r)
-	}
-	if f := distinct(group, func(e Entry) string { return e.Advice }); len(f) > 0 {
-		lines = append(lines, "Fix: "+f[0])
-	}
-	lines = append(lines, "Systems: "+list(systems, 10))
+	it.Fields = append(it.Fields, Field{"Why", group[0].Reason}, Field{"Fix", advice(group)})
 	return Message{
-		Heading: fmt.Sprintf("smm: urgent, %s on %s", software, plural(len(systems), "system", "systems")),
-		Lines:   lines,
-		Command: "smm explain " + cves[0],
+		Heading: fmt.Sprintf("smm: urgent, %s on %s", cmp.Or(group[0].Software, "some software"), plural(len(systems), "system", "systems")),
+		Items:   []Item{it},
+		Command: "smm explain " + distinct(group, func(e Entry) string { return e.CVE })[0],
 	}
 }
 
-// summary is one line for each piece of software.
-func summary(es []Entry) []string {
-	var lines []string
+// item is one piece of software with its CVEs and the systems it's on.
+func item(group []Entry, cves, systems int) Item {
+	ids := distinct(group, func(e Entry) string { return e.CVE })
+	on := distinct(group, func(e Entry) string { return e.System })
+	it := Item{
+		Title: cmp.Or(group[0].Software, "some software"),
+		Where: fmt.Sprintf("%s on %s", group[0].Urgency, list(on, systems)),
+		CVEs:  ids,
+	}
+	if len(ids) > cves {
+		it.CVEs, it.More = ids[:cves], len(ids)-cves
+	}
+	return it
+}
+
+func advice(group []Entry) string {
+	if f := distinct(group, func(e Entry) string { return e.Advice }); len(f) > 0 {
+		return f[0]
+	}
+	return ""
+}
+
+// summary is one short item for each piece of software, with a note if there are too many.
+func summary(es []Entry) (items []Item, notes []string) {
 	groups := bySoftware(es)
 	for i, g := range groups {
 		if i == 20 {
-			lines = append(lines, fmt.Sprintf("…and %d more. smm server status shows them all.", len(groups)-20))
-			break
+			return items, []string{fmt.Sprintf("There are %d more. smm server status shows them all.", len(groups)-20)}
 		}
-		systems := distinct(g, func(e Entry) string { return e.System })
-		line := fmt.Sprintf("%s, %s on %s: %s", cmp.Or(g[0].Software, "some software"), g[0].Urgency, plural(len(systems), "system", "systems"), list(distinct(g, func(e Entry) string { return e.CVE }), 3))
-		if g[0].Reason != "" {
-			line += ". " + cut(g[0].Reason, 200)
-		}
-		lines = append(lines, line)
+		it := item(g, 3, 5)
+		it.Fields = []Field{{"Why", brief(g[0].Reason, 280)}, {"Fix", brief(advice(g), 280)}}
+		items = append(items, it)
 	}
-	return lines
+	return items, nil
 }
 
 func plural(n int, one, many string) string {

@@ -11,18 +11,33 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
 
-// Message is one alert. Lines and the command may hold text from advisories and collectors, so a
-// sender has to show them as plain text that can't mention anyone, link anywhere or look like
-// something else.
+// Message is one alert. Any part of it may hold text from advisories and collectors, so a sender
+// has to show it exactly as written: it can't mention anyone, link anywhere or set its own
+// formatting. The sender adds bold and links itself.
 type Message struct {
 	Heading string
-	Lines   []string
-	Command string // what shows more, such as smm explain CVE-2026-1234
+	Lines   []string // paragraphs before the items
+	Items   []Item
+	Notes   []string // paragraphs after the items
+	Command string   // what shows more, such as smm explain CVE-2026-1234
 }
+
+// Item is one thing in a message, such as a piece of software with its vulnerabilities.
+type Item struct {
+	Title  string
+	Where  string // how urgent and on which systems
+	CVEs   []string
+	More   int // how many CVEs aren't listed
+	Fields []Field
+}
+
+// Field is a labelled paragraph. Without a label it's only the text.
+type Field struct{ Label, Text string }
 
 // Sender delivers messages somewhere a person sees them.
 type Sender interface {
@@ -35,20 +50,10 @@ type Slack struct {
 	Client *http.Client
 }
 
-// Send posts m as plain text blocks. Only the notification text is read by Slack as formatting,
-// so it's escaped.
+// Send posts m as rich text blocks. Bold and links are elements of their own there, so Slack shows
+// the text in them as written. Only the notification text is read as formatting, so it's escaped.
 func (s Slack) Send(ctx context.Context, m Message) error {
-	plain := func(text string, most int) map[string]any {
-		return map[string]any{"type": "plain_text", "text": cut(text, most), "emoji": false}
-	}
-	blocks := []map[string]any{
-		{"type": "header", "text": plain(m.Heading, 150)},
-		{"type": "section", "text": plain(strings.Join(m.Lines, "\n"), 2900)},
-	}
-	if m.Command != "" {
-		blocks = append(blocks, map[string]any{"type": "context", "elements": []any{plain("More: "+m.Command, 2900)}})
-	}
-	body, err := json.Marshal(map[string]any{"text": escape(cut(m.Heading, 150)), "blocks": blocks, "unfurl_links": false, "unfurl_media": false})
+	body, err := json.Marshal(map[string]any{"text": escape(cut(m.Heading, 150)), "blocks": blocks(m), "unfurl_links": false, "unfurl_media": false})
 	if err != nil {
 		return err
 	}
@@ -73,9 +78,135 @@ func (s Slack) Send(ctx context.Context, m Message) error {
 	return nil
 }
 
+// blocks lays m out: a heading, then each item with a line between them. Slack takes up to 50.
+func blocks(m Message) []map[string]any {
+	plain := func(text string, most int) map[string]any {
+		return map[string]any{"type": "plain_text", "text": cut(text, most), "emoji": false}
+	}
+	out := []map[string]any{{"type": "header", "text": plain(m.Heading, 150)}}
+	if len(m.Lines) > 0 {
+		out = append(out, rich(paragraphs(m.Lines)))
+	}
+	for i, it := range m.Items {
+		if i > 0 || len(m.Lines) > 0 {
+			out = append(out, map[string]any{"type": "divider"})
+		}
+		out = append(out, rich(it.lines()))
+	}
+	if len(m.Notes) > 0 {
+		out = append(out, map[string]any{"type": "divider"}, rich(paragraphs(m.Notes)))
+	}
+	if m.Command != "" {
+		out = append(out, map[string]any{"type": "context", "elements": []any{plain("More: "+m.Command, 2900)}})
+	}
+	return out
+}
+
+func text(s string, bold bool) map[string]any {
+	e := map[string]any{"type": "text", "text": s}
+	if bold {
+		e["style"] = map[string]bool{"bold": true}
+	}
+	return e
+}
+
+// outside is text that somebody else may have written. Its line breaks are dropped, so that it can't
+// start a line that looks like one of ours.
+func outside(s string) map[string]any {
+	return text(cut(strings.Join(strings.Fields(s), " "), 1500), false)
+}
+
+func paragraphs(lines []string) [][]any {
+	var out [][]any
+	for _, l := range lines {
+		out = append(out, []any{outside(l)})
+	}
+	return out
+}
+
+func (it Item) lines() [][]any {
+	var out [][]any
+	if it.Title != "" {
+		l := []any{text(cut(strings.Join(strings.Fields(it.Title), " "), 200), true)}
+		if it.Where != "" {
+			l = append(l, text(", ", false), outside(it.Where))
+		}
+		out = append(out, l)
+	}
+	if len(it.CVEs) > 0 {
+		var l []any
+		for i, id := range it.CVEs {
+			if i > 0 {
+				l = append(l, text(", ", false))
+			}
+			l = append(l, reference(id))
+		}
+		if it.More > 0 {
+			l = append(l, text(fmt.Sprintf(" and %d more", it.More), false))
+		}
+		out = append(out, l)
+	}
+	for _, f := range it.Fields {
+		if f.Text == "" {
+			continue
+		}
+		var l []any
+		if f.Label != "" {
+			l = append(l, text(f.Label+": ", true))
+		}
+		out = append(out, append(l, outside(f.Text)))
+	}
+	return out
+}
+
+var (
+	cveID  = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
+	ghsaID = regexp.MustCompile(`^GHSA(-[0-9a-z]{4}){3}$`)
+)
+
+// reference links to a vulnerability's public page. Only an ID with the exact shape of one is a
+// link, so the address never holds anything else.
+func reference(id string) map[string]any {
+	switch {
+	case cveID.MatchString(id):
+		return map[string]any{"type": "link", "url": "https://www.cve.org/CVERecord?id=" + id, "text": id}
+	case ghsaID.MatchString(id):
+		return map[string]any{"type": "link", "url": "https://github.com/advisories/" + id, "text": id}
+	}
+	return outside(id)
+}
+
+// rich is a block with each line on a line of its own.
+func rich(lines [][]any) map[string]any {
+	var all []any
+	for i, l := range lines {
+		if i > 0 {
+			all = append(all, text("\n", false))
+		}
+		all = append(all, l...)
+	}
+	return map[string]any{"type": "rich_text", "elements": []any{map[string]any{"type": "rich_text_section", "elements": all}}}
+}
+
 // escape stops Slack reading <!channel>, <@someone>, <https://link|text> and &-codes.
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// brief keeps the whole sentences that fit. If even the first doesn't, it stops at a word.
+func brief(s string, most int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= most {
+		return s
+	}
+	head := string([]rune(s)[:most])
+	if i := strings.LastIndex(head, ". "); i > 0 {
+		return head[:i+1]
+	}
+	if i := strings.LastIndex(head, " "); i > 0 {
+		head = head[:i]
+	}
+	return head + "…"
 }
 
 func cut(s string, most int) string {
