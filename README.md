@@ -463,7 +463,7 @@ CVE-2026-120664: Quadratic RFC 3779 Path Validation Cost on Non-Canonical IPAddr
                   denial of service.
 ```
 
-To check that Slack messages arrive, `smm server test-alert` sends a message headed "smm: a test message" to the channel. `smm server collectors` lists the machines that report and when each was last heard from.
+To check that Slack messages arrive, `smm server test-alert` sends a message headed "This is a test" to the channel. `smm server collectors` lists the machines that report and when each was last heard from.
 
 The [walkthrough](docs/walkthrough.md) explains what happens behind these commands, following one vulnerability from the day it's published until it's fixed.
 

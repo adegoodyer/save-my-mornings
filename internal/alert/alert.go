@@ -131,7 +131,7 @@ func (a *Alerter) problems(ctx context.Context, now time.Time) ([]Problem, error
 			continue
 		}
 		m := Message{Heading: "smm needs attention: " + p.Title, Command: "smm server status"}
-		m.Items = []Item{{Fields: []Field{{"", p.What}, {"To fix it", p.Do}}}}
+		m.Items = []Item{{Alone: true, Fields: []Field{{"", p.What}, {"To fix it", p.Do}}}}
 		if err := a.send(ctx, m, nil, now); err != nil {
 			return nil, err
 		}
@@ -145,7 +145,7 @@ func (a *Alerter) problems(ctx context.Context, now time.Time) ([]Problem, error
 			if quiet {
 				continue
 			}
-			if err := a.send(ctx, Message{Heading: "smm: resolved", Lines: []string{"This has stopped: " + p.Title + "."}, Command: "smm server status"}, nil, now); err != nil {
+			if err := a.send(ctx, Message{Heading: "Resolved: " + p.Title, Command: "smm server status"}, nil, now); err != nil {
 				return nil, err
 			}
 		}
@@ -231,6 +231,9 @@ func (a *Alerter) first(ctx context.Context, open []Entry, now time.Time) error 
 	} else {
 		m.Lines = []string{"These were already open when alerts were turned on. From now on, only new and changed ones are sent."}
 		m.Items, m.Notes = summary(on)
+		for i, g := range bySoftware(on)[:len(m.Items)] {
+			m.Items[i].Urgency = string(g[0].Urgency) // these can be either
+		}
 	}
 	if err := a.send(ctx, m, on, now); err != nil {
 		return err
@@ -256,11 +259,11 @@ func (a *Alerter) morning(ctx context.Context, soon []Entry, waiting []Problem, 
 		return err
 	}
 	if len(soon) > 0 || gone > 0 || len(waiting) > 0 {
-		m := Message{Heading: fmt.Sprintf("smm: %s to look at soon", plural(len(bySoftware(soon)), "piece of software", "pieces of software")), Command: "smm server status"}
+		m := Message{Heading: fmt.Sprintf("%s to look at soon", plural(len(bySoftware(soon)), "piece of software", "pieces of software")), Command: "smm server status"}
 		if len(soon) == 0 {
-			m.Heading = "smm: nothing new needs you"
+			m.Heading = "Nothing new needs you"
 			if len(waiting) > 0 {
-				m.Heading = "smm: a note about smm itself"
+				m.Heading = "A note about smm itself"
 			}
 		}
 		m.Items, m.Notes = summary(soon)
@@ -337,8 +340,8 @@ func (a *Alerter) send(ctx context.Context, m Message, about []Entry, now time.T
 // Test sends a message that says it's a test.
 func (a *Alerter) Test(ctx context.Context) error {
 	return a.Sender.Send(ctx, Message{
-		Heading: "smm: a test message",
-		Lines:   []string{fmt.Sprintf("This is a test from smm server %s. Its alerts will come to this channel.", a.Version)},
+		Heading: "This is a test",
+		Lines:   []string{fmt.Sprintf("It comes from smm server %s, which will send its alerts to this channel.", a.Version)},
 		Command: "smm server status",
 	})
 }
@@ -407,17 +410,25 @@ func list(items []string, most int) string {
 	return strings.Join(items[:most], ", ") + fmt.Sprintf(" and %d more", len(items)-most)
 }
 
+// urgentMessage names the software and where it is in the heading, which is all that a phone shows,
+// and doesn't say either again.
 func urgentMessage(group []Entry) Message {
 	systems := distinct(group, func(e Entry) string { return e.System })
 	it := item(group, 5, 10)
-	if t := group[0].Title; t != "" {
-		it.Fields = append(it.Fields, Field{group[0].CVE, t})
+	it.Title, it.Alone = "", true
+	where := plural(len(systems), "system", "systems")
+	if len(systems) == 1 {
+		where, it.On = systems[0], ""
 	}
-	it.Fields = append(it.Fields, Field{"Why", group[0].Reason}, Field{"Fix", advice(group)})
+	for i, c := range it.CVEs {
+		at := slices.IndexFunc(group, func(e Entry) bool { return e.CVE == c.ID })
+		it.CVEs[i].Title = brief(group[at].Title, 200)
+	}
+	it.Fields = []Field{{"Why", group[0].Reason}, {"Fix", advice(group)}}
 	return Message{
-		Heading: fmt.Sprintf("smm: urgent, %s on %s", cmp.Or(group[0].Software, "some software"), plural(len(systems), "system", "systems")),
+		Heading: fmt.Sprintf("Urgent: %s on %s", cmp.Or(group[0].Software, "some software"), where),
 		Items:   []Item{it},
-		Command: "smm explain " + distinct(group, func(e Entry) string { return e.CVE })[0],
+		Command: "smm explain " + it.CVEs[0].ID,
 	}
 }
 
@@ -425,13 +436,12 @@ func urgentMessage(group []Entry) Message {
 func item(group []Entry, cves, systems int) Item {
 	ids := distinct(group, func(e Entry) string { return e.CVE })
 	on := distinct(group, func(e Entry) string { return e.System })
-	it := Item{
-		Title: cmp.Or(group[0].Software, "some software"),
-		Where: fmt.Sprintf("%s on %s", group[0].Urgency, list(on, systems)),
-		CVEs:  ids,
-	}
+	it := Item{Title: cmp.Or(group[0].Software, "some software"), On: list(on, systems)}
 	if len(ids) > cves {
-		it.CVEs, it.More = ids[:cves], len(ids)-cves
+		ids, it.More = ids[:cves], len(ids)-cves
+	}
+	for _, id := range ids {
+		it.CVEs = append(it.CVEs, CVE{ID: id})
 	}
 	return it
 }

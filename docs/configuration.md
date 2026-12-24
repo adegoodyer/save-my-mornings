@@ -337,7 +337,7 @@ unset HOOK
 
 Then install or upgrade the chart with `--set slack.webhookSecret=smm-slack`. Set the quiet hours to your own time zone in the chart's `settings`, such as `SMM_ALERTS_TIMEZONE: Europe/London`, because the server runs in UTC. The [settings](#settings) table has the other alert settings.
 
-When the server next starts, it sends one message to say that alerts will come to that channel, with a summary of anything already open. To check the webhook at any time, run `smm server test-alert` from your own machine, with the server's address and token set as above. It should say that it sent a message. One headed "smm: a test message" should then appear in the channel. If it says Slack refused it, the webhook has been removed or mistyped, so make a new one.
+When the server next starts, it sends one message to say that alerts will come to that channel, with a summary of anything already open. To check the webhook at any time, run `smm server test-alert` from your own machine, with the server's address and token set as above. It should say that it sent a message. One headed "This is a test" should then appear in the channel. If it says Slack refused it, the webhook has been removed or mistyped, so make a new one.
 
 ### Sending a Package List From CI
 Some systems can't run a collector, such as an application deployed by a CI pipeline to a serverless platform. For those, `smm upload` sends the server a list of the packages inside. The list is a CycloneDX document in JSON, an open standard that Syft, Trivy and cdxgen write. The server keeps it until the next upload replaces it and checks it every hour like any machine.

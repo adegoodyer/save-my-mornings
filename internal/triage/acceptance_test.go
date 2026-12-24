@@ -79,7 +79,7 @@ func TestANewUrgentCVEIsSentOnce(t *testing.T) {
 	h := newHourly(t)
 	h.clock = noon.Add(time.Hour)
 	h.publish("CVE-2031-1001", "nginx", 50*time.Minute, assess.Confirmed)
-	h.expect("the next hourly run", "smm: urgent, nginx on 1 system")
+	h.expect("the next hourly run", "Urgent: nginx on web")
 	h.clock = h.clock.Add(time.Hour)
 	h.expect("the run after", "")
 
@@ -87,7 +87,7 @@ func TestANewUrgentCVEIsSentOnce(t *testing.T) {
 	h.publish("CVE-2031-1002", "nginx", -time.Minute, assess.Confirmed)
 	h.expect("before it's published", "")
 	h.clock = h.clock.Add(time.Hour)
-	h.expect("within the hour", "smm: urgent, nginx on 1 system")
+	h.expect("within the hour", "Urgent: nginx on web")
 }
 
 // 2.5: what affects nothing sends nothing. It's still written down when something was looked at.
@@ -113,8 +113,8 @@ func TestAnExploitIsASecondMessageUnlessItsFixed(t *testing.T) {
 		h.publish("CVE-2031-1001", "nginx", 10*time.Minute, assess.NoneKnown)
 		h.expect("in the day", "")
 		h.clock = noon.Add(20 * time.Hour) // 08:00
-		h.expect("the next morning", "smm: 1 piece of software to look at soon")
-		want := "smm: urgent, nginx on 1 system"
+		h.expect("the next morning", "1 piece of software to look at soon")
+		want := "Urgent: nginx on web"
 		if fixed {
 			h.sys["web"][0].Inventory.Packages[0].Name = "curl" // nginx was removed
 			want = ""
@@ -133,9 +133,9 @@ func TestQuietHoursHoldAllButUrgent(t *testing.T) {
 	h.expect("soon at night", "")
 	h.publish("CVE-2031-1002", "nginx", 5*time.Minute, assess.Confirmed)
 	h.clock = h.clock.Add(time.Hour)
-	h.expect("urgent at night", "smm: urgent, nginx on 1 system")
+	h.expect("urgent at night", "Urgent: nginx on web")
 	h.clock = noon.Add(19*time.Hour + time.Minute)
-	h.expect("when they end", "smm: 1 piece of software to look at soon")
+	h.expect("when they end", "1 piece of software to look at soon")
 }
 
 // 2.12: a server that starts again carries on from its database.
@@ -152,7 +152,7 @@ func TestANewServerDoesntRepeatAnAlert(t *testing.T) {
 	h.expect("the first run", "smm will send its alerts here")
 	h.clock = noon.Add(time.Hour)
 	h.publish("CVE-2031-1001", "nginx", 10*time.Minute, assess.Confirmed)
-	h.expect("before", "smm: urgent, nginx on 1 system")
+	h.expect("before", "Urgent: nginx on web")
 	if err := h.st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -175,14 +175,14 @@ func TestElevenFaultsAreOneMessage(t *testing.T) {
 	for i := range 11 {
 		h.publish(fmt.Sprintf("CVE-2031-10%02d", i), "nginx", 10*time.Minute, assess.Confirmed)
 	}
-	h.expect("eleven at once", "smm: urgent, nginx on 1 system")
+	h.expect("eleven at once", "Urgent: nginx on web")
 	for i := range 5 {
 		h.clock = h.clock.Add(time.Hour)
 		h.publish(fmt.Sprintf("CVE-2031-20%02d", i), "nginx", 10*time.Minute, assess.NoneKnown)
 		h.expect("spread over the day", "")
 	}
 	h.clock = noon.Add(20 * time.Hour)
-	h.expect("the next morning", "smm: 1 piece of software to look at soon")
+	h.expect("the next morning", "1 piece of software to look at soon")
 	h.clock = h.clock.Add(time.Hour)
 	h.expect("later that morning", "")
 }

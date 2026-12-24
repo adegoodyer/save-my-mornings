@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -28,9 +29,9 @@ func TestSlackShowsOutsideTextAsPlainText(t *testing.T) {
 		Heading: "smm: urgent, <!channel> & co on 1 system",
 		Lines:   []string{evil},
 		Items: []Item{{
-			Title: evil, Where: evil, CVEs: []string{"CVE-2031-1", "CVE-2031-12345", "GHSA-ab12-cd34-ef56", "CVE-2031-1234?x=https://evil.example", evil}, More: 2,
+			Title: evil, On: evil, CVEs: []CVE{{ID: "CVE-2031-1"}, {ID: "CVE-2031-12345", Title: evil}, {ID: "GHSA-ab12-cd34-ef56"}, {ID: "CVE-2031-1234?x=https://evil.example"}, {ID: evil}}, More: 2,
 			Fields: []Field{{"Why", evil}, {"Fix", ""}},
-		}},
+		}, {Alone: true, On: evil, Fields: []Field{{"Fix", evil}}}},
 		Notes:   []string{evil},
 		Command: "smm explain CVE-2031-1",
 	}
@@ -91,13 +92,13 @@ func TestSlackShowsOutsideTextAsPlainText(t *testing.T) {
 			}
 		}
 	}
-	if same != 6 {
-		t.Errorf("outside text is kept as written in %d places, want 6: %s", same, body)
+	if same != 9 {
+		t.Errorf("outside text is kept as written in %d places, want 9: %s", same, body)
 	}
 	if want := []string{"https://www.cve.org/CVERecord?id=CVE-2031-12345", "https://github.com/advisories/GHSA-ab12-cd34-ef56"}; !slices.Equal(links, want) {
 		t.Errorf("links: %q, want %q", links, want)
 	}
-	if want := []string{kept, "Why: "}; !slices.Equal(bold, want) {
+	if want := []string{kept, "Why: ", "Fix"}; !slices.Equal(bold, want) {
 		t.Errorf("bold: %q, want %q", bold, want)
 	}
 	if strings.Contains(string(body), "mrkdwn") {
@@ -115,11 +116,36 @@ func TestTheLongestMessageFitsSlack(t *testing.T) {
 	}
 	m := Message{Heading: "x", Lines: []string{"y"}, Command: "z"}
 	m.Items, m.Notes = summary(es)
-	if len(m.Items) != 20 || len(m.Notes) != 1 || !strings.Contains(m.Notes[0], "20 more") || m.Items[0].More != 9 || m.Items[0].Where != "soon on web0, web1, web10, web11, web2 and 7 more" {
+	if len(m.Items) != 20 || len(m.Notes) != 1 || !strings.Contains(m.Notes[0], "20 more") || m.Items[0].More != 9 || m.Items[0].On != "web0, web1, web10, web11, web2 and 7 more" {
 		t.Errorf("summary: %d items, %q, %+v", len(m.Items), m.Notes, m.Items[0])
 	}
 	if n := len(blocks(m)); n > 50 {
 		t.Errorf("%d blocks, but Slack takes 50", n)
+	}
+}
+
+// An urgent message says each thing once and puts space around why it matters and the fix.
+func TestAnUrgentMessageSaysThingsOnce(t *testing.T) {
+	show := func(es ...Entry) string {
+		var out []string
+		for _, b := range blocks(urgentMessage(es)) {
+			raw, _ := json.Marshal(b)
+			var said strings.Builder
+			for _, m := range regexp.MustCompile(`"text":"((?:[^"\\]|\\.)*)"`).FindAllStringSubmatch(string(raw), -1) {
+				said.WriteString(strings.ReplaceAll(m[1], `\n`, "/"))
+			}
+			out = append(out, said.String())
+		}
+		return strings.Join(out, "\n")
+	}
+	entry := func(id, system string) Entry {
+		return Entry{Spot: store.Spot{CVE: id, System: system}, Title: "Fault " + id[len(id)-1:], Software: "nginx", Reason: "It's in range.", Advice: "Upgrade it.", Urgency: assess.Urgent}
+	}
+	if got, want := show(entry("CVE-2031-1001", "web: shop")), "Urgent: nginx on web: shop\nCVE-2031-1001  Fault 1\nWhy/It's in range.\nFix/Upgrade it.\nMore: smm explain CVE-2031-1001"; got != want {
+		t.Errorf("one system:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := show(entry("CVE-2031-1001", "web"), entry("CVE-2031-1002", "db")), "Urgent: nginx on 2 systems\nOn db, web/CVE-2031-1001  Fault 1/CVE-2031-1002  Fault 2\nWhy/It's in range.\nFix/Upgrade it.\nMore: smm explain CVE-2031-1001"; got != want {
+		t.Errorf("two systems:\n%s\nwant:\n%s", got, want)
 	}
 }
 
