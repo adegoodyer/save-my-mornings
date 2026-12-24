@@ -1,0 +1,52 @@
+# helm test: asks the server, from inside the cluster, whether it knows this collector's key
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "smm-collector.name" . }}-test
+  labels:
+    app.kubernetes.io/name: smm-collector-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: check
+      image: {{ include "smm-collector.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args: [collector, check, --file=/run/secrets/smm/collector.json]
+      env:
+        - {name: HOME, value: /tmp}
+        {{- with .Values.server }}
+        - {name: SMM_COLLECTOR_SERVER, value: {{ . | quote }}}
+        {{- end }}
+        {{- range $k, $v := .Values.env }}
+        - {name: {{ $k }}, value: {{ $v | quote }}}
+        {{- end }}
+      {{- with .Values.headersSecret }}
+      envFrom:
+        - secretRef: {name: {{ . }}}
+      {{- end }}
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {memory: 64Mi}
+      securityContext: {{- include "smm-collector.confined" . | nindent 8 }}
+      volumeMounts:
+        - {name: join, mountPath: /run/secrets/smm, readOnly: true}
+  {{- with .Values.nodeSelector }}
+  nodeSelector: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  volumes:
+    - name: join
+      secret:
+        secretName: {{ include "smm-collector.joinSecret" . }}
+        items: [{key: {{ .Values.join.key }}, path: collector.json}]

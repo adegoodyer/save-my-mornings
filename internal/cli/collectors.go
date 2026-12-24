@@ -132,7 +132,8 @@ func (f serverFlags) remote() (remote, error) {
 	return remote{server: server, token: token, client: &http.Client{Timeout: time.Minute}}, nil
 }
 
-// checkServer refuses an address that would send a token in the clear, other than to this machine.
+// checkServer refuses an address that would send a token in the clear, other than to this machine or to
+// a service of the Kubernetes cluster that this runs in, whose names end in .svc.
 func checkServer(server string) error {
 	if server == "" {
 		return errors.New("which server? Give --server or set SMM_SERVER, such as https://smm.example.com")
@@ -141,7 +142,8 @@ func checkServer(server string) error {
 	if err != nil || u.Host == "" || u.Path != "" && u.Path != "/" {
 		return fmt.Errorf("%q isn't a server's address, such as https://smm.example.com", server)
 	}
-	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+	h := u.Hostname()
+	local := h == "localhost" || h == "127.0.0.1" || strings.HasSuffix(h, ".svc") || strings.HasSuffix(h, ".svc.cluster.local")
 	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return fmt.Errorf("%s isn't https, so the token would be sent in the clear", server)
 	}
@@ -331,6 +333,8 @@ func load(file string, client *http.Client) (joined, remote, error) {
 	if err := json.Unmarshal(b, &j); err != nil || j.Key == "" {
 		return joined{}, remote{}, fmt.Errorf("%s isn't what smm collector join wrote", path)
 	}
+	// joining through a port-forward writes an address that only worked there
+	j.Server = cmp.Or(strings.TrimSuffix(os.Getenv("SMM_COLLECTOR_SERVER"), "/"), j.Server)
 	if err := checkServer(j.Server); err != nil {
 		return joined{}, remote{}, err
 	}
