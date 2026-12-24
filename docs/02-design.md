@@ -29,7 +29,7 @@
     - [When Only Part of the Software Is Installed](#when-only-part-of-the-software-is-installed)
     - [When a Vulnerability Is Unlikely to Affect You](#when-a-vulnerability-is-unlikely-to-affect-you)
   - [Alerts](#alerts)
-  - [The Planned Server and Collectors](#the-planned-server-and-collectors)
+  - [The Server and Collectors](#the-server-and-collectors)
     - [The Parts](#the-parts)
     - [The Server](#the-server)
       - [What Exists So Far](#what-exists-so-far)
@@ -45,7 +45,7 @@
 If you're new to `smm`, start with the [walkthrough](walkthrough.md), which follows one vulnerability from beginning to end. The [requirements](01-requirements.md) say what `smm` has to do and the [measurements](measurements.md) hold the numbers behind the choices on this page.
 
 > [!NOTE]
-> The command-line tool is built and everything up to [Alerts](#alerts) describes how it works today. The server, the collectors and the Slack messages are being built and have [their own section](#the-planned-server-and-collectors), where [What Exists So Far](#what-exists-so-far) says which parts work. The [roadmap](04-roadmap.md) shows the progress.
+> The command-line tool is built and everything up to [Alerts](#alerts) describes how it works today. The server, the collectors and the Slack messages have [their own section](#the-server-and-collectors). They're built too, apart from the collectors for Kubernetes clusters. The [roadmap](04-roadmap.md) shows the progress.
 
 ## How a Vulnerability Becomes a Verdict
 Every published vulnerability gets a CVE number, which is a unique ID that lets everyone refer to the same one. About 700 are published each day and only a few concern you. `smm` narrows them down in six steps:
@@ -132,7 +132,7 @@ The tables are made and changed by a list of upgrades in [`internal/store/store.
 [Configuration](configuration.md) explains every setting and how to change them.
 
 ## The Commands
-This table lists every command. Those marked as planned need the [server](#the-planned-server-and-collectors):
+This table lists every command. Some of them need the [server](#the-server-and-collectors):
 
 | Command | What it does |
 | --- | --- |
@@ -448,14 +448,14 @@ It does decide how soon you need to know. This depends on the verdict, what an a
 
 `smm check` and `smm status` show the urgent ones first, then those marked soon. The ones that can wait are only counted, unless you add `--all`. Everything is grouped by software, because one upgrade often fixes several vulnerabilities at once.
 
-## The Planned Server and Collectors
+## The Server and Collectors
 > [!NOTE]
-> Most of this section isn't built yet. It describes the plan and may change. [What Exists So Far](#what-exists-so-far) says which parts are built. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows the order of the work.
+> The server and the collectors for machines are built. Collectors for Kubernetes clusters aren't yet and may still change. [What Exists So Far](#what-exists-so-far) says how each part came together. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) shows what's left.
 
-Running `smm` from your own machine works well once a day. The plan is to add a server that looks for new vulnerabilities every hour and sends you a message when something needs doing, even when your machine is off.
+Running `smm` from your own machine works well once a day. A server goes further: it looks for new vulnerabilities every hour and sends you a message when something needs doing, even when your machine is off.
 
 ### The Parts
-The work that `smm check` does in one go will be split between several parts:
+The work that `smm check` does in one go is split between several parts:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">

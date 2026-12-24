@@ -482,15 +482,13 @@ Run `smm <command> --help` for the options each one takes.
 | `smm config` | view and change settings |
 | `smm doctor` | diagnose configuration and access problems |
 | `smm sources` | choose which GitHub projects to follow, because many of their advisories never get a CVE number |
-| `smm server` | run as the server in a Kubernetes cluster, from the [Helm chart](charts/smm). So far it reads the CVE list every hour and answers a health check and an API. Its investigator and assessor test themselves daily |
+| `smm server` | run as the server in a Kubernetes cluster, from the [Helm chart](charts/smm). It checks the machines whose collectors report to it every hour and sends alerts to Slack |
 | `smm server invite <name>` | make a code that lets one collector join the server, with `smm server collectors` and `smm server remove` to manage them |
 | `smm collector join <server> <code>` | join a server, with `smm collector check` to see that its key works |
 | `smm collector run` | report what the machine runs to the server and answer its questions about settings, until stopped. The [configuration](docs/configuration.md#running-a-collector) page shows how to run it as a service |
 | `smm server test-alert` | send a test message to the Slack channel that the server's alerts go to |
 | `smm login <server>` | make a profile read from a server, so that `status`, `history`, `explain`, `mute` and `unmute` use what its collectors report. `smm logout` undoes it. The [configuration](docs/configuration.md#reading-results-from-the-server) page explains |
 | `smm server status` | show what needs you on the systems the server checks, the same way as `smm status`, plus how many questions the server has asked Claude |
-| **Planned** | |
-| `smm login <server>` | connect the CLI to a server |
 | `smm upload <file>` | send the server a list of the packages in an application, known as an SBOM, from somewhere a collector can't run such as CI. The [configuration](docs/configuration.md#sending-a-package-list-from-ci) page shows how |
 
 ## Installation

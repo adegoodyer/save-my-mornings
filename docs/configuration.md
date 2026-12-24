@@ -216,7 +216,7 @@ If something needs your attention, `smm` finishes with exit code 1. The service 
 
 ## Server Settings
 > [!NOTE]
-> The server is still being built. It checks the machines whose collectors report to it and the package lists that are uploaded. It sends alerts to Slack. The [roadmap](04-roadmap.md#phase-2---server-and-collectors) shows what's left.
+> The server checks the machines whose collectors report to it and the package lists that are uploaded, then sends alerts to Slack. It can't check a Kubernetes cluster yet, so use `smm check` for those. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) shows when that comes.
 
 The server runs all the time in a Kubernetes cluster, instead of only when you run a command. It's installed with Helm, a tool that installs software on Kubernetes from a package called a chart. Each release publishes the chart to GitHub's registry, signed the same way as the image.
 
