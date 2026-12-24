@@ -30,6 +30,7 @@ type Web struct {
 	client *http.Client
 	kept   sync.Map // lists that were read, by address
 	seen   sync.Map // advisories from GitHub's list, by ID, as asking for each counts towards its limit
+	asked  answers
 	busy   sync.Map // a lock for each address, so that it's fetched once and not by everyone at the same time
 }
 
@@ -146,11 +147,20 @@ func (w *Web) fetch(ctx context.Context, address string, most int64) (string, er
 	if old != "" && len(tag) > 0 {
 		r.Header.Set("If-None-Match", string(tag))
 	}
+	var refused error // what the site answered instead of the page, if anything
 	resp, err := w.client.Do(r)
 	if err != nil {
+		if ctx.Err() == nil { // otherwise we stopped asking, which says nothing about the site
+			w.asked.note(u.Hostname(), err)
+		}
 		return old, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if ctx.Err() == nil {
+			w.asked.note(u.Hostname(), refused)
+		}
+	}()
 	switch {
 	case resp.StatusCode == http.StatusNotModified:
 		now := time.Now()
@@ -162,6 +172,7 @@ func (w *Web) fetch(ctx context.Context, address string, most int64) (string, er
 		if resp.Header.Get("X-RateLimit-Remaining") == "0" {
 			err = ErrLimit
 		}
+		refused = err
 		return old, err
 	}
 	if err := os.MkdirAll(w.Dir, 0o700); err != nil {
@@ -172,6 +183,7 @@ func (w *Web) fetch(ctx context.Context, address string, most int64) (string, er
 		if err == nil && n > most {
 			err = fmt.Errorf("%s is too big", u.Redacted())
 		}
+		refused = err
 		if err == nil {
 			// the old tag goes before the new page is put in place: if this stops halfway, the page
 			// is only fetched again
@@ -186,6 +198,38 @@ func (w *Web) fetch(ctx context.Context, address string, most int64) (string, er
 		_, err := io.WriteString(f, resp.Header.Get("ETag"))
 		return err
 	})
+}
+
+// answers notes which sites answered. A page that isn't there is an answer too.
+type answers struct {
+	sync.Mutex
+	hosts map[string]error
+}
+
+func (a *answers) note(host string, err error) {
+	a.Lock()
+	defer a.Unlock()
+	if a.hosts == nil {
+		a.hosts = map[string]error{}
+	}
+	if before, ok := a.hosts[host]; ok && before == nil {
+		return // it answered something else, so it isn't down
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err // the address says nothing that the site's name doesn't
+	}
+	a.hosts[host] = err
+}
+
+// Answers gives the sites that were asked for something since the last call. The error is nil if
+// a site answered at least once. A copy that's still fresh doesn't ask.
+func (w *Web) Answers() map[string]error {
+	w.asked.Lock()
+	defer w.asked.Unlock()
+	out := w.asked.hosts
+	w.asked.hosts = nil
+	return out
 }
 
 type list struct {

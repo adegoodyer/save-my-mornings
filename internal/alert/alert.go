@@ -222,8 +222,15 @@ func (a *Alerter) first(ctx context.Context, open []Entry, now time.Time) error 
 		}
 	}
 	m := Message{Heading: "smm will send its alerts here", Command: "smm server status"}
+	runs, err := a.Store.Runs(ctx, 1)
+	if err != nil {
+		return err
+	}
 	if len(on) == 0 {
 		m.Lines = []string{"Nothing needs you at the moment. Urgent problems will come here as they're found. Anything that can wait a little comes in one message each morning."}
+		if len(runs) > 0 && (runs[0].Error != "" || len(runs[0].Gaps) > 0) {
+			m.Lines[0] = "Nothing was found so far, but the last check couldn't read everything it needs, so something may be missing. smm server status says what it couldn't read. Urgent problems will come here as they're found."
+		}
 	} else {
 		m.Lines = append([]string{"These were already open when alerts were turned on. From now on, only new and changed ones are sent."}, summary(on)...)
 	}

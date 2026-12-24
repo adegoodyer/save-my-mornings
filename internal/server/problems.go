@@ -21,7 +21,7 @@ import (
 const FailedRuns = 3
 
 // Problems are what's wrong with smm itself: a collector that has gone quiet or is older than
-// the server, runs that keep failing and Claude not answering the self-test.
+// the server, runs that keep failing, a source that can't be read and Claude not answering the self-test.
 func (s *Server) Problems(ctx context.Context) ([]alert.Problem, error) {
 	var out []alert.Problem
 	now := s.Now()
@@ -81,6 +81,11 @@ func (s *Server) Problems(ctx context.Context) ([]alert.Problem, error) {
 			Since: runs[FailedRuns-1].Started,
 		})
 	}
+	broken, err := s.brokenSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, broken...)
 	if s.BadHeartbeat {
 		out = append(out, alert.Problem{
 			Key:   "heartbeat",
