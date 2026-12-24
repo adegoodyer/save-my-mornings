@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -22,8 +23,22 @@ import (
 type Clusters struct {
 	Command string // default "kubectl"
 	// Lookup finds the addresses of a name. Default: the DNS server that this machine uses.
-	Lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	Lookup Lookup
 }
+
+// kube is how a cluster is read: with kubectl or from inside it.
+type kube interface {
+	// list gives every object of some kinds, failing with errNoKind if the cluster doesn't have one
+	list(ctx context.Context, kinds string) ([]object, error)
+	configMap(ctx context.Context, namespace, name string) (map[string]string, error) // errNoMap if there's none
+	version(ctx context.Context) (string, error)
+	packageLists(ctx context.Context) ([]object, error) // Trivy Operator's. errNotRead if they aren't asked for
+}
+
+var (
+	errNoKind  = errors.New("the cluster doesn't have that kind of object")
+	errNotRead = errors.New("the packages inside containers aren't read here yet, only which image each one runs")
+)
 
 // Cluster is what runs in a cluster: one inventory for each different container, one for each
 // kind of node and one for the control plane.
@@ -108,48 +123,61 @@ func (c Clusters) Read(ctx context.Context, kubeContext string) (Cluster, error)
 	if kubeContext == "" || strings.HasPrefix(kubeContext, "-") {
 		return Cluster{}, fmt.Errorf("%q isn't a kubeconfig context", kubeContext)
 	}
-	out := Cluster{Name: kubeContext}
-	core, err := c.list(ctx, kubeContext, coreKinds)
+	return readCluster(ctx, kubectl{c, kubeContext}, kubeContext, reach(c.Lookup))
+}
+
+func readCluster(ctx context.Context, k kube, name string, who func(context.Context, string) origin) (Cluster, error) {
+	out := Cluster{Name: name}
+	core, err := k.list(ctx, coreKinds)
 	if err != nil {
 		return Cluster{}, err
 	}
 	var routes []object
 	for _, kind := range routeKinds {
-		found, err := c.list(ctx, kubeContext, kind)
+		found, err := k.list(ctx, kind)
 		if err != nil {
 			out.missing(kind, err)
 			continue
 		}
 		routes = append(routes, found...)
 	}
-	reports, err := c.list(ctx, kubeContext, reportsKind)
-	if err != nil {
+	reports, err := k.packageLists(ctx)
+	unread := errors.Is(err, errNotRead)
+	if unread {
+		out.Gaps = append(out.Gaps, err.Error())
+	} else if err != nil {
 		out.Gaps = append(out.Gaps, "Trivy Operator's package lists couldn't be read, so packages in images aren't known: "+err.Error())
 	}
-	var version struct{ ServerVersion struct{ GitVersion string } }
-	if b, err := c.run(ctx, kubeContext, "version", "--output=json"); err != nil {
+	version, err := k.version(ctx)
+	if err != nil {
 		out.Gaps = append(out.Gaps, "the control plane's version couldn't be read")
-	} else if err := json.Unmarshal(b, &version); err != nil {
-		return Cluster{}, fmt.Errorf("%s: kubectl version: %w", kubeContext, err)
 	}
-	var seen asked
-	if err := out.build(core, routes, reports, version.ServerVersion.GitVersion, func(hosts map[string][]string) map[string]origin { return c.origins(ctx, hosts) },
-		func(p pod, k container) ([]string, error) { return c.settingsOf(ctx, kubeContext, p, k, &seen) }); err != nil {
-		return Cluster{}, fmt.Errorf("%s: %w", kubeContext, err)
+	seen := asked{kube: k}
+	if err := out.build(core, routes, reports, version, unread, func(hosts map[string][]string) map[string]origin { return origins(ctx, hosts, who) },
+		func(p pod, k container) ([]string, error) { return settingsOf(ctx, p, k, &seen) }); err != nil {
+		return Cluster{}, fmt.Errorf("%s: %w", name, err)
 	}
 	return out, nil
 }
 
 // missing notes a kind that couldn't be read, unless the cluster just doesn't have it.
 func (c *Cluster) missing(kind string, err error) {
-	if !strings.Contains(err.Error(), "the server doesn't have a resource type") {
+	if !errors.Is(err, errNoKind) {
 		c.Gaps = append(c.Gaps, kind+" couldn't be read, so who can reach a system may be wrong: "+err.Error())
 	}
 }
 
-func (c Clusters) list(ctx context.Context, kubeContext, kinds string) ([]object, error) {
-	b, err := c.run(ctx, kubeContext, "get", kinds, "--all-namespaces", "--output=json")
-	if err != nil {
+// kubectl reads the cluster that one kubeconfig context names.
+type kubectl struct {
+	Clusters
+	context string
+}
+
+func (k kubectl) list(ctx context.Context, kinds string) ([]object, error) {
+	b, err := k.run(ctx, "get", kinds, "--all-namespaces", "--output=json")
+	if err != nil && strings.Contains(err.Error(), "the server doesn't have a resource type") {
+		return nil, errNoKind
+	} else if err != nil {
 		return nil, err
 	}
 	var l struct{ Items []object }
@@ -159,12 +187,36 @@ func (c Clusters) list(ctx context.Context, kubeContext, kinds string) ([]object
 	return l.Items, nil
 }
 
-func (c Clusters) run(ctx context.Context, kubeContext string, args ...string) ([]byte, error) {
-	command := c.Command
+func (k kubectl) packageLists(ctx context.Context) ([]object, error) { return k.list(ctx, reportsKind) }
+
+func (k kubectl) configMap(ctx context.Context, namespace, name string) (map[string]string, error) {
+	b, err := k.run(ctx, "get", "configmap", name, "--namespace", namespace, "--output=json")
+	if err != nil && strings.Contains(err.Error(), "NotFound") {
+		return nil, errNoMap
+	} else if err != nil {
+		return nil, err
+	}
+	var m struct{ Data map[string]string }
+	err = json.Unmarshal(b, &m)
+	return m.Data, err
+}
+
+func (k kubectl) version(ctx context.Context) (string, error) {
+	b, err := k.run(ctx, "version", "--output=json")
+	if err != nil {
+		return "", err
+	}
+	var v struct{ ServerVersion struct{ GitVersion string } }
+	err = json.Unmarshal(b, &v)
+	return v.ServerVersion.GitVersion, err
+}
+
+func (k kubectl) run(ctx context.Context, args ...string) ([]byte, error) {
+	command := k.Command
 	if command == "" {
 		command = "kubectl"
 	}
-	cmd := exec.CommandContext(ctx, command, append([]string{"--context", kubeContext}, args...)...)
+	cmd := exec.CommandContext(ctx, command, append([]string{"--context", k.context}, args...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -173,7 +225,8 @@ func (c Clusters) run(ctx context.Context, kubeContext string, args ...string) (
 	return stdout.Bytes(), nil
 }
 
-func (c *Cluster) build(core, routes, reports []object, version string, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
+// build works out the systems. unread means that package lists weren't asked for at all.
+func (c *Cluster) build(core, routes, reports []object, version string, unread bool, origins func(map[string][]string) map[string]origin, settings func(pod, container) ([]string, error)) error {
 	var pods []pod
 	var services []service
 	var policies []policy
@@ -239,7 +292,7 @@ func (c *Cluster) build(core, routes, reports []object, version string, origins 
 				}
 			}
 			inv.OS, inv.Packages = report.os, append(slices.Clone(report.packages), itself(k.Image))
-			if !ok && len(reports) > 0 {
+			if !ok && (unread || len(reports) > 0) {
 				inv.Gaps = []string{"there's no package list for image " + k.Image}
 			}
 			inv.Context = p.context(k, inv, services, policies, to, at)
@@ -483,15 +536,28 @@ func whereFrom(routes []string, at map[string]origin) origin {
 	return out
 }
 
-// origins looks up where each route's names lead, from here. It asks the same DNS server that
-// opening the page would.
-func (c Clusters) origins(ctx context.Context, hosts map[string][]string) map[string]origin {
-	look := c.Lookup
+// reach says who can use a name, going by its addresses. Without a lookup it asks the same DNS
+// server that opening the page from here would.
+func reach(look Lookup) func(context.Context, string) origin {
 	if look == nil {
 		look = func(ctx context.Context, host string) ([]netip.Addr, error) {
 			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 		}
 	}
+	return func(ctx context.Context, host string) origin {
+		found, err := look(ctx, host)
+		switch {
+		case slices.ContainsFunc(found, isPublic):
+			return publicOrigin
+		case err != nil || len(found) == 0:
+			return unknownOrigin
+		}
+		return privateOrigin
+	}
+}
+
+// origins works out who can use each route from its names.
+func origins(ctx context.Context, hosts map[string][]string, who func(context.Context, string) origin) map[string]origin {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out := map[string]origin{}
@@ -507,12 +573,8 @@ func (c Clusters) origins(ctx context.Context, hosts map[string][]string) map[st
 				o = unknownOrigin
 			}
 			for _, n := range names {
-				found, err := look(ctx, n)
-				if o != publicOrigin && (err != nil || len(found) == 0) {
-					o = unknownOrigin
-				}
-				if slices.ContainsFunc(found, isPublic) {
-					o = publicOrigin
+				if at := who(ctx, n); at == publicOrigin || o == privateOrigin {
+					o = at
 				}
 			}
 			mu.Lock()

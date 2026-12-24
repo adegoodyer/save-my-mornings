@@ -176,9 +176,14 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collecto
 	var in struct {
 		Machine, Version string
 		Docker           *Containers // only with --docker
+		Cluster          *Containers // instead of a machine, with --cluster
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxReport)).Decode(&in); err != nil {
 		reply(w, http.StatusBadRequest, map[string]string{"error": "send what the machine script printed, of at most 16 MB"})
+		return
+	}
+	if in.Cluster != nil {
+		s.clusterReport(w, r, c, in.Version, in.Machine != "" || in.Docker != nil, *in.Cluster)
 		return
 	}
 	if _, err := collect.ParseMachine(c.Name, in.Machine); err != nil {
@@ -199,6 +204,38 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, c store.Collecto
 		return
 	}
 	s.Log.Info("a collector reported", "name", c.Name, "version", in.Version)
+	reply(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// clusterReport keeps what a cluster's collector found. A report with nothing in it is refused, as
+// everything that was open in the cluster would be closed as gone.
+func (s *Server) clusterReport(w http.ResponseWriter, r *http.Request, c store.Collector, version string, more bool, found Containers) {
+	names := map[string]bool{}
+	for _, i := range found.Containers {
+		names[i.Name] = true
+	}
+	why := ""
+	switch {
+	case more:
+		why = "a report is about a machine or a cluster, not both"
+	case len(found.Containers) == 0:
+		why = "the cluster's report has nothing in it"
+	case names[""]:
+		why = "something in the cluster's report has no name"
+	}
+	if why != "" {
+		reply(w, http.StatusBadRequest, map[string]string{"error": why})
+		return
+	}
+	b, err := json.Marshal(found)
+	if err == nil {
+		err = s.Store.Report(r.Context(), store.Report{Collector: c.Name, At: s.Now(), Version: version, Kind: store.KindCluster, Containers: string(b)})
+	}
+	if err != nil {
+		reply(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.Log.Info("a collector reported", "name", c.Name, "version", version, "systems", len(found.Containers))
 	reply(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

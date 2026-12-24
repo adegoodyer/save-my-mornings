@@ -138,7 +138,7 @@ func TestWhereRoutesComeFrom(t *testing.T) {
 		"public": {[]string{"www.example.com"}, publicOrigin}, "public by one address": {[]string{"both.example.com"}, publicOrigin}, "public by one name": {[]string{"home.example.com", "www.example.com", "gone.example.com"}, publicOrigin},
 		"no such name": {[]string{"gone.example.com"}, unknownOrigin}, "one of them unknown": {[]string{"gone.example.com", "home.example.com"}, unknownOrigin}, "no address": {[]string{"empty.example.com"}, unknownOrigin}, "any name at all": {nil, unknownOrigin},
 	} {
-		if got := c.origins(t.Context(), map[string][]string{"r": tt.hosts})["r"]; got != tt.want {
+		if got := origins(t.Context(), map[string][]string{"r": tt.hosts}, reach(c.Lookup))["r"]; got != tt.want {
 			t.Errorf("%s: got %d, want %d", name, got, tt.want)
 		}
 	}

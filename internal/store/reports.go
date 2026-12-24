@@ -14,16 +14,17 @@ type Report struct {
 	At        time.Time
 	Version   string // of the collector
 	Machine   string
-	Kind      string // KindMachine or KindUpload
+	Kind      string // KindMachine, KindUpload or KindCluster
 	// Containers is what the collector found in the machine's containers with --docker, as JSON.
-	// Empty when it wasn't asked to look
+	// Empty when it wasn't asked to look. For a cluster, everything it found
 	Containers string
 }
 
 // The kinds of report.
 const (
 	KindMachine = "machine"
-	KindUpload  = "upload" // a CycloneDX package list
+	KindUpload  = "upload"  // a CycloneDX package list
+	KindCluster = "cluster" // a Kubernetes cluster, with its systems in Containers
 )
 
 // Report keeps a collector's latest report in place of the one before.

@@ -25,6 +25,8 @@ type collecting struct {
 	// snapshot reads the machine: the machine script, unless a test says otherwise
 	snapshot func(context.Context) (string, error)
 	docker   *collect.Docker // the containers too, with --docker
+	// cluster reads the cluster it runs in instead of a machine, with --cluster
+	cluster func(context.Context) (collect.Cluster, error)
 
 	every, look, retry time.Duration // tests make them short
 	wait               string        // how long the server holds a request for questions
@@ -67,6 +69,29 @@ func fingerprintUnder(root string) string {
 	return b.String()
 }
 
+// prepare gives something that changes when there's news, with the report to send then.
+func (c *collecting) prepare(ctx context.Context) (news string, report func(context.Context) error, err error) {
+	if c.cluster == nil {
+		news = fingerprint()
+		if c.docker != nil {
+			news += c.docker.Fingerprint(ctx)
+		}
+		return news, c.report, nil
+	}
+	found, err := c.cluster(ctx)
+	if err != nil {
+		return "", nil, fmt.Errorf("the cluster: %w", err)
+	}
+	return found.Digest(), func(ctx context.Context) error {
+		body := map[string]any{"cluster": server.Containers{Containers: found.Systems, Gaps: found.Gaps}, "version": c.version}
+		if err := c.remote.do(ctx, http.MethodPost, "/collector/v1/report", body, nil); err != nil {
+			return err
+		}
+		c.say("reported this cluster to %s, with %d systems", c.remote.server, len(found.Systems))
+		return nil
+	}, nil
+}
+
 func (c *collecting) report(ctx context.Context) error {
 	read := c.snapshot
 	if read == nil {
@@ -104,7 +129,9 @@ func (c *collecting) answer(ctx context.Context, wait string) error {
 	}
 	for _, q := range got.Questions {
 		body := map[string]any{}
-		if s, err := collect.ParseSetting(q.Setting); err != nil {
+		if c.cluster != nil {
+			body["error"] = "a cluster's collector doesn't look inside containers"
+		} else if s, err := collect.ParseSetting(q.Setting); err != nil {
 			body["error"] = err.Error()
 		} else if fact, err := c.machine.Setting(ctx, "", s); err != nil {
 			body["error"] = err.Error()
@@ -123,7 +150,11 @@ func (c *collecting) answer(ctx context.Context, wait string) error {
 }
 
 func (c *collecting) once(ctx context.Context) error {
-	if err := c.report(ctx); err != nil {
+	_, report, err := c.prepare(ctx)
+	if err != nil {
+		return err
+	}
+	if err := report(ctx); err != nil {
 		return err
 	}
 	return c.answer(ctx, "0s")
@@ -153,19 +184,18 @@ func (c *collecting) run(ctx context.Context) error {
 	tick := time.NewTicker(look)
 	defer tick.Stop()
 	for {
-		fp := fingerprint()
-		if c.docker != nil {
-			fp += c.docker.Fingerprint(ctx)
+		news, report, err := c.prepare(ctx)
+		if err == nil && (news != seen || time.Since(last) >= every) {
+			if err = report(ctx); err == nil {
+				seen, last = news, time.Now()
+			}
 		}
-		if fp != seen || time.Since(last) >= every {
-			err := c.report(ctx)
+		if err != nil {
 			switch {
 			case refused(err):
 				return err
-			case err != nil && ctx.Err() == nil:
+			case ctx.Err() == nil:
 				c.say("couldn't report, so trying again in %s: %v", look, err)
-			case err == nil:
-				seen, last = fp, time.Now()
 			}
 		}
 		select {

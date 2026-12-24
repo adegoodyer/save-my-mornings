@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -276,6 +277,89 @@ func TestACollectorRefusesWhatIsntOnItsList(t *testing.T) {
 		// an answer with an error has no fact in it, so nothing was read
 		if _, refusal, _ := strings.Cut(got, ":"); refusal == "" {
 			t.Errorf("%q was answered rather than refused", asks[i])
+		}
+	}
+}
+
+// With --cluster it reports when something in the cluster changes and answers no questions.
+func TestAClusterIsReportedWhenItChanges(t *testing.T) {
+	f := &fakeServer{questions: []store.Question{{ID: 1, Setting: "nginx listen"}}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	var mu sync.Mutex
+	now, failing, reads := collect.Cluster{Systems: []collect.Inventory{{Name: "shop/web, container web"}}}, false, 0
+	c := &collecting{
+		remote: remote{server: srv.URL, token: "k", client: srv.Client()}, say: func(string, ...any) {}, wait: "0s", look: 5 * time.Millisecond, retry: time.Millisecond,
+		cluster: func(context.Context) (collect.Cluster, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			reads++
+			if failing {
+				return collect.Cluster{}, errors.New("no answer")
+			}
+			out := now
+			out.Systems = append([]collect.Inventory{}, now.Systems...)
+			out.Systems[0].Collected = time.Now()
+			return out, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- c.run(ctx) }()
+	reports := func() int { f.mu.Lock(); defer f.mu.Unlock(); return f.reports }
+	more := func(n int) { // waits until it has looked n more times
+		mu.Lock()
+		to := reads + n
+		mu.Unlock()
+		for range 2000 {
+			mu.Lock()
+			there := reads >= to
+			mu.Unlock()
+			if there {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatal("it stopped looking")
+	}
+	more(5)
+	if n := reports(); n != 1 {
+		t.Errorf("%d reports of a cluster that didn't change", n)
+	}
+	mu.Lock()
+	failing = true
+	mu.Unlock()
+	more(3)
+	if n := reports(); n != 1 {
+		t.Errorf("%d reports, though the cluster couldn't be read", n)
+	}
+	mu.Lock()
+	failing = false
+	now.Systems = append(now.Systems, collect.Inventory{Name: "shop/db, container db"})
+	mu.Unlock()
+	more(4)
+	cancel()
+	must(t, <-done)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.reports != 2 || !strings.Contains(string(f.report), "shop/db") || strings.Contains(string(f.report), `"machine"`) {
+		t.Errorf("%d reports, the last: %s", f.reports, f.report)
+	}
+	if len(f.answered) != 1 || !strings.Contains(f.answered[0], "doesn't look inside containers") {
+		t.Errorf("answers: %q", f.answered)
+	}
+}
+
+func TestClusterOptions(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "collector.json")
+	must(t, os.WriteFile(file, []byte(`{"server":"https://smm.example.com","name":"lab","key":"k"}`), 0o600))
+	t.Setenv("SMM_COLLECTOR_FILE", file)
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	for want, args := range map[string][]string{
+		"one collector for each": {"--docker", "--cluster"}, "only goes with --cluster": {"--dns", "192.0.2.53"}, "isn't a pod": {"--cluster"},
+	} {
+		if code, _, errs := typed(t, noon, append([]string{"collector", "run", "--once"}, args...)...); code != ExitError || !strings.Contains(errs, want) {
+			t.Errorf("%q: exit %d, %s", args, code, errs)
 		}
 	}
 }

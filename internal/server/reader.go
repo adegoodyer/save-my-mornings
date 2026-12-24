@@ -48,6 +48,9 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 	if age := r.Now().Sub(rep.At); age > cmpOr(r.Stale, 72*time.Hour) {
 		return nil, nil, fmt.Errorf("%s's collector last reported on %s, which is too long ago to go by", s.Name, rep.At.Format("2 January at 15:04 MST"))
 	}
+	if rep.Kind == store.KindCluster {
+		return inside(s, rep, nil, nil)
+	}
 	m, err := collect.ParseMachine(s.Name, rep.Machine)
 	if err != nil {
 		return nil, nil, err
@@ -56,19 +59,25 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 	found := []triage.Found{{From: s, Inventory: m.Inventory, Machine: &m}}
 	gaps := m.Gaps
 	if rep.Containers != "" {
-		var cs Containers
-		if err := json.Unmarshal([]byte(rep.Containers), &cs); err != nil {
-			return nil, nil, fmt.Errorf("%s's containers: %w", s.Name, err)
-		}
 		// they're covered now, so the machine's gap about running containers doesn't apply
 		gaps = slices.DeleteFunc(slices.Clone(gaps), func(g string) bool { return strings.Contains(g, "which aren't covered") })
-		for _, c := range cs.Containers {
-			c.Name = s.Name + ": " + c.Name // as a cluster's containers are named
-			found = append(found, triage.Found{From: s, Inventory: c})
-		}
-		for _, g := range cs.Gaps {
-			gaps = append(gaps, s.Name+": "+g)
-		}
+		return inside(s, rep, found, gaps)
+	}
+	return found, gaps, nil
+}
+
+// inside adds the containers in a machine's report. For a cluster, that's everything it found.
+func inside(s config.System, rep store.Report, found []triage.Found, gaps []string) ([]triage.Found, []string, error) {
+	var cs Containers
+	if err := json.Unmarshal([]byte(rep.Containers), &cs); err != nil {
+		return nil, nil, fmt.Errorf("%s's containers: %w", s.Name, err)
+	}
+	for _, c := range cs.Containers {
+		c.Name = s.Name + ": " + c.Name // as smm check names them
+		found = append(found, triage.Found{From: s, Inventory: c})
+	}
+	for _, g := range cs.Gaps {
+		gaps = append(gaps, s.Name+": "+g)
 	}
 	return found, gaps, nil
 }
@@ -77,6 +86,8 @@ func (r Reader) Read(ctx context.Context, s config.System) ([]triage.Found, []st
 func (r Reader) Setting(ctx context.Context, s config.System, what collect.Setting) (assess.Fact, error) {
 	if rep, err := r.Store.LatestReport(ctx, s.Collector); err == nil && rep.Kind == store.KindUpload {
 		return assess.Fact{}, fmt.Errorf("%s is an uploaded package list, so there's no machine to read %s's settings on", s.Name, what.Program)
+	} else if err == nil && rep.Kind == store.KindCluster {
+		return assess.Fact{}, fmt.Errorf("%s is a cluster and its collector doesn't look inside containers, so %s's settings weren't seen", s.Name, what.Program)
 	}
 	id, err := r.Store.Ask(ctx, s.Collector, what.Program+" "+what.Name, r.Now())
 	if err != nil {
