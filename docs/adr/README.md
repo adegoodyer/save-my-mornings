@@ -45,5 +45,6 @@ The table lists every record, in the order the decisions were made:
 | [0033 - A cluster's collector asks the Kubernetes API itself and sends only facts](0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) | accepted (2026-12-24) | `kubectl` needs too much memory, raw objects can hold passwords and a collector should need as little access as possible |
 | [0034 - Say when a cluster has routes that smm can't read](0034-say-when-a-cluster-has-routes-that-cant-be-read.md) | accepted (2026-12-24) | a system that's public through an unknown kind of route would otherwise be taken for a private one |
 | [0035 - Scan every image a cluster runs, in a container beside the collector](0035-scan-every-image-a-cluster-runs.md) | accepted (2026-12-24) | a plain cluster has no package lists, while reading an image takes far more memory than a collector should have |
+| [0036 - Read a node's kernel without extra rights and through the cluster's collector](0036-read-a-nodes-kernel-without-extra-rights.md) | accepted (2026-12-24) | one read-only folder settles most questions about a kernel, while nodes come and go too often to have keys of their own |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

@@ -771,7 +771,7 @@ var checkName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]{0,60}$`)
 // CanLook gives the setting that would settle a verdict, when smm is able to read it.
 func (v Verdict) CanLook() (collect.Setting, bool) {
 	name, ok := strings.CutPrefix(v.Check, "setting ")
-	if !ok || v.group == nil || v.group.systems[0].Machine == nil || v.group.checked[v.Check] || v.group.hasRead(v.Check) {
+	if !ok || v.group == nil || !v.group.systems[0].Machine.HasSettings() || v.group.checked[v.Check] || v.group.hasRead(v.Check) {
 		return collect.Setting{}, false
 	}
 	s, err := collect.ParseSetting(name)

@@ -170,6 +170,8 @@ type Containers struct {
 	// Images are the packages of the images that a cluster's containers run, by the key each
 	// container has. Many run the same one, so they're only sent once
 	Images map[string]collect.Image `json:"images,omitempty"`
+	// Kernels are what a cluster's nodes have in theirs, by the name of the system
+	Kernels map[string]string `json:"kernels,omitempty"`
 }
 
 // MaxReport is the most a collector may send about its machine. A busy server with thousands

@@ -42,7 +42,13 @@ type Machine struct {
 	cpu       map[string]bool
 	processes map[string]bool
 	listening []string
+	node      bool            // a cluster's nodes, of which only the kernel and the processor were read
+	partial   bool            // some of those nodes weren't read
+	cpuSome   map[string]bool // features that only some of those nodes have
 }
+
+// HasSettings reports whether its programs' settings can be read.
+func (m *Machine) HasSettings() bool { return m != nil && !m.node }
 
 // Local reads the machine it runs on.
 func (m Machines) Local(ctx context.Context) (Machine, error) {
@@ -115,7 +121,7 @@ var oldKernel = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?|kernel-core$|
 // kernelParts come from the kernel's source, but aren't the kernel.
 var kernelParts = regexp.MustCompile(`^(linux-(headers|tools|modules|libc-dev|buildinfo|cloud-tools|doc|source)|kernel-(headers|devel|tools|modules|doc|srpm))`)
 
-func parseMachine(name, out string) (Machine, error) {
+func sectionsOf(out string) map[string][]string {
 	sections := map[string][]string{}
 	section := ""
 	for line := range strings.Lines(out) {
@@ -127,6 +133,11 @@ func parseMachine(name, out string) (Machine, error) {
 			sections[section] = append(sections[section], line)
 		}
 	}
+	return sections
+}
+
+func parseMachine(name, out string) (Machine, error) {
+	sections := sectionsOf(out)
 	if sections["end"] == nil {
 		return Machine{}, fmt.Errorf("%s: the answer was cut short", name)
 	}
@@ -136,6 +147,7 @@ func parseMachine(name, out string) (Machine, error) {
 	}
 
 	m := Machine{Inventory: Inventory{Name: name, Collected: time.Now(), OS: osName(sections["os"])}, kernel: k[1], arch: k[2]}
+	m.node, m.partial, m.cpuSome = sections["node"] != nil, sections["partial"] != nil, set(sections["cpusome"])
 	m.loaded, m.processes = set(sections["loaded"]), set(sections["processes"])
 	m.builtin, m.loadable = modules(sections["builtin"]), modules(sections["loadable"])
 	m.blocked = map[string]string{}
@@ -299,6 +311,14 @@ func moduleAt(p string) string {
 
 // The fixed checks. Each answers one question about the machine, as a fact.
 
+// butSome keeps a fact about some nodes from being taken for one about all of them.
+func (m Machine) butSome() string {
+	if m.partial {
+		return " (on the nodes that were read, which isn't all of them)"
+	}
+	return ""
+}
+
 // Module says whether a kernel module is loaded, or could be.
 func (m Machine) Module(name string) assess.Fact {
 	n := module(name)
@@ -322,7 +342,7 @@ func (m Machine) Module(name string) assess.Fact {
 	default:
 		text = "is not loaded and this kernel doesn't have it"
 	}
-	return assess.Fact{Kind: "module", Text: "kernel module " + n + " " + text}
+	return assess.Fact{Kind: "module", Text: "kernel module " + n + " " + text + m.butSome()}
 }
 
 // CPUFeature says whether the processor has a feature, by its name in /proc/cpuinfo.
@@ -333,8 +353,10 @@ func (m Machine) CPUFeature(name string) assess.Fact {
 		text = "isn't known: the CPU's features couldn't be read"
 	case m.cpu[strings.ToLower(name)]:
 		text = "is present"
+	case m.cpuSome[strings.ToLower(name)]:
+		text = "is present on some of the nodes"
 	}
-	return assess.Fact{Kind: "cpu", Text: fmt.Sprintf("%s CPU feature %s %s", m.arch, strings.ToLower(name), text)}
+	return assess.Fact{Kind: "cpu", Text: fmt.Sprintf("%s CPU feature %s %s", m.arch, strings.ToLower(name), text) + m.butSome()}
 }
 
 // Process says whether a program is running, by name. Linux cuts names to 15 characters.
@@ -344,7 +366,10 @@ func (m Machine) Process(name string) assess.Fact {
 		short = short[:15]
 	}
 	text := "is not running"
-	if m.processes[short] {
+	switch {
+	case m.node:
+		text = "may be running on the nodes: their programs aren't read"
+	case m.processes[short]:
 		text = "is running"
 	}
 	return assess.Fact{Kind: "process", Text: name + " " + text}
@@ -352,6 +377,9 @@ func (m Machine) Process(name string) assess.Fact {
 
 // Port says where the machine listens on a port.
 func (m Machine) Port(port int) assess.Fact {
+	if m.node {
+		return assess.Fact{Kind: "exposure", Text: fmt.Sprintf("whether the nodes listen on port %d isn't known", port)}
+	}
 	var on []string
 	for _, l := range m.listening {
 		addr, _, _ := strings.Cut(l, "/")

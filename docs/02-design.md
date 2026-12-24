@@ -528,7 +528,9 @@ A collector can report the containers on its machine with `--docker`, added on 2
 
 The first part of a collector for Kubernetes clusters was built on 2026-12-24. With `--cluster`, a collector running inside a cluster reports the cluster instead of a machine: which image each container runs, how it can be reached and the [settings of a few well-known programs](#settings-of-programs-in-a-cluster). It reads them from the Kubernetes API with its own identity and works the facts out with the same code as `smm check`, as [ADR 0033](adr/0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) explains.
 
-The packages inside those containers were added on the same day. A second container beside the collector, `smm collector scanner`, fetches each running image from its registry and reads it with Syft, one at a time and with a memory limit of its own. If the cluster has Trivy Operator, its lists are used first to save that work. Each image is read once and its packages are sent once, however many containers run it, as [ADR 0035](adr/0035-scan-every-image-a-cluster-runs.md) explains. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) has the collector for each node next, followed by the Helm chart that installs both.
+The packages inside those containers were added on the same day. A second container beside the collector, `smm collector scanner`, fetches each running image from its registry and reads it with Syft, one at a time and with a memory limit of its own. If the cluster has Trivy Operator, its lists are used first to save that work. Each image is read once and its packages are sent once, however many containers run it, as [ADR 0035](adr/0035-scan-every-image-a-cluster-runs.md) explains.
+
+The collector for each node, one of the machines that a cluster is made of, came on the same day too. `smm collector node` reads the kernel's version, its modules and the processor's features as an ordinary user, with the node's `/lib/modules` folder mounted read-only. It tells the cluster's collector, which asks Kubernetes which node it's on and adds the kernel to its own report, as [ADR 0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) explains. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) has the Helm chart that installs both collectors next.
 
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
@@ -553,12 +555,12 @@ A collector is a small program that runs on or beside a system and reports what 
 | a server or virtual machine | one collector, as a package or a container | its own user account, without administrator rights |
 | a machine running Docker | the same, with `--docker` | administrator rights, which is why it's off by default |
 | a Kubernetes cluster | one collector for the cluster | to read what's running and its settings, but never Secrets |
-| the nodes of a cluster | one collector on each node | none beyond an ordinary container's |
+| the nodes of a cluster | one collector on each node | an ordinary container's, plus the node's `/lib/modules` folder read-only. That mount can be left out |
 | anything else | no collector. You send a list of packages with `smm upload` | none |
 
 To add one, you run `smm server invite monitor` to get a code that works once, within an hour, such as `smm-K7QX-M2PF-9TRB-W4HJ`. Running `smm collector join <server> <code>` on the machine then gets a key that identifies the collector from then on. The collector keeps its key in a file that only its own user can read. The server only keeps a hash of it, so a copy of the server's database can't be used to pretend to be a collector. Joining is the one request that needs neither the server's token nor a key, so the server limits how often each address and everybody together can try. `smm server collectors` shows when each collector was last heard from and `smm server remove <name>` takes a collector's key away at once, while keeping its history. This much was built on 2026-12-22, along with `smm collector check`, which shows that a collector's key works. Reporting followed the same day, as [What Exists So Far](#what-exists-so-far) describes.
 
-Cluster nodes come and go by themselves, so their collectors will use the identity that Kubernetes already gives them. If a collector is silent for a day, you'll be told.
+Cluster nodes come and go by themselves, so their collectors have no keys. They report to the cluster's collector, which asks Kubernetes who each one is. If a collector is silent for a day, you'll be told.
 
 If the server needs one more detail, a collector can answer it with one of the [fixed checks](#fixed-checks). That list is built into the collector, so even somebody who took over the server couldn't use it to run commands on your systems.
 
@@ -654,3 +656,4 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Unlikely | set aside what a fact points away from, without calling it safe | [0019](adr/0019-set-aside-what-probably-does-not-affect-you.md) |
 | GitHub advisories | follow the projects you approve | [0020](adr/0020-follow-the-advisories-of-github-projects-you-approve.md) |
 | Cluster settings | read a few named settings of well-known programs | [0021](adr/0021-read-a-few-settings-from-clusters.md) |
+| Cluster nodes | an ordinary pod on each node with one read-only folder, reporting through the cluster's collector | [0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) |

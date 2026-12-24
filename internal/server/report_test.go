@@ -473,6 +473,23 @@ func TestAClustersReport(t *testing.T) {
 			t.Errorf("%s has %s, gaps %q", found[i].Name, got, found[i].Gaps)
 		}
 	}
+	// what the nodes' collectors read makes a machine of them, but one without settings
+	nodes := collect.Inventory{Name: "nodes, Example OS, amd64", Kernel: &collect.Kernel{Version: "6.18.65"}}
+	broken := collect.Inventory{Name: "nodes, Other OS, amd64", Kernel: &collect.Kernel{Version: "6"}}
+	kernels := map[string]string{nodes.Name: "@@node\n@@kernel\nLinux\n6.18.65\nx86_64\n@@loaded\ntls\n@@loadable\nkernel/net/tls/tls.ko\n@@end\n", broken.Name: "half of"}
+	if code, out := send(map[string]any{"cluster": Containers{Containers: []collect.Inventory{web, nodes, broken}, Kernels: kernels}}); code != http.StatusOK {
+		t.Fatalf("with nodes: %d, %s", code, out)
+	}
+	found, _, err = rd.Read(t.Context(), sys)
+	if err != nil || len(found) != 3 {
+		t.Fatalf("%d found, %v", len(found), err)
+	}
+	if m := found[1].Machine; found[0].Machine != nil || m == nil || m.HasSettings() || len(found[1].Kernel.Modules) != 1 || !strings.Contains(m.Module("tls").Text, "is loaded") {
+		t.Errorf("nodes: %+v", found[1])
+	}
+	if found[2].Machine != nil || found[2].Kernel.Version != "6" || !strings.Contains(strings.Join(found[2].Gaps, " "), "couldn't be used") {
+		t.Errorf("nodes whose reading is broken: %+v", found[2])
+	}
 	clock = clock.Add(73 * time.Hour)
 	if _, _, err := rd.Read(t.Context(), sys); err == nil || !strings.Contains(err.Error(), "too long ago") {
 		t.Errorf("an old report: %v", err)

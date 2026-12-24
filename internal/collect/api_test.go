@@ -145,7 +145,8 @@ func TestTheAPIReadsWhatKubectlDoes(t *testing.T) {
 		t.Fatalf("%d systems, not %d", len(got.Systems), len(want.Systems))
 	}
 	for _, w := range want.Systems {
-		g := system(t, got, w.Name)
+		g := system(t, got, nodeName(w.Name))
+		w.Name = g.Name
 		if strings.Contains(w.Name, ", container ") {
 			if len(g.Gaps) != 1 || !strings.Contains(g.Gaps[0], "there's no package list") {
 				t.Errorf("%s: its packages weren't read but its gaps are %q", w.Name, g.Gaps)

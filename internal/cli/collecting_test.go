@@ -425,7 +425,7 @@ func TestClusterOptions(t *testing.T) {
 	t.Setenv("SMM_COLLECTOR_FILE", file)
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	for want, args := range map[string][]string{
-		"one collector for each": {"--docker", "--cluster"}, "--dns only goes with": {"--dns", "192.0.2.53"}, "--scanner only goes with": {"--scanner", "http://127.0.0.1:1"}, "isn't a scanner's address": {"--cluster", "--scanner", "127.0.0.1:1"}, "isn't a pod": {"--cluster"},
+		"one collector for each": {"--docker", "--cluster"}, "--nodes only goes with": {"--nodes", "smm-node"}, "doesn't go with --once": {"--cluster", "--once", "--nodes", "smm-node"}, "--dns only goes with": {"--dns", "192.0.2.53"}, "--scanner only goes with": {"--scanner", "http://127.0.0.1:1"}, "isn't a scanner's address": {"--cluster", "--scanner", "127.0.0.1:1"}, "isn't a pod": {"--cluster"},
 	} {
 		if code, _, errs := typed(t, noon, append([]string{"collector", "run", "--once"}, args...)...); code != ExitError || !strings.Contains(errs, want) {
 			t.Errorf("%q: exit %d, %s", args, code, errs)

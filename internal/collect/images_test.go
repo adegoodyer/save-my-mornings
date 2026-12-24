@@ -54,7 +54,8 @@ func TestTheAPIReadsTrivysLists(t *testing.T) {
 		t.Fatal("no image has packages")
 	}
 	for _, w := range want.Systems {
-		g := system(t, unpacked(t, a, got), w.Name)
+		g := system(t, unpacked(t, a, got), nodeName(w.Name))
+		w.Name = g.Name
 		g.Collected = w.Collected
 		if !reflect.DeepEqual(g, w) {
 			t.Errorf("%s:\n got %+v\nwant %+v", w.Name, g, w)

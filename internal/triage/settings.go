@@ -63,7 +63,7 @@ func (e Engine) settle(ctx context.Context, v Verdict, exploit assess.Exploit, f
 	facts, errs := make([]assess.Fact, len(g.systems)), make([]error, len(g.systems))
 	var wg sync.WaitGroup
 	for i, s := range g.systems {
-		if s.Machine != nil {
+		if s.Machine.HasSettings() {
 			wg.Go(func() { facts[i], errs[i] = e.Settings.read(ctx, e.Reader, s.From, what) })
 		}
 	}
@@ -73,7 +73,7 @@ func (e Engine) settle(ctx context.Context, v Verdict, exploit assess.Exploit, f
 	var order []Read
 	for i, s := range g.systems {
 		r := Read{Check: v.Check, Found: facts[i].Text}
-		if s.Machine == nil {
+		if !s.Machine.HasSettings() {
 			r = Read{}
 		} else if errs[i] != nil {
 			r = Read{Check: v.Check, Error: errs[i].Error()}
@@ -153,7 +153,7 @@ func (k *checking) reread(ctx context.Context, already map[string]bool) []candid
 	each(slices.Sorted(maps.Keys(bySource)), 8, func(source string) {
 		for _, v := range bySource[source] {
 			i, there := at[v.System]
-			if !there || k.found[i].Machine == nil || !k.settingChanged(ctx, k.found[i], v) {
+			if !there || !k.found[i].Machine.HasSettings() || !k.settingChanged(ctx, k.found[i], v) {
 				continue
 			}
 			mu.Lock()
