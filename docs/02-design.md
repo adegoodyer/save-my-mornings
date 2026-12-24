@@ -555,9 +555,9 @@ The server sends its alerts to Slack, based on the same [urgency](#alerts):
 - You won't be told twice, unless something becomes more urgent or a fix comes out for something that had none. A muted one isn't sent at all.
 - The first time alerts are turned on, what's already open goes in one summary rather than a message for each, so that turning them on doesn't flood the channel. If the last check couldn't read everything it needs, that first message says so instead of saying that nothing needs you.
 
-Each message ends with the command that shows more detail, such as `smm explain CVE-2026-1234`. Messages go through a Slack incoming webhook, which is an address that Slack gives you for posting to one channel. It needs no Slack app or bot, because nothing here needs more than posting. The server keeps a record of what it has sent about each CVE on each system, with its urgency and whether there was a fix, so that it can tell what's new. If a message can't be sent, it's tried again a few minutes later.
+For each piece of software, a message shows the CVEs, the systems, why it matters and the fix. It ends with the command that shows more detail, such as `smm explain CVE-2026-1234`. Messages go through a Slack incoming webhook, which is an address that Slack gives you for posting to one channel. It needs no Slack app or bot, because nothing here needs more than posting. The server keeps a record of what it has sent about each CVE on each system, with its urgency and whether there was a fix, so that it can tell what's new. If a message can't be sent, it's tried again a few minutes later.
 
-The text of an alert comes partly from advisories and collectors, which strangers could have written. Slack reads formatting in the text it shows in a notification, where `<!channel>` would wake everybody and `<https://…|text>` would hide a link. So that part is escaped. The rest of the message is sent as plain text that Slack shows exactly as written.
+The text of an alert comes partly from advisories and collectors, which strangers could have written. Slack reads formatting in the text it shows in a notification, where `<!channel>` would wake everybody and `<https://…|text>` would hide a link. So that part is escaped. The rest is sent as rich text, where bold and links are set separately from the words, so Slack shows outside text exactly as written. A CVE number links to its public page, but only when it has the exact shape of one ([ADR 0031](adr/0031-lay-slack-messages-out-with-rich-text.md)).
 
 You're also told when `smm` itself needs attention, with what to do about it:
 
@@ -609,7 +609,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Verdicts | have "inconclusive" as a verdict and "not affected" needs proof | [0005](adr/0005-inconclusive-is-a-verdict-and-not-affected-needs-proof.md) |
 | Research | keep research apart from your systems | [0012](adr/0012-keep-research-apart-from-your-systems.md) |
 | Alerts | group vulnerabilities by software | [0013](adr/0013-group-alerts-by-software.md) |
-| Where alerts go | a Slack incoming webhook, with outside text sent as plain text | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) |
+| Where alerts go | a Slack incoming webhook, laid out with rich text so that outside text can't format anything | [0023](adr/0023-send-alerts-through-a-slack-incoming-webhook.md) and [0031](adr/0031-lay-slack-messages-out-with-rich-text.md) |
 | Reading from a server | a profile reads either from this machine or from one server, never both | [0024](adr/0024-a-profile-reads-either-from-this-machine-or-from-a-server.md) |
 | Uploads | a package list is sent with a key like a collector's, not the API token | [0025](adr/0025-uploads-use-a-key-like-a-collectors.md) |
 | The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
