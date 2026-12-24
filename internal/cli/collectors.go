@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -439,7 +440,8 @@ whenever the collector talks to the server, so the secret isn't copied anywhere.
 	}
 	join.Flags().StringArrayVar(&headers, "header", nil, "a header every request carries, as Name=file:/path or Name=env:VARIABLE")
 
-	var once, docker bool
+	var once, docker, cluster bool
+	var dns string
 	run := &cobra.Command{
 		Use:   "run",
 		Short: "Report what this machine runs and answer the server's questions, until stopped",
@@ -454,7 +456,11 @@ With --once it reports, answers anything waiting and stops, such as for a timer 
 
 With --docker or SMM_COLLECTOR_DOCKER=true it also reports what's in each running container,
 read through Docker's socket with Syft. Using that socket is as good as being an administrator,
-so it's off unless you turn it on and add the collector's user to the docker group.`,
+so it's off unless you turn it on and add the collector's user to the docker group.
+
+With --cluster or SMM_COLLECTOR_CLUSTER=true it reports the Kubernetes cluster it runs in instead of
+a machine: which images run, how they can be reached and a few settings of well-known programs. It
+never reads Secrets. It looks every 15 minutes and reports when something has changed.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, r, err := load(file, &http.Client{Timeout: 2 * time.Minute}) // a held request for questions lasts 50 seconds
@@ -462,8 +468,22 @@ so it's off unless you turn it on and add the collector's user to the docker gro
 				return err
 			}
 			c := &collecting{remote: r, version: app.Version, say: func(format string, a ...any) { fmt.Fprintf(app.Err, format+"\n", a...) }}
-			if docker || os.Getenv("SMM_COLLECTOR_DOCKER") == "true" {
+			docker = docker || os.Getenv("SMM_COLLECTOR_DOCKER") == "true"
+			cluster = cluster || os.Getenv("SMM_COLLECTOR_CLUSTER") == "true"
+			dns = cmp.Or(dns, os.Getenv("SMM_COLLECTOR_DNS"))
+			switch {
+			case docker && cluster:
+				return errors.New("--docker is for a machine and --cluster for a Kubernetes cluster, so use one collector for each")
+			case dns != "" && !cluster:
+				return errors.New("--dns only goes with --cluster")
+			case docker:
 				c.docker = &collect.Docker{}
+			case cluster:
+				api, err := collect.InCluster(dns)
+				if err != nil {
+					return err
+				}
+				c.cluster = api.Read
 			}
 			if once {
 				return c.once(cmd.Context())
@@ -473,6 +493,8 @@ so it's off unless you turn it on and add the collector's user to the docker gro
 	}
 	run.Flags().BoolVar(&once, "once", false, "report and answer once, then stop")
 	run.Flags().BoolVar(&docker, "docker", false, "also report the containers on this machine, through Docker's socket (default $SMM_COLLECTOR_DOCKER)")
+	run.Flags().BoolVar(&cluster, "cluster", false, "report the Kubernetes cluster this runs in instead of a machine (default $SMM_COLLECTOR_CLUSTER)")
+	run.Flags().StringVar(&dns, "dns", "", "with --cluster, the address of a DNS server outside it, to tell which names lead to it from the internet. It's sent the names of your routes (default $SMM_COLLECTOR_DNS)")
 	cmd.AddCommand(join, check, run)
 	return cmd
 }

@@ -55,14 +55,14 @@ var programs = []program{
 
 // settingsOf says what a container's program has on and off, if it's one that's known. A
 // problem is for the list of gaps.
-func (c Clusters) settingsOf(ctx context.Context, kubeContext string, p pod, k container, seen *asked) (facts []string, problem error) {
+func settingsOf(ctx context.Context, p pod, k container, seen *asked) (facts []string, problem error) {
 	base := path.Base(itself(k.Image).Name)
 	for _, known := range programs {
 		if !slices.Contains(known.images, base) {
 			continue
 		}
 		for _, s := range known.maps {
-			data, err := seen.configMap(ctx, c, kubeContext, p.Namespace, s.name)
+			data, err := seen.configMap(ctx, p.Namespace, s.name)
 			if errors.Is(err, errNoMap) && s.required {
 				return nil, nil
 			} else if err != nil && !errors.Is(err, errNoMap) {
@@ -73,9 +73,9 @@ func (c Clusters) settingsOf(ctx context.Context, kubeContext string, p pod, k c
 	}
 	switch base {
 	case "coredns":
-		return c.corefile(ctx, kubeContext, p, seen)
+		return corefile(ctx, p, seen)
 	case "traefik":
-		return c.traefik(ctx, kubeContext, p, k, seen)
+		return traefik(ctx, p, k, seen)
 	}
 	return facts, nil
 }
@@ -126,12 +126,12 @@ func brief(s string) string {
 }
 
 // corefile gives the plugins that CoreDNS uses and how it's asked. Zones and addresses stay here.
-func (c Clusters) corefile(ctx context.Context, kubeContext string, p pod, seen *asked) ([]string, error) {
+func corefile(ctx context.Context, p pod, seen *asked) ([]string, error) {
 	for _, v := range p.Spec.Volumes {
 		if v.ConfigMap == nil {
 			continue
 		}
-		data, err := seen.configMap(ctx, c, kubeContext, p.Namespace, v.ConfigMap.Name)
+		data, err := seen.configMap(ctx, p.Namespace, v.ConfigMap.Name)
 		if err != nil && !errors.Is(err, errNoMap) {
 			return nil, fmt.Errorf("CoreDNS's settings couldn't be read: %w", err)
 		}
@@ -180,7 +180,7 @@ func readCorefile(text string) string {
 
 // traefik says whether the start options are all there is, as Traefik takes them from one place
 // only, and which kinds of middleware there are.
-func (c Clusters) traefik(ctx context.Context, kubeContext string, p pod, k container, seen *asked) ([]string, error) {
+func traefik(ctx context.Context, p pod, k container, seen *asked) ([]string, error) {
 	options := slices.Concat(k.Command, k.Args)
 	has := func(start string) bool {
 		return slices.ContainsFunc(options, func(o string) bool { return strings.HasPrefix(strings.ToLower(o), start) })
@@ -200,7 +200,7 @@ func (c Clusters) traefik(ctx context.Context, kubeContext string, p pod, k cont
 	if !has("--providers.kubernetescrd") || has("--providers.file") {
 		return facts, nil
 	}
-	found, err := seen.dynamic(ctx, c, kubeContext)
+	found, err := seen.dynamic(ctx)
 	if err != nil {
 		return facts, fmt.Errorf("Traefik's middlewares couldn't be read: %w", err) //nolint:staticcheck // it's a name
 	}
@@ -211,13 +211,14 @@ var errNoMap = errors.New("there's no such ConfigMap")
 
 // asked remembers what was read, as several containers share it.
 type asked struct {
+	kube        kube
 	maps        map[string]map[string]string
 	mapErrors   map[string]error
 	middlewares *string
 	failed      error
 }
 
-func (a *asked) configMap(ctx context.Context, c Clusters, kubeContext, namespace, name string) (map[string]string, error) {
+func (a *asked) configMap(ctx context.Context, namespace, name string) (map[string]string, error) {
 	id := namespace + "/" + name
 	if data, ok := a.maps[id]; ok {
 		return data, a.mapErrors[id]
@@ -225,27 +226,20 @@ func (a *asked) configMap(ctx context.Context, c Clusters, kubeContext, namespac
 	if a.maps == nil {
 		a.maps, a.mapErrors = map[string]map[string]string{}, map[string]error{}
 	}
-	b, err := c.run(ctx, kubeContext, "get", "configmap", name, "--namespace", namespace, "--output=json")
-	var m struct{ Data map[string]string }
-	if err == nil {
-		err = json.Unmarshal(b, &m)
-	} else if strings.Contains(err.Error(), "NotFound") {
-		err = errNoMap
-	}
-	a.maps[id], a.mapErrors[id] = m.Data, err
-	return m.Data, err
+	a.maps[id], a.mapErrors[id] = a.kube.configMap(ctx, namespace, name)
+	return a.maps[id], a.mapErrors[id]
 }
 
 // dynamic gives the kinds of middleware and TCP route in the whole cluster. Which Traefik uses
 // which isn't worked out, so it may name some that this one doesn't.
-func (a *asked) dynamic(ctx context.Context, c Clusters, kubeContext string) (string, error) {
+func (a *asked) dynamic(ctx context.Context) (string, error) {
 	if a.middlewares != nil || a.failed != nil {
 		return *cmp.Or(a.middlewares, new(string)), a.failed
 	}
 	var all []object
 	for _, kind := range []string{"middlewares.traefik.io", "ingressroutetcps.traefik.io"} {
 		var found []object
-		if found, a.failed = c.list(ctx, kubeContext, kind); a.failed != nil {
+		if found, a.failed = a.kube.list(ctx, kind); a.failed != nil {
 			return "", a.failed
 		}
 		all = append(all, found...)

@@ -396,3 +396,43 @@ func TestContainersFromDockerAreSystems(t *testing.T) {
 		t.Errorf("without docker: %d found, gaps %q", len(found), gaps)
 	}
 }
+
+func TestAClustersReport(t *testing.T) {
+	clock := noon
+	s := newServer(t, &news{}, &clock)
+	s.Token = strings.Repeat("t", 32)
+	key := joined(t, s, "homelab")
+	web := collect.Inventory{Name: "shop/web, container web", Packages: []collect.Package{{Name: "nginx", Version: "1.29", Type: "container image"}}, Gaps: []string{"there's no package list for image nginx:1.29"}}
+	send := func(body map[string]any) (int, string) {
+		code, out := call(t, s.Handler(), "POST", "/collector/v1/report", key, body)
+		return code, fmt.Sprint(out)
+	}
+	good := Containers{Containers: []collect.Inventory{web}, Gaps: []string{"routes couldn't be read"}}
+	if code, out := send(map[string]any{"cluster": good, "version": "1.2.3"}); code != http.StatusOK {
+		t.Fatalf("report: %d, %v", code, out)
+	}
+	// none of these replaces it
+	for want, body := range map[string]map[string]any{
+		"nothing in it": {"cluster": Containers{}}, "no name": {"cluster": Containers{Containers: []collect.Inventory{{}}}}, "not both": {"cluster": good, "machine": ubuntu(t)},
+	} {
+		if code, out := send(body); code != http.StatusBadRequest || !strings.Contains(out, want) {
+			t.Errorf("%s: %d, %s", want, code, out)
+		}
+	}
+	rd := Reader{Store: s.Store, Now: func() time.Time { return clock }}
+	sys := config.System{Name: "homelab", Collector: "homelab"}
+	found, gaps, err := rd.Read(t.Context(), sys)
+	if err != nil || len(found) != 1 || found[0].Name != "homelab: shop/web, container web" || found[0].Machine != nil || len(found[0].Gaps) != 1 {
+		t.Errorf("found %+v, %v", found, err)
+	}
+	if len(gaps) != 1 || gaps[0] != "homelab: routes couldn't be read" {
+		t.Errorf("gaps %q", gaps)
+	}
+	if _, err := rd.Setting(t.Context(), sys, collect.Setting{Program: "nginx", Name: "listen"}); err == nil || !strings.Contains(err.Error(), "doesn't look inside containers") {
+		t.Errorf("a setting: %v", err)
+	}
+	clock = clock.Add(73 * time.Hour)
+	if _, _, err := rd.Read(t.Context(), sys); err == nil || !strings.Contains(err.Error(), "too long ago") {
+		t.Errorf("an old report: %v", err)
+	}
+}

@@ -235,7 +235,7 @@ It lists the installed packages and who built them, the running kernel and its m
 Containers on a Docker server aren't covered yet and are reported as a gap.
 
 ### Kubernetes Clusters
-A Kubernetes cluster is read with `kubectl`, its standard command-line tool. `smm` always names the cluster it wants, so it can't read the wrong one by accident. It asks for what's running, the network routes and policies, the [settings of a few well-known programs](#settings-of-programs-in-a-cluster) and the package lists described below. It never asks for Secrets, which is where Kubernetes keeps passwords.
+From your own machine, a Kubernetes cluster is read with `kubectl`, its standard command-line tool. `smm` always names the cluster it wants, so it can't read the wrong one by accident. It asks for what's running, the network routes and policies, the [settings of a few well-known programs](#settings-of-programs-in-a-cluster) and the package lists described below. It never asks for Secrets, which is where Kubernetes keeps passwords.
 
 Each different container counts as a system, as does each kind of node and the control plane, which is the part that runs the cluster.
 
@@ -514,6 +514,8 @@ The Helm chart was made ready for others on 2026-12-23. Each release publishes i
 
 A collector can report the containers on its machine with `--docker`, added on 2026-12-23. It lists the running containers through Docker's socket and scans each image once with Syft. The server then checks each container as a system of its own, as [ADR 0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) explains. The collector also comes as a container image, `ghcr.io/adegoodyer/save-my-mornings-collector`, which reads the machine by running the same script in the machine's root, mounted read-only.
 
+The first part of a collector for Kubernetes clusters was built on 2026-12-24. With `--cluster`, a collector running inside a cluster reports the cluster instead of a machine: which image each container runs, how it can be reached and the [settings of a few well-known programs](#settings-of-programs-in-a-cluster). It reads them from the Kubernetes API with its own identity and works the facts out with the same code as `smm check`, as [ADR 0033](adr/0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) explains. It doesn't read the packages inside containers yet, so the server shows them as not checked. The [roadmap](04-roadmap.md#phase-3---cluster-collectors) has that next, followed by the Helm chart that installs it.
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -616,6 +618,7 @@ These are the main decisions that stand today. Each one that had a real alternat
 | The chart | published to `ghcr.io` as an OCI artifact with each release, signed like the image | [0026](adr/0026-publish-the-chart-as-an-oci-artifact.md) |
 | Watching the server | it contacts an outside monitor after each run, which alerts when that stops | [0027](adr/0027-tell-an-outside-monitor-after-each-run.md) |
 | A machine's containers | read through Docker's socket with Syft, only with `--docker` | [0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md) |
+| A cluster's collector | asks the Kubernetes API itself, sends only facts and doesn't take a private address as proof | [0033](adr/0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md) |
 | A source that can't be read | a problem after 3 runs in a row, counted by whether its site answers | [0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md) |
 | Settings on the server | read without asking and checked again once a day | [0029](adr/0029-the-server-reads-settings-by-itself-and-checks-them-daily.md) |
 | The model | use Claude Code instead of Claude's API | [0004](adr/0004-use-claude-code-not-the-api.md) |
