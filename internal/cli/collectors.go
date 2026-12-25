@@ -505,6 +505,7 @@ namespace. Kubernetes is asked whether each one really is what it says.`,
 					return err
 				}
 				c.images = &collect.Images{Dir: filepath.Join(cache, "smm", "images"), Say: c.say}
+				c.recent = &collect.ShortLived{For: 48 * time.Hour, Images: c.images}
 				if scannerAt != "" {
 					if err := scannerURL(scannerAt); err != nil {
 						return err

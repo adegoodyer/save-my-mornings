@@ -629,6 +629,11 @@ These are the ones you're most likely to change. The chart's [`values.yaml`](../
 | `dns` | the cluster's own | the address of a DNS server outside the cluster, to tell which of your routes lead to it from the internet. It's sent the names of your routes |
 | `env` | none | more environment variables, such as `HTTPS_PROXY` |
 
+#### Pods That Come and Go
+Pods that only run for a short time, such as CI jobs and scheduled jobs, get a new name each time. The collector lists them without the made-up part, so a pod called `ci-runner-x7k2m` appears as `ci-runner`. It keeps reporting them for two days after the last one ran, so their vulnerabilities don't disappear and come back with every job. If you remove such a job for good, what's open on it closes after those two days.
+
+It looks every 15 minutes, so a job that's shorter than that can be missed.
+
 #### What Isn't Covered
 - **Private images in registries whose logins expire within hours**, such as Amazon ECR, are shown as not checked. So are images that nodes fetch through a mirror when the scanner can't reach the original registry.
 - **The packages of the nodes' own system** aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.

@@ -93,10 +93,10 @@ Release: **1.2**
 
 | ✓ | # | Step |
 | --- | --- | --- |
-| ⬜ | 3.1 | cluster collector: workloads, what's exposed, settings from ConfigMaps |
-| ⬜ | 3.2 | packages in running images, from the registry or from Trivy Operator, a scanner that many clusters already run |
-| ⬜ | 3.3 | node collector |
-| ⬜ | 3.4 | Helm chart for both |
+| ✅ 2026-12-24 | 3.1 | cluster collector: workloads, what's exposed, settings from ConfigMaps. `smm collector run --cluster` covers a real cluster of about 250 systems with under 35 MB of memory ([ADR 0033](adr/0033-a-clusters-collector-asks-the-api-and-sends-only-facts.md)) |
+| ✅ 2026-12-24 | 3.2 | packages in running images, from the registry or from Trivy Operator, a scanner that many clusters already run. On the same cluster every running image was covered on the first night, private ones included ([ADR 0035](adr/0035-scan-every-image-a-cluster-runs.md)) |
+| ✅ 2026-12-24 | 3.3 | node collector. `smm collector node` reads the kernel of each node as an ordinary user. It runs on six nodes with Talos Linux ([ADR 0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md)) |
+| ✅ 2026-12-24 | 3.4 | Helm chart for both, installed on a three-node cluster in CI, with and without the strictest pod security level ([ADR 0037](adr/0037-a-chart-of-its-own-for-the-collectors.md)) |
 | ⬜ | 3.5 | private images in cloud registries whose logins expire within hours, such as Amazon ECR, Google Artifact Registry and Azure Container Registry, using the identity that the cloud gives a pod |
 | ⬜ | 3.6 | a month of use, then the acceptance tests |
 

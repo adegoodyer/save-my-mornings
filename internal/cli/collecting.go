@@ -31,9 +31,10 @@ type collecting struct {
 	docker   *collect.Docker // the containers too, with --docker
 	// cluster reads the cluster it runs in instead of a machine, with --cluster
 	cluster func(context.Context) (collect.Cluster, error)
-	images  *collect.Images // what's in the images that run there
-	nodes   chan struct{}   // poked when a node's collector says something new. Nil without --nodes
-	waiting int             // nodes that hadn't said anything when the cluster was last read
+	images  *collect.Images     // what's in the images that run there
+	nodes   chan struct{}       // poked when a node's collector says something new. Nil without --nodes
+	recent  *collect.ShortLived // what comes and goes, such as CI jobs
+	waiting int                 // nodes that hadn't said anything when the cluster was last read
 
 	every, look, retry time.Duration // tests make them short
 	wait               string        // how long the server holds a request for questions
@@ -91,6 +92,9 @@ func (c *collecting) prepare(ctx context.Context) (news string, report func(cont
 		return "", nil, fmt.Errorf("the cluster: %w", err)
 	}
 	c.waiting = len(found.Waiting)
+	if c.recent != nil {
+		c.recent.Add(&found)
+	}
 	return found.Digest(), func(ctx context.Context) error {
 		body, err := c.clusterReport(found)
 		if err != nil {
@@ -284,7 +288,7 @@ func (c *collecting) run(ctx context.Context) error {
 			case refused(err):
 				return err
 			case ctx.Err() == nil:
-				c.say("couldn't report, so trying again in %s: %v", look, err)
+				c.say("couldn't report, so trying again within %s: %v", look, err)
 			}
 		}
 		for look := false; !look; {
