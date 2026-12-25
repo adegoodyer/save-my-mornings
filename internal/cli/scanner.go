@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/adegoodyer/save-my-mornings/internal/collect"
+	"github.com/adegoodyer/save-my-mornings/internal/registry"
 )
 
 const (
@@ -140,7 +141,8 @@ and --scanner. It needs Syft and enough memory for the largest image, which can 
 container of its own it can have that, while the collector stays small.
 
 It fetches one image at a time from its registry. For private registries, give it Docker's config file
-with a login in it and set DOCKER_CONFIG to the folder the file is in.`,
+with a login in it and set DOCKER_CONFIG to the folder the file is in. For Amazon ECR, Google Artifact
+Registry and Azure Container Registry it can use the identity that the cloud gives the pod instead.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := loopback(listen); err != nil {
@@ -150,7 +152,7 @@ with a login in it and set DOCKER_CONFIG to the folder the file is in.`,
 			if err != nil {
 				return err
 			}
-			s := &http.Server{Handler: (&scanner{scan: collect.Syft{}.FromRegistry}).handler(), ReadHeaderTimeout: 10 * time.Second}
+			s := &http.Server{Handler: (&scanner{scan: collect.Syft{Login: (&registry.Logins{}).For}.FromRegistry}).handler(), ReadHeaderTimeout: 10 * time.Second}
 			stop := context.AfterFunc(cmd.Context(), func() { _ = s.Close() })
 			defer stop()
 			fmt.Fprintf(app.Err, "ready to scan images on %s\n", l.Addr())

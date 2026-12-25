@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/registry"
 )
 
 // Image is what's in a container image.
@@ -280,12 +282,14 @@ func (i *Images) scan(ctx context.Context, r RunningImage) (Image, error) {
 }
 
 var (
+	refused      = regexp.MustCompile(`UNAUTHORIZED|DENIED|\b40[13] |no basic auth credentials`)
 	imageName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@-]*$`)
 	platformName = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9]+$`)
 )
 
 // FromRegistry reads what's in an image straight from its registry, without a container engine. It
-// uses the registry logins in Docker's config file, which DOCKER_CONFIG can give the folder of.
+// uses the registry logins in Docker's config file, which DOCKER_CONFIG can give the folder of. Login
+// can give more.
 func (s Syft) FromRegistry(ctx context.Context, source, platform string) (Image, error) {
 	if !imageName.MatchString(source) {
 		return Image{}, fmt.Errorf("%q isn't an image", source)
@@ -297,12 +301,35 @@ func (s Syft) FromRegistry(ctx context.Context, source, platform string) (Image,
 		}
 		args = append(args, "--platform", platform)
 	}
-	r, err := s.scan(ctx, args...)
+	var login *registry.Login
+	var noLogin error
+	if s.Login != nil {
+		login, noLogin = s.Login(ctx, registry.Host(source))
+	}
+	with := s
+	if login != nil {
+		// in the environment, because anybody on the machine can read a command's options
+		with.env = []string{"SYFT_REGISTRY_AUTH_AUTHORITY=" + registry.Host(source),
+			"SYFT_REGISTRY_AUTH_USERNAME=" + login.User, "SYFT_REGISTRY_AUTH_PASSWORD=" + login.Password}
+	}
+	r, err := with.scan(ctx, args...)
+	if err != nil && login != nil && refused.MatchString(err.Error()) {
+		// a public image can be read by anybody, even if this identity may not pull there
+		if r, err = s.scan(ctx, args...); err != nil && refused.MatchString(err.Error()) {
+			return Image{}, errors.New("the registry refused the login that the pod's identity gave. It may need permission to pull images")
+		}
+	}
+	if err != nil && noLogin != nil && refused.MatchString(err.Error()) {
+		return Image{}, fmt.Errorf("the registry needs a login, but %s", lastLine(noLogin.Error()))
+	}
 	if err != nil {
 		for _, e := range registrySays {
 			if strings.Contains(err.Error(), e.code+":") {
 				return Image{}, errors.New(e.means)
 			}
+		}
+		if refused.MatchString(err.Error()) { // Amazon only gives the number
+			return Image{}, errors.New("the registry needs a login that may read it")
 		}
 		return Image{}, errors.New(lastLine(err.Error()))
 	}

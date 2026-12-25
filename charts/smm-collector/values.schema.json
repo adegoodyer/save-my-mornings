@@ -91,6 +91,26 @@
         }
       }
     },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "such as the role that a cloud gives the pod"
+        }
+      }
+    },
+    "podLabels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "more labels for the collector's pod"
+    },
     "nodes": {
       "type": "object",
       "additionalProperties": false,

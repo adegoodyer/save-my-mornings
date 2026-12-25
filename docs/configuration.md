@@ -594,6 +594,34 @@ The collector can use the server's service, so nothing has to leave the cluster 
 
 `smm` only accepts plain `http` for names that end in `.svc` or `.svc.cluster.local`, which only work inside a cluster. Anyone who can read the traffic between pods could copy the collector's key and send false reports with it, so use the server's `https` address if it has one.
 
+#### Private Images
+The scanner fetches images from their registry itself, so it needs a login for the private ones. There are two ways to give it one.
+
+**A login that lasts.** For registries such as Harbor, GitHub's or Docker Hub, put the login in a Secret and set `scanner.registrySecret` to its name. This example is for GitHub's. It expects a token that can only read packages in the variable `TOKEN`:
+
+```bash
+kubectl -n smm-collector create secret docker-registry registry-login --docker-server=ghcr.io --docker-username=acme --docker-password="$TOKEN"
+```
+
+**The pod's identity.** Amazon ECR, Google Artifact Registry and Azure Container Registry only give out logins that end within hours, so one in a Secret soon stops working. Clusters in those clouds can give a pod an identity instead, which is a role or account that the cloud recognises it by. The scanner swaps that for a new login whenever it needs one.
+
+You set the identity up in your cloud and then tell the chart about it. Give it permission to pull images and nothing else, because the collector runs in the same pod and has the same identity. In these examples the chart is installed as `smm-collector` in the namespace `smm-collector`, so its service account, the name that the pod runs under, is also called `smm-collector`:
+
+| Cloud | Permission | How the pod gets the identity |
+| --- | --- | --- |
+| Amazon EKS with Pod Identity | the policy `AmazonEC2ContainerRegistryPullOnly` on a role | `aws eks create-pod-identity-association` with that role, the namespace and the service account. The chart needs no setting |
+| Amazon EKS with a role for the service account | the same | set `serviceAccount.annotations` to `eks.amazonaws.com/role-arn: <the role's ARN>` |
+| Google GKE with Workload Identity | the role `roles/artifactregistry.reader` | give that role to the service account directly or set `serviceAccount.annotations` to `iam.gke.io/gcp-service-account: <the Google account's address>` |
+| Azure AKS with Workload Identity | the role `AcrPull` on the registry | set `serviceAccount.annotations` to `azure.workload.identity/client-id: <the identity's client ID>` and `podLabels` to `azure.workload.identity/use: "true"` |
+
+On Amazon and Google, a pod without an identity of its own may be able to use its node's, which can usually pull images already. The scanner then uses that, so check whether private images are covered before you set anything up.
+
+Restart the pod after a change with `kubectl -n smm-collector rollout restart deployment smm-collector`. Images that still can't be read are listed by `smm server status` with the reason, such as a role that may not pull.
+
+A login is only fetched for addresses that the cloud runs itself, such as `<account>.dkr.ecr.<region>.amazonaws.com`, so it can't be sent anywhere else. A registry behind a domain name of your own needs a login in a Secret. If there's a login for the same registry in the Secret, that one is used.
+
+This follows each cloud's documentation and is tested against imitations of their services, but it hasn't been tried on the real ones yet. If it doesn't work for you, please open an issue.
+
 #### Clusters With Stricter Rules
 Some clusters don't let a pod mount a folder of its node, which the pods on the nodes do with `/lib/modules`. That's so in a namespace with Kubernetes' `baseline` or `restricted` pod security level, which Talos Linux uses by default. It's also so on OpenShift and GKE Autopilot. The pods on the nodes then don't start and this shows fewer under `CURRENT` than under `DESIRED`:
 
@@ -622,7 +650,9 @@ These are the ones you're most likely to change. The chart's [`values.yaml`](../
 | `server` | the address in that file | the server's address |
 | `headersSecret` | none | a Secret whose keys become environment variables, for headers that you joined with as `--header Name=env:VARIABLE` |
 | `scanner.enabled` | `true` | whether images are scanned. Without it, only those that Trivy Operator has a list for are checked |
-| `scanner.registrySecret` | none | a Secret with the logins for your private registries, of the type that `kubectl create secret docker-registry` makes |
+| `scanner.registrySecret` | none | a Secret with the logins for your private registries, of the type that `kubectl create secret docker-registry` makes. See [Private Images](#private-images) |
+| `serviceAccount.annotations` | none | the identity that your cloud gives the pod, to read private images in its registry |
+| `podLabels` | none | more labels for the collector's pod, which Azure needs for the same purpose |
 | `scanner.resources` | a memory limit of 1 GB | an image of about 1 GB needed 460 MB. If the log says that the scanner stopped, raise the limit |
 | `nodes.enabled` | `true` | whether a pod runs on each node |
 | `nodes.modules` | `true` | whether those pods mount `/lib/modules` |
@@ -639,7 +669,7 @@ It looks every 15 minutes, so a job that's shorter than that can be missed.
 If two versions of the same thing run at once, the newest has the plain name. The others have their image's name and tag added, such as `ci-runner, container build (golang:1.26)`.
 
 #### What Isn't Covered
-- **Private images in registries whose logins expire within hours**, such as Amazon ECR, are shown as not checked. So are images that nodes fetch through a mirror when the scanner can't reach the original registry.
+- **Private images that the scanner has no login for** are shown as not checked. [Private Images](#private-images) explains how to give it one. The same goes for images that nodes fetch through a mirror when the scanner can't reach the original registry.
 - **The packages of the nodes' own system** aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.
 - **Windows nodes** and ones that can't run the pod, such as AWS Fargate's, only have what Kubernetes says about them.
 

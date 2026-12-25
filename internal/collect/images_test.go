@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/adegoodyer/save-my-mornings/internal/registry"
 )
 
 // unpacked is what the server ends up with: each system with the packages of its image.
@@ -314,6 +316,7 @@ func TestWhyAnImageCouldntBeRead(t *testing.T) {
 	for says, want := range map[string]string{
 		"[0001]  WARN something\n[0002] ERROR \x1b[31mcould not determine source:\n  - oci-registry: GET https://x: MANIFEST_UNKNOWN: Requested entity was not found.\x1b[0m": "the registry doesn't have it",
 		"[0002] ERROR could not determine source:\n  - oci-registry: GET https://x: DENIED: requested access to the resource is denied":                                       "needs a login",
+		"[0002] ERROR could not determine source:\n  - oci-model: GET https://x: unexpected status code 401 Unauthorized: Not Authorized":                                     "needs a login",
 		"[0002] ERROR could not determine source:\n  - oci-registry: dial tcp: lookup x: no such host":                                                                        "no such host",
 	} {
 		command := filepath.Join(t.TempDir(), "syft")
@@ -331,6 +334,38 @@ func TestFromRegistryRefusesOptions(t *testing.T) {
 	for _, c := range [][2]string{{"--config=x", ""}, {"a b", ""}, {"", ""}, {"nginx", "--x"}, {"nginx", "linux"}} {
 		if _, err := s.FromRegistry(t.Context(), c[0], c[1]); err == nil || !strings.Contains(err.Error(), "isn't a") {
 			t.Errorf("%q: %v", c, err)
+		}
+	}
+}
+
+func TestFromRegistryUsesACloudsLogin(t *testing.T) {
+	const denied = "[0002] ERROR could not determine source: GET https://x: DENIED: no"
+	for _, c := range []struct {
+		name, script string
+		login        *registry.Login
+		err          error
+		want         string // in the error, none if it works
+	}{
+		{"works", `[ "$SYFT_REGISTRY_AUTH_AUTHORITY $SYFT_REGISTRY_AUTH_USERNAME $SYFT_REGISTRY_AUTH_PASSWORD" = "gcr.io u p" ] && echo '{}' && exit; echo '` + denied + `' >&2; exit 1`, &registry.Login{User: "u", Password: "p"}, nil, ""},
+		{"public, but the identity may not pull there", `[ -z "$SYFT_REGISTRY_AUTH_PASSWORD" ] && echo '{}' && exit; echo '` + denied + `' >&2; exit 1`, &registry.Login{User: "u", Password: "p"}, nil, ""},
+		{"refused", `echo '` + denied + `' >&2; exit 1`, &registry.Login{User: "u", Password: "secret"}, nil, "refused the login"},
+		{"no login to be had", `echo '` + denied + `' >&2; exit 1`, nil, errors.New("AWS gave no login: no such role"), "needs a login, but AWS gave no login: no such role"},
+		{"no login, but public", `echo '{}'`, nil, errors.New("AWS gave no login"), ""},
+		{"gone", `echo '[0002] ERROR GET https://x: MANIFEST_UNKNOWN: x' >&2; exit 1`, &registry.Login{User: "u", Password: "p"}, nil, "doesn't have it"},
+	} {
+		command := filepath.Join(t.TempDir(), "syft")
+		if err := os.WriteFile(command, []byte("#!/bin/sh\n"+c.script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		s := Syft{Command: command, Login: func(_ context.Context, host string) (*registry.Login, error) {
+			if host != "gcr.io" {
+				t.Errorf("%s: asked for %s", c.name, host)
+			}
+			return c.login, c.err
+		}}
+		_, err := s.FromRegistry(t.Context(), "gcr.io/a/b:1", "")
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "secret")) {
+			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 }
