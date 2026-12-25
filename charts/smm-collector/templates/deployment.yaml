@@ -13,7 +13,7 @@ spec:
     matchLabels: {{- include "smm-collector.selector" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "smm-collector.selector" . | nindent 8 }}
+      labels: {{- mustMerge (include "smm-collector.selector" . | fromYaml) .Values.podLabels | toYaml | nindent 8 }}
       {{- with .Values.podAnnotations }}
       annotations: {{- toYaml . | nindent 8 }}
       {{- end }}

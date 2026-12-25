@@ -44,7 +44,7 @@ tasks:
       - mise exec -- helm lint --strict charts/smm --set image.tag=test
       - mise exec -- helm template smm charts/smm --set image.tag=test --set token.existingSecret=t --set ingress.enabled=true --set ingress.tlsSecret=t --set collectorIngress.enabled=true --set collectorIngress.tlsSecret=t --set slack.webhookSecret=s --set heartbeat.existingSecret=h --set settings.SMM_FIND_CATCH_UP=1d --set claude.loginSecret=c --set claude.model=opus >/dev/null
       - mise exec -- helm lint --strict charts/smm-collector --set image.tag=test --set join.secret=j
-      - mise exec -- helm template smm charts/smm-collector --set image.tag=test --set join.secret=j --set server=http://smm.smm.svc:8080 --set headersSecret=h --set env.HTTPS_PROXY=http://proxy:3128 --set dns=192.0.2.53 --set 'configMaps={other}' --set scanner.registrySecret=r --set persistence.enabled=true --set podSecurityContext.runAsUser=null >/dev/null
+      - mise exec -- helm template smm charts/smm-collector --set image.tag=test --set join.secret=j --set server=http://smm.smm.svc:8080 --set headersSecret=h --set env.HTTPS_PROXY=http://proxy:3128 --set dns=192.0.2.53 --set 'configMaps={other}' --set scanner.registrySecret=r --set 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn=arn' --set-string 'podLabels.azure\.workload\.identity/use=true' --set persistence.enabled=true --set podSecurityContext.runAsUser=null >/dev/null
       - mise exec -- helm template smm charts/smm-collector --set image.tag=test --set join.secret=j --set scanner.enabled=false --set nodes.enabled=false --set networkPolicy.enabled=false >/dev/null
 
   chart:install:

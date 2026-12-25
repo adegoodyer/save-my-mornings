@@ -530,6 +530,8 @@ The first part of a collector for Kubernetes clusters was built on 2026-12-24. W
 
 The packages inside those containers were added on the same day. A second container beside the collector, `smm collector scanner`, fetches each running image from its registry and reads it with Syft, one at a time and with a memory limit of its own. If the cluster has Trivy Operator, its lists are used first to save that work. Each image is read once and its packages are sent once, however many containers run it, as [ADR 0035](adr/0035-scan-every-image-a-cluster-runs.md) explains.
 
+Private images need a login. You can give the scanner a file with logins. For Amazon ECR, Google Artifact Registry and Azure Container Registry, whose logins end within hours, it swaps the identity that the cloud gives the pod for a new login each time one is needed. It only does that for addresses that the cloud runs itself, so nobody can have a login sent to them by naming an image cleverly ([ADR 0039](adr/0039-get-a-clouds-registry-login-with-the-pods-identity.md)).
+
 The collector for each node, one of the machines that a cluster is made of, came on the same day too. `smm collector node` reads the kernel's version, its modules and the processor's features as an ordinary user, with the node's `/lib/modules` folder mounted read-only. It tells the cluster's collector, which asks Kubernetes which node it's on and adds the kernel to its own report, as [ADR 0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) explains.
 
 A second [Helm chart](../charts/smm-collector) installs all of these in a cluster, apart from the server's own chart because most clusters that are covered won't have the server in them. You join from your own machine and give the chart the key in a Secret. [ADR 0037](adr/0037-a-chart-of-its-own-for-the-collectors.md) explains that and why a collector may use `http` to a server in the same cluster.
@@ -662,4 +664,5 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Cluster settings | read a few named settings of well-known programs | [0021](adr/0021-read-a-few-settings-from-clusters.md) |
 | Collectors' chart | one of its own, with the key made on your machine and `http` only to a service in the same cluster | [0037](adr/0037-a-chart-of-its-own-for-the-collectors.md) |
 | Pods that come and go | listed without the made-up parts of their names and remembered for two days | [0038](adr/0038-recognise-pods-that-come-and-go.md) |
+| Private images in cloud registries | the scanner swaps the pod's identity for a login, only for the cloud's own addresses | [0039](adr/0039-get-a-clouds-registry-login-with-the-pods-identity.md) |
 | Cluster nodes | an ordinary pod on each node with one read-only folder, reporting through the cluster's collector | [0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) |
