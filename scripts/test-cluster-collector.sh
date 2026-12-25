@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the server and the collector's chart on a throwaway Kubernetes cluster of three nodes
 # made with kind, which runs them in Docker. Nothing else is added to the cluster, so there's no
-# Trivy Operator or Ingress controller. A fourth node joins later on, as in a cluster that grows.
+# Trivy Operator or Ingress controller. A fourth node joins later on and leaves again.
 # The collector reaches the server through its Service. The cluster has its own kubeconfig, so the
 # one your other clusters use isn't touched.
 set -euo pipefail
@@ -163,6 +163,18 @@ until told; do [ $((SECONDS - since)) -lt 600 ] || fail "the new node told nothi
 soon 'any("on 4 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' $((600 - SECONDS + since)) ||
 	fail "the server didn't hear from the new node within 10 minutes"
 echo "ok: the server heard from a new node after $((SECONDS - since)) seconds"
+
+# and one that leaves is forgotten, with nothing said about it
+problems() { k -n smm exec deploy/smm -- sh -c 'wget -q -O - --header "Authorization: Bearer $(cat /run/secrets/smm/token)" http://127.0.0.1:8080/api/v1/problems'; }
+before=$(problems) || fail "the server doesn't say which problems it has"
+docker rm --force --volumes "$late" >/dev/null
+k delete node "$late"
+soon 'any("on 3 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' 600 ||
+	fail "the server still counts the node that left"
+after=$(problems)
+[ "$after" = "$before" ] || fail "a node that left is a problem: $after"
+if grep -q "$late" <<<"$after"; then fail "the node is named in a problem: $after"; fi
+echo "ok: a node that left is no longer counted and isn't a problem. The server's problems: $after"
 
 # only the node pods get through. Where nothing stops the others, their token is refused. Asked from a
 # pod with no rules of its own, as the server's may not connect to this
