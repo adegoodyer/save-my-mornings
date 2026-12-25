@@ -45,8 +45,9 @@ var errNoKind = errors.New("the cluster doesn't have that kind of object")
 type running struct {
 	pod
 	container
-	name  string
-	image RunningImage
+	name       string
+	shortLived bool
+	image      RunningImage
 }
 
 // listed is what's known about the packages in a container.
@@ -415,7 +416,7 @@ func (c *Cluster) build(core, routes []object, version string, unreadable []stri
 		if p.Status.Phase != "Running" {
 			continue
 		}
-		_, owner := p.owner()
+		owner, shortLived := p.called()
 		images := map[string]string{}
 		for _, s := range slices.Concat(p.Status.ContainerStatuses, p.Status.InitContainerStatuses) {
 			images[s.Name] = s.ImageID
@@ -428,13 +429,13 @@ func (c *Cluster) build(core, routes []object, version string, unreadable []stri
 			} else {
 				seen[key] = true
 			}
-			all = append(all, running{pod: p, container: k, name: name, image: RunningImage{Name: k.Image, Digest: digestOf(images[k.Name]), Arch: arch[p.Spec.NodeName]}})
+			all = append(all, running{pod: p, container: k, name: name, shortLived: shortLived, image: RunningImage{Name: k.Image, Digest: digestOf(images[k.Name]), Arch: arch[p.Spec.NodeName]}})
 		}
 	}
 	contents := packages(all)
 	for _, r := range all {
 		p, k := r.pod, r.container
-		inv := Inventory{Name: r.name, Collected: time.Now()}
+		inv := Inventory{Name: r.name, Collected: time.Now(), shortLived: r.shortLived}
 		l := contents(r)
 		inv.OS, inv.Packages, inv.Image = l.os, append(slices.Clone(l.packages), itself(k.Image)), l.image
 		if l.gap != "" {
@@ -480,8 +481,17 @@ func (p pod) owner() (kind, name string) {
 		return "Pod", p.Name
 	}
 	o := p.OwnerReferences[0]
-	if hash := p.Labels["pod-template-hash"]; o.Kind == "ReplicaSet" && hash != "" {
-		return o.Kind, strings.TrimSuffix(o.Name, "-"+hash)
+	switch o.Kind {
+	case "ReplicaSet": // of a Deployment or of an Argo Rollout
+		for _, label := range []string{"pod-template-hash", "rollouts-pod-template-hash"} {
+			if hash := p.Labels[label]; hash != "" {
+				return o.Kind, strings.TrimSuffix(o.Name, "-"+hash)
+			}
+		}
+	case "ReplicationController": // of OpenShift's DeploymentConfig, which numbers them
+		if name := p.Labels["deploymentconfig"]; name != "" {
+			return o.Kind, name
+		}
 	}
 	return o.Kind, o.Name
 }

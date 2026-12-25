@@ -534,6 +534,8 @@ The collector for each node, one of the machines that a cluster is made of, came
 
 A second [Helm chart](../charts/smm-collector) installs all of these in a cluster, apart from the server's own chart because most clusters that are covered won't have the server in them. You join from your own machine and give the chart the key in a Secret. [ADR 0037](adr/0037-a-chart-of-its-own-for-the-collectors.md) explains that and why a collector may use `http` to a server in the same cluster.
 
+Some pods only live for minutes, such as the ones that run CI jobs. They get a new name each time. The collector leaves out the made-up parts of those names and keeps reporting such a system for two days after it last ran. Otherwise the server would take every job for a new system and ask about the same vulnerabilities again ([ADR 0038](adr/0038-recognise-pods-that-come-and-go.md)).
+
 ### How the Server Uses Claude
 The investigator and the assessor ask Claude their questions the same way as the command-line tool: they run Claude Code, Anthropic's `claude` command. Running it on a server around the clock raised the question of whether Anthropic's rules allow that with a Claude plan, so on 2026-12-22 its [rules for Claude Code](https://code.claude.com/docs/en/legal-and-compliance), its [authentication guide](https://code.claude.com/docs/en/authentication) and its [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) were read to find out. This isn't legal advice, but it's how the server is designed as a result.
 
@@ -659,4 +661,5 @@ These are the main decisions that stand today. Each one that had a real alternat
 | GitHub advisories | follow the projects you approve | [0020](adr/0020-follow-the-advisories-of-github-projects-you-approve.md) |
 | Cluster settings | read a few named settings of well-known programs | [0021](adr/0021-read-a-few-settings-from-clusters.md) |
 | Collectors' chart | one of its own, with the key made on your machine and `http` only to a service in the same cluster | [0037](adr/0037-a-chart-of-its-own-for-the-collectors.md) |
+| Pods that come and go | listed without the made-up parts of their names and remembered for two days | [0038](adr/0038-recognise-pods-that-come-and-go.md) |
 | Cluster nodes | an ordinary pod on each node with one read-only folder, reporting through the cluster's collector | [0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) |
