@@ -190,15 +190,20 @@ Published 2099-03-04. Exploit claimed
 
 Checked 4 of 4 systems
 
-Check nginx's listen setting on wiki now? This only reads it. [Y/n] y
+Check nginx's listen setting on wiki now? It only reads it from the ConfigMaps and Secrets that hold it, with your own access to the cluster. [Y/n] y
+
+wiki, from secret wiki-conf:
+   nginx's settings have: listen 443 ssl. That's from the files that the cluster mounts, which are all there is in /etc/nginx/conf.d. Files that are built into the image and options that it's started with weren't read
+
+Send that to https://smm.example.com, which shows it to Claude? Nothing else that was read is sent. [Y/n] y
 
 ✓  wiki  not affected
    nginx 1.28.0 is in the affected range but HTTP/3 is off, which the fault needs.
 ```
 
-The collector wasn't allowed to read the wiki's configuration but your own account is, so the CLI offers to check the setting using your access. You answer `y` and it finds that HTTP/3 is off. nginx's advisory says that only servers with HTTP/3 enabled are vulnerable, so there's now proper evidence that the wiki is **not affected**.
+The collector wasn't allowed to read the wiki's configuration but your own account is, so the CLI offers to check the setting using your access. You answer `y` and it finds that the only `listen` line has no `quic`, so HTTP/3 is off. It shows you what it found and asks again before sending it. nginx's advisory says that only servers with HTTP/3 enabled are vulnerable, so there's now proper evidence that the wiki is **not affected**.
 
-The CLI sends the answer back to the server so that everyone sees the same result. Only the `listen` line is sent and the rest of the Secret stays where it is.
+The CLI sends the answer back to the server so that everyone sees the same result. Only that text is sent and the rest of the Secret stays where it is. The server uses the answer for seven days or until the wiki gets another image, because it can't see for itself when the Secret changes.
 
 ## 9. Upgrading the Shop
 `smm` never changes your systems, so fixing the shop is up to you. You rebuild it with nginx 1.30.2 and deploy the new version at 08:15. If you couldn't upgrade straight away, you could remove the `quic` setting to turn off HTTP/3 until you were able to.

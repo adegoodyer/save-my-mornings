@@ -21,6 +21,9 @@ import (
 type login struct {
 	Server string `json:"server"`
 	Token  string `json:"token"`
+	// Contexts are the kubectl contexts that reach the clusters whose collectors report to it, by their
+	// names there. They're only kept here, as they say how somebody gets in.
+	Contexts map[string]string `json:"contexts,omitempty"`
 }
 
 func loginFile(profile string) (string, error) {
@@ -136,14 +139,14 @@ To go back to checking from this machine: smm logout`,
 			if err != nil {
 				return err
 			}
-			b, err := json.MarshalIndent(login{Server: server, Token: token}, "", "  ")
-			if err != nil {
-				return err
+			l := login{Server: server, Token: token}
+			if was, _, err := savedLogin(profile); err == nil && was.Server == server {
+				l.Contexts = was.Contexts // with a new token, the clusters are still the same
 			}
 			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 				return err
 			}
-			if err := os.WriteFile(file, append(b, '\n'), 0o600); err != nil {
+			if err := l.save(file); err != nil {
 				return err
 			}
 			fmt.Fprintf(app.Out, "Logged in to %s. The %s profile now reads from it: smm status -p %s\n", server, name, name)

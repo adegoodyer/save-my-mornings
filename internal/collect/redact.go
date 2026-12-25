@@ -31,6 +31,9 @@ func redactSetting(line string) string {
 
 var variable = regexp.MustCompile(`^["']?\$\w+["']?;?$`)
 
+// Redact is redact for text that comes from elsewhere, such as from an older smm.
+func Redact(s string) string { return redact(s) }
+
 // redact takes passwords, tokens and keys out of text. Nothing is sent anywhere before this.
 func redact(s string) string {
 	for _, re := range secrets {

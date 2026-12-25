@@ -141,6 +141,19 @@ reported 'ways("shop")' || fail "it doesn't say that the shop can be reached"
 reported 'not ways("wiki")' || fail "it says that the wiki can be reached"
 echo "ok: every running image is in the report and only the shop can be reached"
 
+# a setting that's kept in a Secret, which the collector may not read but whoever runs this may
+k -n default create secret generic secretive --from-literal=site.conf='server { listen 443 ssl; }' >/dev/null
+k -n default apply -f - >/dev/null <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata: {name: secretive}
+spec:
+  containers: [{name: nginx, image: "registry.k8s.io/pause:3.10", volumeMounts: [{name: conf, mountPath: /etc/nginx/conf.d}]}]
+  volumes: [{name: conf, secret: {secretName: secretive}}]
+EOF
+k -n default wait pod/secretive --for=condition=Ready --timeout=60s
+KUBECONFIG=$kube SMM_TEST_CONTEXT=kind-$name go test ./internal/collect -run TestASettingOnARealCluster -count=1 -v || fail "a setting in a Secret couldn't be read"
+
 # a node that joins later is heard from by itself. It's made as kind makes its own, whose label has
 # kind delete it with the rest
 late=$name-late

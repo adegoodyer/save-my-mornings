@@ -36,6 +36,10 @@ type Engine struct {
 	Tidy     func(time.Time) error         // forgets old downloads
 	Projects []match.Project               // on GitHub, whose advisories are followed
 	Settings *Settings                     // reads settings without asking anyone. Nil when a person decides
+	// Told gives a setting of a container in a cluster that somebody read with their own access. It says
+	// no when nobody has. Collectors can't read those
+	Told func(ctx context.Context, f Found, what collect.Setting) (assess.Fact, bool)
+	Only []string // the systems to explain a CVE for, by name. All when it's empty
 }
 
 // Sources are the public ones. They're asked by CVE number and never learn what's here.
@@ -213,6 +217,12 @@ func (e Engine) Explain(ctx context.Context, id string, systems []config.System)
 	found := e.read(ctx, systems, &r)
 	if err := <-built; err != nil {
 		return r, err
+	}
+	if len(e.Only) > 0 {
+		found = slices.DeleteFunc(found, func(f Found) bool { return !slices.Contains(e.Only, f.Name) })
+		if len(found) < len(e.Only) {
+			return r, fmt.Errorf("%s isn't there any more or has another name now", missing(e.Only, found))
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return r, err
@@ -771,11 +781,23 @@ var checkName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]{0,60}$`)
 // CanLook gives the setting that would settle a verdict, when smm is able to read it.
 func (v Verdict) CanLook() (collect.Setting, bool) {
 	name, ok := strings.CutPrefix(v.Check, "setting ")
-	if !ok || v.group == nil || !v.group.systems[0].Machine.HasSettings() || v.group.checked[v.Check] || v.group.hasRead(v.Check) {
+	if !ok || v.group == nil || !v.group.systems[0].Machine.HasSettings() && !slices.ContainsFunc(v.group.systems, Found.inCluster) || v.group.checked[v.Check] || v.group.hasRead(v.Check) {
 		return collect.Setting{}, false
 	}
 	s, err := collect.ParseSetting(name)
 	return s, err == nil
+}
+
+// inCluster reports whether it's a container in a cluster, whose settings only somebody's own access
+// can read.
+func (f Found) inCluster() bool {
+	_, _, ok := collect.ContainerIn(f.Name)
+	return ok && f.Machine == nil
+}
+
+func missing(want []string, found []Found) string {
+	have := names(found)
+	return strings.Join(slices.DeleteFunc(slices.Clone(want), func(n string) bool { return slices.Contains(have, n) }), " and ")
 }
 
 // NeedsImage reports whether a repo doesn't say which version it installs. The image that's

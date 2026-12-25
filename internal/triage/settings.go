@@ -51,6 +51,20 @@ func (g *group) hasRead(check string) bool {
 	return slices.ContainsFunc(g.read, func(r Read) bool { return r.Check == check })
 }
 
+// setting reads one on a machine or gives what somebody said about a container's. It says no when
+// there's nothing to ask.
+func (e Engine) setting(ctx context.Context, f Found, what collect.Setting) (assess.Fact, bool, error) {
+	switch {
+	case f.Machine.HasSettings():
+		fact, err := e.Settings.read(ctx, e.Reader, f.From, what)
+		return fact, true, err
+	case f.inCluster() && e.Told != nil:
+		fact, ok := e.Told(ctx, f, what)
+		return fact, ok, nil
+	}
+	return assess.Fact{}, false, nil
+}
+
 // settle reads the setting that a verdict is waiting for and assesses again with it. A verdict can
 // cover several machines and each has settings of its own, so all of them are asked. Only those
 // that gave the same answer still share a verdict.
@@ -60,12 +74,10 @@ func (e Engine) settle(ctx context.Context, v Verdict, exploit assess.Exploit, f
 	if e.Settings == nil || !ok || len(g.read) >= maxLooks || e.Settings.only != "" && e.Settings.only != v.Check {
 		return []Verdict{v}
 	}
-	facts, errs := make([]assess.Fact, len(g.systems)), make([]error, len(g.systems))
+	facts, errs, asked := make([]assess.Fact, len(g.systems)), make([]error, len(g.systems)), make([]bool, len(g.systems))
 	var wg sync.WaitGroup
 	for i, s := range g.systems {
-		if s.Machine.HasSettings() {
-			wg.Go(func() { facts[i], errs[i] = e.Settings.read(ctx, e.Reader, s.From, what) })
-		}
+		wg.Go(func() { facts[i], asked[i], errs[i] = e.setting(ctx, s, what) })
 	}
 	wg.Wait()
 
@@ -73,7 +85,7 @@ func (e Engine) settle(ctx context.Context, v Verdict, exploit assess.Exploit, f
 	var order []Read
 	for i, s := range g.systems {
 		r := Read{Check: v.Check, Found: facts[i].Text}
-		if !s.Machine.HasSettings() {
+		if !asked[i] {
 			r = Read{}
 		} else if errs[i] != nil {
 			r = Read{Check: v.Check, Error: errs[i].Error()}
@@ -118,7 +130,7 @@ func (e Engine) settle(ctx context.Context, v Verdict, exploit assess.Exploit, f
 }
 
 // settingsRead is when the settings that verdicts rest on were last read again.
-const settingsRead = "settings.read"
+const settingsRead = "settings.read" // as in server.SettingsRead
 
 // reread asks once a day for the settings that verdicts rest on. "Not affected, as it's off" is
 // only true while it's off. A verdict is judged again when one has changed, when one can be read
@@ -153,7 +165,7 @@ func (k *checking) reread(ctx context.Context, already map[string]bool) []candid
 	each(slices.Sorted(maps.Keys(bySource)), 8, func(source string) {
 		for _, v := range bySource[source] {
 			i, there := at[v.System]
-			if !there || !k.found[i].Machine.HasSettings() || !k.settingChanged(ctx, k.found[i], v) {
+			if !there || !k.found[i].Machine.HasSettings() && !k.found[i].inCluster() || !k.settingChanged(ctx, k.found[i], v) {
 				continue
 			}
 			mu.Lock()
@@ -202,8 +214,11 @@ func (k *checking) settingChanged(ctx context.Context, f Found, saved store.Verd
 		if err != nil {
 			continue
 		}
-		fact, err := k.Settings.read(ctx, k.Reader, f.From, what)
-		if err == nil && fact.Text != cmp.Or(r.Found, "\x00") {
+		fact, asked, err := k.setting(ctx, f, what)
+		if !asked && r.Found != "" {
+			return true // what somebody said about it doesn't count any more
+		}
+		if asked && err == nil && fact.Text != cmp.Or(r.Found, "\x00") {
 			return true
 		}
 	}

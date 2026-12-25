@@ -115,6 +115,7 @@ The second group is used only by the server:
 | `collectors` | collector | its name, a hash of its key, when it joined, when it was last heard from and when it was removed |
 | `reports` | collector | its latest facts as JSON, when they arrived, the collector's version and whether they came from a machine or were [uploaded from CI](#the-collectors) |
 | `questions` | [fixed check](#fixed-checks) the server has asked a collector | the setting asked about, the answer or the error and when each happened. Ids are never used twice, so a late answer can't land on a newer question |
+| `settings` | [setting in a cluster](#settings-that-only-you-can-read) that somebody read with their own access | the line that was found, the image it was about and when, as it only counts for seven days |
 | `alerts` | CVE and system you've been told about | the urgency and fix that were sent, so the same message isn't sent twice |
 | `server_state` | small fact the server keeps | such as when the last morning message was due and which problems with `smm` itself have been sent |
 
@@ -271,6 +272,20 @@ Two rules keep this from hiding a real vulnerability:
 
 - **A setting that isn't on the list is unknown.** The evidence says so, because otherwise its absence could be mistaken for it being turned off.
 - **A verdict lasts only as long as the settings it was based on.** If one of them changes, the next check looks at that vulnerability again, even if it had been ruled out months ago.
+
+### Settings That Only You Can Read
+Other programs in a cluster get their configuration file from a ConfigMap or a Secret as well, but `smm`'s collector doesn't read those and is never allowed to read a Secret. When a verdict depends on a setting in one, `smm explain` offers to read it with your own access to the cluster:
+
+```
+Check nginx's listen setting on shop: docs/wiki (nginx) now? It only reads it from the ConfigMaps and Secrets that hold it, with your own access to the cluster. [Y/n] y
+
+shop: docs/wiki (nginx), from secret wiki-conf:
+   nginx's settings have: listen 443 ssl. That's from the files that the cluster mounts, which are all there is in /etc/nginx/conf.d. Files that are built into the image and options that it's started with weren't read
+
+Send that to https://smm.example.com, which shows it to Claude? Nothing else that was read is sent. [Y/n]
+```
+
+It opens only the ConfigMaps and Secrets that the pod mounts where that program keeps its settings, takes out the lines with that one setting and shows them to you before they go anywhere. It works for the same programs as the `setting` check [below](#fixed-checks). If you use a [server](#the-server), the server keeps the answer, so everybody sees the same verdict. The answer counts for seven days or until the container gets another image, because nothing on the server can see the setting change. [ADR 0041](adr/0041-read-a-clusters-settings-with-the-persons-own-access.md) explains why.
 
 ### Fixed Checks
 When Claude needs one more detail, it chooses from this list. It can't ask for anything else or write a command itself:
@@ -604,7 +619,7 @@ Each problem is sent once when it starts and once when it stops, never in betwee
 | a web page with hidden instructions for Claude | whatever reads web pages has no tools and isn't told what you run. Claude's answers are then checked by ordinary code |
 | a source that publishes something false | it can cause a false alarm but can't make a system look safe, unless it's the vendor or your own distribution |
 | a system that's been broken into and reports false information | its facts are treated as data and never as instructions. They only affect its own verdict |
-| passwords in settings or commands | they're removed before anything is stored or sent to Claude |
+| passwords in settings or commands | they're removed before anything is stored or sent to Claude. A Secret is only opened with your own access after you say yes. You see the lines from it before they're sent |
 | somebody reading the database, which lists your weak spots | only your own user account can open it |
 | a server that's been broken into | collectors only make outgoing connections and only know the fixed checks, so it can't control your systems |
 | somebody reading the server's data | it will be kept on private storage, behind a login and out of the logs |
@@ -666,4 +681,5 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Pods that come and go | listed without the made-up parts of their names and remembered for two days | [0038](adr/0038-recognise-pods-that-come-and-go.md) |
 | Private images in cloud registries | the scanner swaps the pod's identity for a login, only for the cloud's own addresses | [0039](adr/0039-get-a-clouds-registry-login-with-the-pods-identity.md) |
 | Two versions side by side | all but the newest have their image's tag in their name | [0040](adr/0040-give-versions-that-run-side-by-side-their-own-names.md) |
+| Settings in a cluster's Secrets | `smm explain` reads them with your own access after a yes. The answer counts for seven days | [0041](adr/0041-read-a-clusters-settings-with-the-persons-own-access.md) |
 | Cluster nodes | an ordinary pod on each node with one read-only folder, reporting through the cluster's collector | [0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) |

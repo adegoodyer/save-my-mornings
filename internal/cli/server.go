@@ -21,6 +21,7 @@ import (
 	"github.com/adegoodyer/save-my-mornings/internal/alert"
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
 	"github.com/adegoodyer/save-my-mornings/internal/claude"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/cve"
 	"github.com/adegoodyer/save-my-mornings/internal/investigate"
@@ -210,13 +211,15 @@ func serverEngine(p config.Profile, st *store.Store, web *investigate.Web, data 
 		}
 	}
 	gate := triage.NewGate(p.Int("claude.parallel"))
+	// a collector hears of a question within a minute, so one that takes longer isn't there
+	reports := server.Reader{Store: st, Now: now, Wait: 2 * time.Minute}
 	read, search := gate.Through(assessor), gate.Through(investigator)
 	return triage.Engine{
 		Sources:  triage.Public(investigate.Builder{Web: web, Search: search, Read: read, Projects: projects}),
 		Searcher: noSuggestions{},
 		Projects: projects,
-		// a collector hears of a question within a minute, so one that takes longer isn't there
-		Reader:   server.Reader{Store: st, Now: now, Wait: 2 * time.Minute},
+		Reader:   reports,
+		Told:     reports.Told,
 		Model:    read,
 		Gate:     gate,
 		Tidy:     web.Tidy,
@@ -232,6 +235,9 @@ func serverCheck(p config.Profile, st *store.Store, engine triage.Engine, now fu
 	return func(ctx context.Context, systems []config.System) (store.Run, error) {
 		engine := engine
 		engine.Settings = &triage.Settings{} // new each time, as a setting can change
+		if err := (server.Reader{Store: st, Now: now}).EndTold(ctx); err != nil {
+			return store.Run{}, err
+		}
 		c, err := engine.Check(ctx, st, systems, triage.For(p, now()))
 		c.Calls = c.Asked
 		return c.Run, err
@@ -343,12 +349,12 @@ func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, 
 		var all []config.System
 		for _, r := range reports {
 			have[r.Collector] = true
-			if len(names) == 0 || slices.Contains(names, r.Collector) {
+			if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return owner(n) == r.Collector }) {
 				all = append(all, config.System{Name: r.Collector, Collector: r.Collector})
 			}
 		}
 		for _, n := range names {
-			if !have[n] {
+			if !have[owner(n)] {
 				return nil, fmt.Errorf("%s isn't a machine that reports to this server. To see them: smm server collectors", n)
 			}
 		}
@@ -357,8 +363,24 @@ func serverExplain(engine triage.Engine, st *store.Store) func(context.Context, 
 		}
 		engine := engine
 		engine.Settings = &triage.Settings{}
+		if slices.ContainsFunc(names, func(n string) bool { return owner(n) != n }) {
+			for _, n := range names {
+				if owner(n) == n {
+					return nil, fmt.Errorf("name either whole machines and clusters or single containers, but not both. %s is a whole one", n)
+				}
+			}
+			engine.Only = names
+		}
 		return engine.Explain(ctx, id, all)
 	}
+}
+
+// owner is the collector that reports a system: the cluster of a container.
+func owner(system string) string {
+	if cluster, _, ok := collect.ContainerIn(system); ok {
+		return cluster
+	}
+	return system
 }
 
 // newHealthz asks a server's health check, for helm test, whose image has nothing else to ask with.
