@@ -12,11 +12,18 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/adegoodyer/save-my-mornings/internal/registry"
 )
 
 // Syft runs the syft command, which finds the packages.
 type Syft struct {
 	Command string // default "syft"
+	// Login gives the login for a registry's address, nil if there's none to give. Only FromRegistry
+	// asks. Without it, the logins in Docker's config file are all there is.
+	Login func(ctx context.Context, registry string) (*registry.Login, error)
+
+	env []string // more variables for one scan
 }
 
 // report is the part of Syft's own JSON that's used here.
@@ -45,6 +52,7 @@ func (s Syft) scan(ctx context.Context, args ...string) (report, error) {
 	// Syft leaves npm's development packages out unless asked. A development server that's
 	// open to the network is worth knowing about.
 	cmd.Env = append(os.Environ(), "SYFT_CHECK_FOR_APP_UPDATE=false", "SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES=true")
+	cmd.Env = append(cmd.Env, s.env...)
 	// It also obeys a .syft.yaml in the folder it runs in, so a repo could hide packages
 	// from its own scan. An empty folder has none.
 	dir, err := os.MkdirTemp("", "smm-")

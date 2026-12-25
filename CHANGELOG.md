@@ -21,6 +21,7 @@
 - the kernel of a cluster's nodes: `smm collector node` runs on each node as an ordinary user and tells the cluster's collector which kernel modules are loaded or could be and what the processor can do. It mounts one folder of the node, `/lib/modules`, read-only (ADR 0036)
 - the Helm chart `smm-collector`: it covers a Kubernetes cluster with one collector, a scanner for its images and a small pod on each node. A collector can use `http` to reach a server in the same cluster and `SMM_COLLECTOR_SERVER` changes the address it joined with (ADR 0037)
 - containers that come and go, such as CI jobs, are one system from job to job. The server no longer asks about the same vulnerabilities again for each job, because a cluster's collector leaves out the random part of their names and remembers them for two days (ADR 0038)
+- private images in Amazon ECR, Google Artifact Registry and Azure Container Registry: a cluster's scanner gets a login with the identity that the cloud gives its pod. The chart `smm-collector` has `serviceAccount.annotations` and `podLabels` to set that up. It hasn't been tried on the real clouds yet (ADR 0039)
 - `smm check` no longer uses a package list that Trivy Operator made for an older image of the same StatefulSet or DaemonSet
 - `smm status` says when the last check failed and why, then shows what the one before it found. Before, it said "0 of 0 systems"
 - a short break in the network no longer ends a check: `smm` tries the CVE list again for about a minute and a half. For days that are over, it uses the copy it already has

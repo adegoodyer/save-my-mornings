@@ -41,6 +41,13 @@ scanner:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 1Gi} # an image of about 1 GB needed 460 MB
 
+# The identity that a cloud gives the collector's pod, which the scanner uses to read private images
+# in Amazon ECR, Google Artifact Registry and Azure Container Registry. Give it a role that can only
+# pull images. docs/configuration.md "Private Images" has the annotation for each cloud.
+serviceAccount:
+  annotations: {}
+podLabels: {} # for the collector's pod. Azure needs azure.workload.identity/use: "true"
+
 # One small pod on each Linux node, which reads its kernel.
 nodes:
   enabled: true
