@@ -636,6 +636,8 @@ Pods that only run for a short time, such as CI jobs and scheduled jobs, get a n
 
 It looks every 15 minutes, so a job that's shorter than that can be missed.
 
+If two versions of the same thing run at once, the newest has the plain name. The others have their image's name and tag added, such as `ci-runner, container build (golang:1.26)`.
+
 #### What Isn't Covered
 - **Private images in registries whose logins expire within hours**, such as Amazon ECR, are shown as not checked. So are images that nodes fetch through a mirror when the scanner can't reach the original registry.
 - **The packages of the nodes' own system** aren't read. If you look after that system yourself, install the [machine collector](#running-a-collector) on the nodes as well.

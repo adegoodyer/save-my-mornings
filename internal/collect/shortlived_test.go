@@ -3,6 +3,7 @@ package collect
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,10 @@ func TestWhatAPodIsCalled(t *testing.T) {
 		{pod: "kube-proxy-pool-1a2b-x7k2m", kind: "Node", owner: "pool-1a2b-x7k2m", want: "kube-proxy"},
 		{pod: "migrate-x7k2m", kind: "Job", owner: "migrate", want: "migrate", short: true},
 		{pod: "backup-29969490-x7k2m", kind: "Job", owner: "backup-29969490", want: "backup", short: true},
+		{pod: "shop-discovery-7af5ad847p484-tqrhh", kind: "Job", owner: "shop-discovery-7af5ad847p484", want: "shop-discovery", short: true},
+		{pod: "a-very-long-name-3a12bsbf-tqrhh", kind: "Job", owner: "a-very-long-name-3a12bsbf", want: "a-very-long-name", short: true},
+		{pod: "import-db2024-x7k2m", kind: "Job", owner: "import-db2024", want: "import-db2024", short: true},
+		{pod: "app-7af5ad847p484", kind: "Shop", owner: "app-7af5ad847p484", want: "app-7af5ad847p484"},
 		{pod: "runner-x7k2m", kind: "EphemeralRunner", owner: "runner-x7k2m", want: "runner", short: true},
 		{pod: "orders-1", kind: "Cluster", owner: "orders", want: "orders"},
 		{pod: "agent-x7k2m", want: "agent", short: true},
@@ -110,5 +115,58 @@ func TestShortLivedSystemsAreRemembered(t *testing.T) {
 	look()
 	if len(s.seen) != 0 {
 		t.Error("it's still remembered after two days")
+	}
+}
+
+func TestTwoVersionsSideBySide(t *testing.T) {
+	const name = "storage/instance-manager, container instance-manager"
+	runs := func(image, digest string) Inventory {
+		return Inventory{Name: name, runs: RunningImage{Name: image, Digest: digest}}
+	}
+	for _, c := range []struct {
+		systems []Inventory
+		want    []string
+	}{
+		{[]Inventory{runs("docker.io/x/im:v1.9.0", "sha256:aa")}, []string{name}},
+		{[]Inventory{runs("docker.io/x/im:v1.9.0", "sha256:aa"), runs("docker.io/x/im:v1.10.0", "sha256:bb")}, []string{name + " (im:v1.9.0)", name}},
+		{[]Inventory{runs("x/im:v1.10.0", "sha256:bb"), runs("x/im:v1.9.0", "sha256:aa")}, []string{name, name + " (im:v1.9.0)"}},
+		{[]Inventory{runs("im:latest", "sha256:0123456789abcdef"), runs("im:latest", "sha256:ff")}, []string{name + " (im:latest, 0123456789ab)", name}},
+		{[]Inventory{{Name: "control plane"}, {Name: "control plane"}}, []string{"control plane", "control plane"}},
+	} {
+		cluster := Cluster{Systems: c.systems}
+		cluster.TellApart()
+		for i, s := range cluster.Systems {
+			if s.Name != c.want[i] {
+				t.Errorf("%s, not %s", s.Name, c.want[i])
+			}
+		}
+	}
+}
+
+func TestAJobThatRunsManyImagesKeepsThemAll(t *testing.T) {
+	s := &ShortLived{For: 48 * time.Hour}
+	build := func(image, digest string) Inventory {
+		return Inventory{Name: "ci/runner, container build", shortLived: true, runs: RunningImage{Name: image, Digest: digest}}
+	}
+	look := func(systems ...Inventory) string {
+		c := Cluster{Systems: systems}
+		s.Add(&c)
+		c.TellApart()
+		var names []string
+		for _, i := range c.Systems {
+			names = append(names, i.Name+"="+i.runs.Digest)
+		}
+		slices.Sort(names)
+		return strings.Join(names, "; ")
+	}
+	look(build("node:24", "sha256:aa"))
+	both := "ci/runner, container build (go:1.27)=sha256:bb; ci/runner, container build=sha256:aa"
+	for _, now := range [][]Inventory{{build("go:1.27", "sha256:bb")}, {build("node:24", "sha256:aa")}, {}} { // whichever runs, nothing changes
+		if got := look(now...); got != both {
+			t.Errorf("%s, not %s", got, both)
+		}
+	}
+	if got, want := look(build("node:24", "sha256:cc")), strings.Replace(both, "aa", "cc", 1); got != want { // the tag moved
+		t.Errorf("%s, not %s", got, want)
 	}
 }
