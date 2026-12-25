@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Installs the server and the collector's chart on a throwaway Kubernetes cluster of three nodes made
-# with kind, which runs them in Docker. Nothing else is added to the cluster, so there's no Trivy
-# Operator or Ingress controller. The collector reaches the server through its Service. The cluster has
-# its own kubeconfig, so the one your other clusters use isn't touched.
+# Installs the server and the collector's chart on a throwaway Kubernetes cluster of three nodes
+# made with kind, which runs them in Docker. Nothing else is added to the cluster, so there's no
+# Trivy Operator or Ingress controller. A fourth node joins later on, as in a cluster that grows.
+# The collector reaches the server through its Service. The cluster has its own kubeconfig, so the
+# one your other clusters use isn't touched.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -79,6 +80,89 @@ done
 kept() { k -n smm exec deploy/smm -- sh -c "cat /data/smm.db /data/smm.db-wal | grep -aq '@@node'"; }
 for _ in $(seq 24); do kept && break; sleep 5; done
 kept || fail "the server doesn't have what the nodes' collectors read"
+
+# reported <python>: whether that holds for what the server was last told, as r. Its database is copied
+# out with its log, as SQLite keeps the newest changes there
+reported() {
+	k -n smm exec deploy/smm -- cat /data/smm.db >"$work/smm.db"
+	k -n smm exec deploy/smm -- cat /data/smm.db-wal >"$work/smm.db-wal"
+	rm -f "$work/smm.db-shm"
+	python3 - "$work/smm.db" "$work/pods.json" "$1" <<'PY'
+import json, sqlite3, sys, traceback
+try:
+    row = sqlite3.connect(sys.argv[1]).execute("SELECT containers FROM reports WHERE collector = 'lab'").fetchone()
+except sqlite3.DatabaseError as e:
+    sys.exit(f"not yet: {e}")  # it was written to while it was copied
+if not row:
+    sys.exit("not yet: there's no report")
+try:
+    r = json.loads(row[0])
+    systems, images = r["containers"], r.get("images") or {}
+    facts = lambda s, kind: [f["Text"] for f in s["Context"] or [] if f["Kind"] == kind]
+    short = lambda image: image.split(", from a private")[0].split("@")[0].split("/")[-1]
+    runs = lambda s: [short(t.split("in container image ")[1]) for t in facts(s, "os") if "in container image " in t]
+    named = lambda n: [s for s in systems if n in s["Name"]]
+    ways = lambda n: [t for s in named(n) for t in facts(s, "exposure") if "NodePort" in t or "LoadBalancer" in t or "routes into" in t]
+    seen = {i for s in systems for i in runs(s)}
+    pods = json.load(open(sys.argv[2]))["items"]
+    running = {short(c["image"]) for p in pods if p["status"]["phase"] == "Running" for c in p["spec"]["containers"]}
+    # every one has its packages or says that they're missing
+    silent = [s["Name"] for s in systems if runs(s) and s.get("Image") not in images and not any("no package list" in g for g in s["Gaps"] or [])]
+    ok = eval(sys.argv[3])
+except Exception:
+    traceback.print_exc()
+    sys.exit(2)  # this test is wrong, so waiting won't help
+if not ok:
+    sys.exit(f"not yet: {sys.argv[3]}\nrunning but not reported: {sorted(running - seen)}\nno packages and no reason: {silent}\nshop: {ways('shop')}\nwiki: {ways('wiki')}")
+PY
+}
+# soon <python> <seconds>: waits for it to hold
+soon() {
+	local until=$((SECONDS + $2)) bad
+	while :; do
+		bad=0
+		reported "$1" 2>"$work/why" || bad=$?
+		[ "$bad" = 0 ] && return
+		if [ "$bad" = 2 ] || [ "$SECONDS" -ge "$until" ]; then cat "$work/why" >&2; return 1; fi
+		sleep 5
+	done
+}
+
+# the same image twice, where only one can be reached from outside the cluster
+for app in shop wiki; do
+	k -n default create deployment "$app" --image=registry.k8s.io/pause:3.10 >/dev/null
+	k -n default expose deployment "$app" --port 80 --type "$([ "$app" = shop ] && echo NodePort || echo ClusterIP)" >/dev/null
+	k -n default rollout status "deploy/$app" --timeout 2m
+done
+k get pods -A -o json >"$work/pods.json"
+soon 'running <= seen and not silent' 300 || fail "a running image is missing from the report or has no packages and no reason"
+soon 'named("shop") and named("wiki")' 60 || fail "the shop or the wiki isn't in the report"
+reported 'ways("shop")' || fail "it doesn't say that the shop can be reached"
+reported 'not ways("wiki")' || fail "it says that the wiki can be reached"
+echo "ok: every running image is in the report and only the shop can be reached"
+
+# a node that joins later is heard from by itself. It's made as kind makes its own, whose label has
+# kind delete it with the rest
+late=$name-late
+docker run --detach --name "$late" --hostname "$late" --label "io.x-k8s.kind.cluster=$name" --label io.x-k8s.kind.role=worker \
+	--privileged --security-opt seccomp=unconfined --security-opt apparmor=unconfined --cgroupns private --network kind --tty \
+	--tmpfs /tmp --tmpfs /run --volume /var --volume /lib/modules:/lib/modules:ro \
+	"$(docker inspect --format '{{.Config.Image}}' "$name-worker")" >/dev/null
+for _ in $(seq 30); do docker exec "$late" crictl info >/dev/null 2>&1 && break; sleep 2; done
+kind load docker-image smm-collector:test --name "$name" --nodes "$late"
+joining=$(docker exec "$name-control-plane" kubeadm token create --print-join-command 2>/dev/null)
+# shellcheck disable=SC2086 # it's a whole command
+docker exec "$late" $joining --ignore-preflight-errors=all >"$work/joined" 2>&1 || fail "the node couldn't join: $(tail -5 "$work/joined")"
+since=$SECONDS
+told() {
+	local pod
+	pod=$(k -n smm-collector get pods -l app.kubernetes.io/name=smm-collector-node --field-selector "spec.nodeName=$late" -o name)
+	[ -n "$pod" ] && k -n smm-collector logs "$pod" 2>/dev/null | grep -qE 'told .*: [1-9][0-9]* modules are loaded'
+}
+until told; do [ $((SECONDS - since)) -lt 600 ] || fail "the new node told nothing within 10 minutes"; sleep 5; done
+soon 'any("on 4 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' $((600 - SECONDS + since)) ||
+	fail "the server didn't hear from the new node within 10 minutes"
+echo "ok: the server heard from a new node after $((SECONDS - since)) seconds"
 
 # only the node pods get through. Where nothing stops the others, their token is refused. Asked from a
 # pod with no rules of its own, as the server's may not connect to this

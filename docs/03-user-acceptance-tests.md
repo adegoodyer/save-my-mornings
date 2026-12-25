@@ -85,16 +85,16 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-23 | 2.15 | Eleven faults in one piece of software give one urgent message. Everything else from a day comes in one message the next morning | T4 | `TestElevenFaultsAreOneMessage` |
 
 ## 3 - Cluster Collectors
-| ✓ | # | Test | For |
-| --- | --- | --- | --- |
-| ⬜ | 3.1 | One Helm chart puts a collector in the cluster and one on each node | L4 |
-| ⬜ | 3.2 | The cluster collector's account can't read Secrets: `kubectl auth can-i get secrets` says no `[A]` | N6 |
-| ⬜ | 3.3 | Node collectors run as an ordinary user with no added rights, mount only the node's `/lib/modules` read-only and report the kernel, modules and CPU | L4 |
-| ⬜ | 3.4 | Every running image is covered, with Trivy Operator and without it. Status shows any that aren't | D4 |
-| ⬜ | 3.5 | A public service and an internal one with the same image get different answers to "exposed" | D1 |
-| ⬜ | 3.6 | A new node reports within 10 minutes. A removed one goes without an alert | L4 |
-| ⬜ | 3.7 | A setting kept in a Secret gives **inconclusive**. `smm explain` on a machine with access gets the answer | D3 |
-| ⬜ | 3.8 | The full setup runs for a month with no false "not affected" and no alert that needed nothing doing | N1, T2 |
+| ✓ | # | Test | For | Checked by |
+| --- | --- | --- | --- | --- |
+| ✅ 2026-12-25 | 3.1 | One Helm chart puts a collector in the cluster and one on each node | L4 | A six-node cluster had one collector and a pod on each node. `task test:cluster` checks it on three nodes |
+| ✅ 2026-12-25 | 3.2 | The cluster collector's account can't read Secrets: `kubectl auth can-i get secrets` says no `[A]` | N6 | `kubectl auth can-i` on a real cluster, for both accounts and in every namespace. `task test:cluster` repeats it |
+| ✅ 2026-12-25 | 3.3 | Node collectors run as an ordinary user with no added rights, mount only the node's `/lib/modules` read-only and report the kernel, modules and CPU | L4 | The running pods' own settings on a real cluster and what the server stored. `task test:cluster` checks what they report |
+| ✅ 2026-12-25 | 3.4 | Every running image is covered, with Trivy Operator and without it. Status shows any that aren't | D4 | All 141 images on a cluster with Trivy Operator. `task test:cluster` compares them on one without it |
+| ✅ 2026-12-25 | 3.5 | A public service and an internal one with the same image get different answers to "exposed" | D1 | `smm explain` on a real cluster gave each its own answer. `task test:cluster` checks the facts for one image behind two Services. The regular check shares one answer on purpose ([ADR 0013](adr/0013-group-alerts-by-software.md)) |
+| ⬜ | 3.6 | A new node reports within 10 minutes. A removed one goes without an alert | L4 | New node: `task test:cluster`, where the server heard from it after 38 seconds. Removed node: not tried on a real cluster yet |
+| ⬜ | 3.7 | A setting kept in a Secret gives **inconclusive**. `smm explain` on a machine with access gets the answer | D3 | Fails: see [What the Tests Found](#phase-3) |
+| ⬜ | 3.8 | The full setup runs for a month with no false "not affected" and no alert that needed nothing doing | N1, T2 | |
 
 ## Every Release
 These protect the systems that `smm` looks at and the people who install it, so they're repeated before each release.
@@ -142,6 +142,11 @@ Running the phase 2 tests on 2026-12-23 and 2026-12-24 found these problems. All
 - **Some passwords in settings lines weren't removed.** Test N.5 found that a line such as `fastcgi_param DB_PASSWORD x`, with only a space before the value, was sent as it was. Only values after `=` or `:` were removed.
 - **A source that couldn't be read went unnoticed.** Test 2.11 blocked four of the public sources. `smm server status` showed the gaps but Slack said that nothing needed attention. The server now sends an alert after three runs without an answer ([ADR 0030](adr/0030-raise-a-source-that-cant-be-read-after-three-runs.md)).
 - **The server ran out of memory.** It wasn't one of the tests, but showed up on a running server at the same time. Reading Debian's list, which is over 100 MB, took it past the memory limit and Kubernetes restarted it. It now reads the list from disk one package at a time.
+
+### Phase 3
+Running the phase 3 tests on 2026-12-25 found one problem, which isn't fixed yet.
+
+- **`smm explain` can't read a setting that's kept in a Secret.** A Secret is where Kubernetes keeps passwords and other sensitive values, so collectors aren't allowed to read them. Test 3.7 expects `smm explain` to offer to read the setting with your own access instead. It doesn't, so the verdict stays inconclusive and you have to look yourself. The [walkthrough](walkthrough.md) describes the offer as if it were already there.
 
 ## Sign-Off
 | Phase | Signed off | Notes |
