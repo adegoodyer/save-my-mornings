@@ -16,10 +16,10 @@ The work is split into phases and each one is useful by itself:
 | --- | --- | --- | --- |
 | [0](#phase-0---setup) | the project itself: documentation, automated checks and a way to publish releases | - | finished |
 | [1](#phase-1---local-cli) | the `smm` command on your own machine, which checks your systems when you run it | 1.0 | built and being tried out every day before release |
-| [2](#phase-2---server-and-collectors) | a server that checks all the time and sends alerts to Slack | 1.1 | not started |
-| [3](#phase-3---cluster-collectors) | collectors that run inside Kubernetes clusters | 1.2 | not started |
+| [2](#phase-2---server-and-collectors) | a server that checks all the time and sends alerts to Slack | 1.1 | finished and signed off, not released yet |
+| [3](#phase-3---cluster-collectors) | collectors that run inside Kubernetes clusters | 1.2 | built and in use, with logins for cloud registries and a month of use still to come |
 
-The command-line tool comes first because it's the quickest way to find out whether the verdicts can be trusted. A server that sends bad verdicts automatically would be worse than no server at all. Phases 2 and 3 are a plan and may change depending on what daily use of release 1.0 shows.
+The command-line tool comes first because it's the quickest way to find out whether the verdicts can be trusted. A server that sends bad verdicts automatically would be worse than no server at all. What's left of the plan may change depending on what daily use shows.
 
 In the tables below, a tick comes with the date when a step was finished and ⬜ means that it isn't finished yet. Steps are numbered in the order they were planned, so a later one is sometimes finished first. A phase is done when its [acceptance tests](03-user-acceptance-tests.md) pass.
 
@@ -84,7 +84,7 @@ Phase 1 only checks when you run it and only reaches systems that your own machi
 | ✅ 2026-12-23 | 2.9 | Helm chart, which installs the server on a Kubernetes cluster. Published to `ghcr.io` with each release, checked by a schema, tested with `helm test` and installed on kind in CI ([ADR 0026](adr/0026-publish-the-chart-as-an-oci-artifact.md)) |
 | ✅ 2026-12-23 | 2.10 | alerts about `smm` itself and the outside monitor. A quiet collector, failing runs, the model not answering and an out-of-date collector, plus a heartbeat to an outside monitor after each run ([ADR 0027](adr/0027-tell-an-outside-monitor-after-each-run.md)) |
 | ✅ 2026-12-23 | 2.11 | `--docker`, an option that lets a collector report the containers on a Docker server, plus the collector as a container ([ADR 0028](adr/0028-read-containers-through-dockers-socket-only-when-asked.md)) |
-| ⬜ | 2.12 | acceptance tests |
+| ✅ 2026-12-25 | 2.12 | acceptance tests |
 
 ## Phase 3 - Cluster Collectors
 Release: **1.2**

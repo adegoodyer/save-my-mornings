@@ -80,7 +80,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-24 | 2.10 | A package list sent from CI with `smm upload` gets verdicts like any other system | L3 | by hand: a made-up app's list from Syft had a new vulnerability in a Python library. It got a verdict and one message, which wasn't repeated |
 | ✅ 2026-12-24 | 2.11 | Stop a collector for a day, break a source and let the Claude login run out: each one is an alert that says what to do | N10 | by hand: a collector that had stopped for a day, a server with its sources blocked and one whose Claude login was refused, which stands in for one that has run out. Each one gave one message. Also `TestABrokenSourceIsAProblem` and `TestProblemsWithSmmItself`. [Failed at first](#phase-2) |
 | ✅ 2026-12-24 | 2.12 | Delete the server pod. It comes back with its history, the collectors reconnect and nothing is alerted twice | N10 | by hand, by replacing the pod of a running server: the history was identical, the collector was back within 20 seconds and nothing was sent again. Also `TestANewServerDoesntRepeatAnAlert` |
-| ⬜ | 2.13 | An idle collector stays under 1% CPU and 50 MB for a day | N8 | still to measure |
+| ✅ 2026-12-25 | 2.13 | An idle collector stays under 1% CPU and 50 MB for a day | N8 | by hand, from systemd's own figures over 24 hours on a small server with Docker: 0.2% CPU on average and 22 MB at the end. The server restarted itself once for a system update, so the figures add up both runs. It sent two reports in that time and is idle between them. Reading container images for a report takes far more memory for a short time, about 690 MB here, which [the Docker section](configuration.md#reporting-the-containers-on-a-docker-machine) explains |
 | ✅ 2026-12-23 | 2.14 | A collector on a Docker server reports its containers with `--docker`. Without it, status says they aren't covered | D4 | by hand, on a server that runs containers and on a machine without the option |
 | ✅ 2026-12-23 | 2.15 | Eleven faults in one piece of software give one urgent message. Everything else from a day comes in one message the next morning | T4 | `TestElevenFaultsAreOneMessage` |
 
@@ -147,5 +147,5 @@ Running the phase 2 tests on 2026-12-23 and 2026-12-24 found these problems. All
 | Phase | Signed off | Notes |
 | --- | --- | --- |
 | 1 - Local CLI | ⬜ | |
-| 2 - Server and collectors | ⬜ | |
+| 2 - Server and collectors | 2026-12-25 | every test in its table passes. Not released yet |
 | 3 - Cluster collectors | ⬜ | |
