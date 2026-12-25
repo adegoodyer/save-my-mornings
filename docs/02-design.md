@@ -665,4 +665,5 @@ These are the main decisions that stand today. Each one that had a real alternat
 | Collectors' chart | one of its own, with the key made on your machine and `http` only to a service in the same cluster | [0037](adr/0037-a-chart-of-its-own-for-the-collectors.md) |
 | Pods that come and go | listed without the made-up parts of their names and remembered for two days | [0038](adr/0038-recognise-pods-that-come-and-go.md) |
 | Private images in cloud registries | the scanner swaps the pod's identity for a login, only for the cloud's own addresses | [0039](adr/0039-get-a-clouds-registry-login-with-the-pods-identity.md) |
+| Two versions side by side | all but the newest have their image's tag in their name | [0040](adr/0040-give-versions-that-run-side-by-side-their-own-names.md) |
 | Cluster nodes | an ordinary pod on each node with one read-only folder, reporting through the cluster's collector | [0036](adr/0036-read-a-nodes-kernel-without-extra-rights.md) |

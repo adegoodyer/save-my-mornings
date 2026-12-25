@@ -49,5 +49,6 @@ The table lists every record, in the order the decisions were made:
 | [0037 - Install the collectors with a chart of their own](0037-a-chart-of-its-own-for-the-collectors.md) | accepted (2026-12-24) | most clusters that are covered won't have the server in them, while one that does shouldn't need an Ingress for it |
 | [0038 - Recognise pods that come and go as the same system](0038-recognise-pods-that-come-and-go.md) | accepted (2026-12-25) | every CI job has a pod with a new name, so the same vulnerabilities were asked about again for each one |
 | [0039 - Get a cloud's registry login with the pod's identity](0039-get-a-clouds-registry-login-with-the-pods-identity.md) | accepted (2026-12-25) | those logins end within hours, so they can't be kept in a file |
+| [0040 - Give versions that run side by side their own names](0040-give-versions-that-run-side-by-side-their-own-names.md) | accepted (2026-12-25) | they shared one verdict, so one could hide the other and both were asked about every hour |
 
 Small decisions that had no real alternative stay as rows in the decisions table at the end of the [design](../02-design.md#why-its-built-this-way) with a one-line reason.

@@ -96,6 +96,7 @@ func (logins) Read(ctx context.Context, s config.System) ([]Found, []string, err
 		if err != nil {
 			return nil, nil, err
 		}
+		c.TellApart()
 		var out []Found
 		for _, i := range c.Systems {
 			i.Name = s.Name + ": " + i.Name

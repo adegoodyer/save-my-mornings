@@ -435,7 +435,7 @@ func (c *Cluster) build(core, routes []object, version string, unreadable []stri
 	contents := packages(all)
 	for _, r := range all {
 		p, k := r.pod, r.container
-		inv := Inventory{Name: r.name, Collected: time.Now(), shortLived: r.shortLived}
+		inv := Inventory{Name: r.name, Collected: time.Now(), shortLived: r.shortLived, runs: r.image}
 		l := contents(r)
 		inv.OS, inv.Packages, inv.Image = l.os, append(slices.Clone(l.packages), itself(k.Image)), l.image
 		if l.gap != "" {

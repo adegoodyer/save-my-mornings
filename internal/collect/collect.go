@@ -24,7 +24,8 @@ type Inventory struct {
 	// Image is the key of the image whose packages it has too, when they're sent apart from it
 	Image string `json:",omitempty"`
 
-	shortLived bool // it comes and goes by itself, such as a CI job
+	shortLived bool         // it comes and goes by itself, such as a CI job
+	runs       RunningImage // the container's image. Empty for anything else
 }
 
 // Kernel is the Linux kernel that's running.

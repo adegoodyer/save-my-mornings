@@ -95,6 +95,7 @@ func (c *collecting) prepare(ctx context.Context) (news string, report func(cont
 	if c.recent != nil {
 		c.recent.Add(&found)
 	}
+	found.TellApart()
 	return found.Digest(), func(ctx context.Context) error {
 		body, err := c.clusterReport(found)
 		if err != nil {
