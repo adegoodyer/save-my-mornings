@@ -508,6 +508,8 @@ On Alpine, put `export SMM_COLLECTOR_DOCKER=true` in `/etc/conf.d/smm-collector`
 
 The log should say that it reported the machine. After the server's next hourly run, `smm server status` lists each container as a system of its own, named after the machine and the container, such as `web-server: shop-api`. The collector reports again whenever a container starts, stops or runs a different image. If it says the containers couldn't be read, check that `syft` is installed and that the `smm` user is in the `docker` group. Group changes only apply after the restart.
 
+The collector itself needs very little memory, but Syft needs much more for the short time it takes to read an image. In our measurements it used about 270 MB for a 160 MB image and about 800 MB for a 1.4 GB one. It reads the images of all the running containers each time the collector reports, which is once a day and whenever packages or containers change. If the machine has 1 GB of memory or less, add some swap space, because otherwise it could run out of memory while an image is being read.
+
 #### Running the Collector in a Container
 On a machine where you'd rather not install a package, run the collector as a container instead. Its image is `ghcr.io/adegoodyer/save-my-mornings-collector`, signed like the server's. It reads the machine rather than itself, because it runs the same script in the machine's own root, which is mounted read-only. It runs as root inside the container, because reading the machine that way needs it, but the machine is mounted read-only so nothing on it changes.
 
