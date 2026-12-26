@@ -12,7 +12,7 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/smm ./cmd/smm
 
 # Syft from its release, checked against the checksums it publishes. The same version as mise.toml
-FROM --platform=$BUILDPLATFORM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS syft
+FROM --platform=$BUILDPLATFORM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS syft
 ARG TARGETARCH SYFT=1.58.0
 RUN case "$TARGETARCH" in \
       amd64) sum=8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8 ;; \
@@ -25,7 +25,7 @@ RUN case "$TARGETARCH" in \
 
 # root, because reading the machine needs chroot and --docker needs Docker's socket. The machine is
 # mounted read-only, so nothing on it is changed
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 COPY --from=build /out/smm /usr/local/bin/smm
 COPY --from=syft /usr/local/bin/syft /usr/local/bin/syft
 ENV SMM_HOST_ROOT=/host SMM_COLLECTOR_FILE=/var/lib/smm/collector.json XDG_CACHE_HOME=/tmp
