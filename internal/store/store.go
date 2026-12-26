@@ -55,6 +55,8 @@ var upgrades = []string{
 	"ALTER TABLE reports ADD COLUMN kind TEXT NOT NULL DEFAULT 'machine';",
 	// the containers on a collector's machine, as JSON, when it reads them with --docker
 	"ALTER TABLE reports ADD COLUMN containers TEXT NOT NULL DEFAULT '';",
+	// settings of a cluster's programs that somebody read with their own access and sent here
+	`CREATE TABLE settings (system TEXT NOT NULL, setting TEXT NOT NULL, fact TEXT NOT NULL, runs TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (system, setting));`,
 }
 
 // Store is one profile's database.

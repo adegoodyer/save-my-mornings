@@ -178,3 +178,54 @@ func TestAskingForSettingsEnds(t *testing.T) {
 		t.Errorf("it asked %d times", len(c.asked))
 	}
 }
+
+// Nobody but a person can read a cluster's Secrets, so an answer comes from one and counts for a while.
+func TestWhatSomebodySaidAboutACluster(t *testing.T) {
+	const web, api = "shop: default/web, container nginx", "shop: default/api, container nginx"
+	l, c := askingLab(t, nil)
+	c.systems["shop"] = []Found{{Inventory: inventory(web, "debian 13", "1.26.3-3")}, {Inventory: inventory(api, "debian 13", "1.26.3-3")}}
+	told, names := map[string]string{}, &shelf{}
+	check := func(at time.Time) Checked {
+		t.Helper()
+		g := NewGate(2)
+		e := Engine{Sources: l.feed, Reader: c, Model: g.Through(l.model), Names: names, Parallel: 2, Say: func(string, ...any) {}, Gate: g, Settings: &Settings{},
+			Told: func(_ context.Context, f Found, what collect.Setting) (assess.Fact, bool) {
+				s, ok := told[f.Name]
+				return assess.Fact{Kind: "setting", Text: "nginx's settings have: " + s}, ok && what.Name == "listen"
+			}}
+		got, err := e.Check(t.Context(), l.st, pick("shop"), Options{CatchUp: 7 * day24, DailyLimit: 100, KeepRuns: 90 * day24, Now: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	ask := func() {
+		if err := l.st.SetState(t.Context(), settingsRead, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(noon)
+	l.expect("nobody said anything", l.now(), "CVE-2031-1001 "+api+" not_sure", "CVE-2031-1001 "+web+" not_sure")
+
+	// what's said about one says nothing about the other, though they have the same packages
+	told[web] = "listen 443 ssl"
+	ask()
+	check(noon.Add(time.Hour))
+	l.expect("one is off", l.now(), "CVE-2031-1001 "+api+" not_sure", "CVE-2031-1001 "+web+" not_affected")
+	if n := check(noon.Add(2 * time.Hour)).Asked; n != 0 {
+		t.Errorf("%d questions when nothing changed", n)
+	}
+
+	// it ends after a while. Nothing says that it's still off, so neither does smm
+	delete(told, web)
+	ask()
+	check(noon.Add(3 * time.Hour))
+	l.expect("it's too old", l.now(), "CVE-2031-1001 "+api+" not_sure", "CVE-2031-1001 "+web+" not_sure")
+	if n := check(noon.Add(4 * time.Hour)).Asked; n != 0 {
+		t.Errorf("%d questions after it ended", n)
+	}
+	told[web] = "listen 443 quic"
+	ask()
+	check(noon.Add(5 * time.Hour))
+	l.expect("it was turned on", l.now(), "CVE-2031-1001 "+api+" not_sure", "CVE-2031-1001 "+web+" affected")
+}

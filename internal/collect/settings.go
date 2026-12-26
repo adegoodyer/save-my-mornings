@@ -189,7 +189,7 @@ func traefik(ctx context.Context, p pod, k container, seen *asked) ([]string, er
 		slices.ContainsFunc(k.Env, func(e struct{ Name string }) bool {
 			return strings.HasPrefix(e.Name, "TRAEFIK_") || e.Name == "XDG_CONFIG_HOME"
 		}) ||
-		slices.ContainsFunc(k.VolumeMounts, func(m struct{ MountPath string }) bool {
+		slices.ContainsFunc(k.VolumeMounts, func(m mount) bool {
 			return m.MountPath == "/" || m.MountPath == "/etc" || strings.HasPrefix(m.MountPath, "/etc/traefik")
 		})
 	if elsewhere {

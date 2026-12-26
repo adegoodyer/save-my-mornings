@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/doctor"
 	"github.com/adegoodyer/save-my-mornings/internal/triage"
@@ -31,6 +32,7 @@ type App struct {
 	Ask      bool             // somebody is there to answer
 	Now      func() time.Time // default time.Now
 	Outside  doctor.Outside   // other programs and the web, for setting up
+	Clusters collect.Clusters // for reading a setting with somebody's own access
 	// Engine does the work for a profile. It tells say how it's getting on.
 	Engine func(p config.Profile, say func(string, ...any)) (triage.Engine, error)
 }

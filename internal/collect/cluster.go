@@ -127,7 +127,27 @@ type container struct {
 	// names only: a variable's value can be a password
 	Env          []struct{ Name string }
 	EnvFrom      []json.RawMessage
-	VolumeMounts []struct{ MountPath string }
+	VolumeMounts []mount
+}
+
+// mount is where a volume is in a container. With a SubPath it's one file or folder of it.
+type mount struct{ Name, MountPath, SubPath string }
+
+// volume is named after what it holds. What's in a Secret is only read with somebody's own access,
+// after a yes: see Clusters.Setting.
+type volume struct {
+	Name      string
+	ConfigMap *held
+	Secret    *held
+	Projected *struct {
+		Sources []struct{ ConfigMap, Secret *held }
+	}
+}
+
+// held is a ConfigMap or a Secret, whose name has another field when it's a volume of its own.
+type held struct {
+	Name, SecretName string
+	Items            []struct{ Key, Path string }
 }
 
 type pod struct {
@@ -138,7 +158,7 @@ type pod struct {
 		Containers  []container
 		// Kubernetes lists sidecars here too: those that always restart keep running
 		InitContainers []container
-		Volumes        []struct{ ConfigMap *struct{ Name string } }
+		Volumes        []volume
 	}
 	Status struct {
 		Phase                                    string

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/adegoodyer/save-my-mornings/internal/assess"
+	"github.com/adegoodyer/save-my-mornings/internal/collect"
 	"github.com/adegoodyer/save-my-mornings/internal/config"
 	"github.com/adegoodyer/save-my-mornings/internal/triage"
 )
@@ -36,7 +38,11 @@ names or:
   ./folder          a repository
   registry/app:1.2  a container image
 
-It only reads. If the answer is inconclusive, it may offer to read one more setting.
+With a server, a system is one that reports to it or one container in a cluster by its full name.
+
+It only reads. If the answer is inconclusive, it may offer to read one more setting. In a cluster,
+that's from the ConfigMaps and Secrets that hold it, with your own access. It shows you what it
+found before it's sent.
 
 Exit codes: 0 nothing needs you, 1 something does, 2 it couldn't be checked everywhere.`,
 		Example: `  smm explain CVE-2021-44228
@@ -66,6 +72,11 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it couldn't be checked ever
 					}
 				} else {
 					w.report(rep)
+					if app.Ask {
+						if err := offerFromServer(cmd, app, r, profile, &rep, w); err != nil {
+							return err
+						}
+					}
 				}
 				return outcome(rep)
 			}
@@ -96,7 +107,7 @@ Exit codes: 0 nothing needs you, 1 something does, 2 it couldn't be checked ever
 			if !asJSON {
 				w.report(r)
 				if app.Ask {
-					if err := offer(cmd, app, engine, &r, w); err != nil {
+					if err := offer(cmd, app, engine, systems, &r, w); err != nil {
 						return err
 					}
 				}
@@ -129,20 +140,16 @@ func outcome(r triage.Report) error {
 }
 
 // offer asks before reading anything that wasn't already.
-func offer(cmd *cobra.Command, app *App, engine triage.Engine, r *triage.Report, w *page) error {
-	in := bufio.NewReader(app.In)
-	ask := func(format string, a ...any) (string, bool) {
-		fmt.Fprintf(app.Out, "\n"+format, a...)
-		line, err := in.ReadString('\n')
-		if err != nil && line == "" {
-			fmt.Fprintln(app.Out)
-			return "", false // nobody's there
-		}
-		return strings.TrimSpace(line), true
+func offer(cmd *cobra.Command, app *App, engine triage.Engine, systems []config.System, r *triage.Report, w *page) error {
+	a := asking{app, bufio.NewReader(app.In)}
+	told := map[string]collect.Found{}
+	engine.Told = func(_ context.Context, f triage.Found, what collect.Setting) (assess.Fact, bool) {
+		got, ok := told[what.Program+" "+what.Name+"\n"+f.Name]
+		return got.Fact, ok
 	}
 	for _, v := range slices.Clone(r.Verdicts) {
 		if v.NeedsImage() {
-			image, ok := ask("Which image is built from %s? smm can look inside it. [name:tag or Enter to skip] ", clean(v.Systems[0]))
+			image, ok := a.ask("Which image is built from %s? smm can look inside it. [name:tag or Enter to skip] ", clean(v.Systems[0]))
 			if !ok {
 				return nil
 			}
@@ -165,11 +172,26 @@ func offer(cmd *cobra.Command, app *App, engine triage.Engine, r *triage.Report,
 			if !ok {
 				continue
 			}
-			line, there := ask("Check %s's %s setting on %s now? This only reads it. [Y/n] ", clean(s.Program), clean(s.Name), clean(and(v.Systems)))
-			if !there {
+			if _, containers := inClusters(v); len(containers) > 0 {
+				found, there := a.readInClusters(cmd.Context(), s, containers, "Claude", func(cluster string) (string, bool) {
+					i := slices.IndexFunc(systems, func(s config.System) bool { return s.Name == cluster })
+					if i < 0 {
+						return "", true
+					}
+					return systems[i].Cluster, true
+				})
+				if !there {
+					return nil
+				}
+				for n, f := range found {
+					told[s.Program+" "+s.Name+"\n"+n] = f
+				}
+				if len(found) == 0 {
+					continue
+				}
+			} else if yes, there := a.yes("Check %s's %s setting on %s now? This only reads it.", clean(s.Program), clean(s.Name), clean(and(v.Systems))); !there {
 				return nil
-			}
-			if a := strings.ToLower(line); a != "" && a != "y" && a != "yes" {
+			} else if !yes {
 				continue
 			}
 			after, err := engine.Look(cmd.Context(), v, r.Exploit)

@@ -244,6 +244,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/history", s.api(s.history))
 	mux.HandleFunc("GET /api/v1/problems", s.api(s.problems))
 	mux.HandleFunc("POST /api/v1/explain", s.api(s.explain))
+	mux.HandleFunc("POST /api/v1/settings", s.api(s.tell))
 	mux.HandleFunc("POST /api/v1/mute", s.api(s.mute))
 	mux.HandleFunc("POST /api/v1/unmute", s.api(s.unmute))
 	mux.HandleFunc("GET /api/v1/collectors", s.api(s.collectors))
