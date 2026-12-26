@@ -66,7 +66,7 @@ A **system** is anything you've asked `smm` to check: a server, a container, a K
 
 | Verdict | Meaning |
 | --- | --- |
-| **affected** | the vulnerable software is there without the fix |
+| **affected** | the vulnerable software is there without the fix and nothing rules out what the vulnerability needs, such as a setting |
 | **not affected** | there's evidence from a trusted source that the system is safe |
 | **inconclusive** | something is missing, so it could go either way |
 
@@ -196,7 +196,7 @@ It only covers what's open at that moment. A new vulnerability in the same softw
 
 It's more thorough than the daily check in two ways. It doesn't drop anything for having a fixed version, because you asked about this one and deserve to see why. It also searches the web for every vulnerability that the distribution's records can't settle.
 
-When the answer is inconclusive, it first looks for the answer in what it has already read. If it isn't there, it offers to look:
+When the answer is inconclusive because of a setting, it first looks for the setting in what it has already read. If it isn't there, it offers to look:
 
 ```
 ?  wiki  inconclusive
@@ -206,6 +206,8 @@ Check nginx's listen setting on wiki now? This only reads it. [Y/n]
 ```
 
 If you agree, it runs one of the [fixed checks](#fixed-checks) and gives a new verdict. When several machines share the verdict, the question names them all and each one's setting is read, so machines that are set up differently get verdicts of their own. For a folder of source code that doesn't say which version it installs, it asks which container image is built from it and looks inside that.
+
+The offer doesn't come with **affected** yet, although an unknown setting often leads to that verdict. An affected version without the fix counts as affected until something rules it out, because the setting may well be on. The reason then says that the setting isn't known, which leaves you to look it up. [Step 3.7 of the roadmap](04-roadmap.md#phase-3---cluster-collectors) is to offer it there too.
 
 ## Finding Out What You Run
 A verdict is only as good as the facts behind it, so `smm` follows two rules wherever it looks. It only reads and never changes a system. If something can't be read, it says so, because finding nothing isn't the same as there being nothing to find. These missing pieces are called **gaps** and they're listed with the results.
@@ -257,7 +259,7 @@ These are the routes it reads. The first is part of Kubernetes and the others ar
 If the cluster has another kind that `smm` knows of but can't read, such as Contour's or Kong's, it says so and doesn't treat anything behind a Service as private. [ADR 0034](adr/0034-say-when-a-cluster-has-routes-that-cant-be-read.md) lists them.
 
 ### Settings of Programs in a Cluster
-Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the best it can say is **inconclusive**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
+Many vulnerabilities only matter when an optional feature is turned on. If `smm` can't see whether it is, the verdict is **affected** or **inconclusive**, even when the feature is off. So for a few programs that are common in clusters and keep their settings in a known place, it reads the ones that vulnerabilities most often depend on:
 
 | Program | What it is | Where `smm` looks | What it reads |
 | --- | --- | --- | --- |

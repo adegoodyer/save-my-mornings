@@ -145,7 +145,11 @@ The wiki goes through the same process but without knowing whether HTTP/3 is ena
 
 This time the check fails. The quote is real but it comes from an unofficial source, which can't be used to say that a system is safe. Whether other websites use HTTP/3 doesn't tell you anything about this one either. The verdict is changed to **inconclusive**, with a note that the `listen` setting would settle it.
 
-`smm` is strict about this because telling you that a vulnerable system is safe is the worst mistake it could make. When there isn't enough evidence it says so. That leaves these verdicts for the four systems:
+`smm` is strict about this because telling you that a vulnerable system is safe is the worst mistake it could make. When there isn't enough evidence it says so.
+
+An unknown setting doesn't always end this way. Claude often answers **affected** instead, because the version is affected and nothing shows that HTTP/3 is off. That's just as safe, but `smm` doesn't offer to check the setting for you then. The reason says that it isn't known and you'd look it up yourself. [Step 3.7 of the roadmap](04-roadmap.md#phase-3---cluster-collectors) is to make the offer in both cases.
+
+In this example, the four systems end up with these verdicts:
 
 | System | Verdict | Reason |
 | --- | --- | --- |

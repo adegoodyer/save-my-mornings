@@ -17,7 +17,7 @@ The work is split into phases and each one is useful by itself:
 | [0](#phase-0---setup) | the project itself: documentation, automated checks and a way to publish releases | - | finished |
 | [1](#phase-1---local-cli) | the `smm` command on your own machine, which checks your systems when you run it | 1.0 | built and being tried out every day before release |
 | [2](#phase-2---server-and-collectors) | a server that checks all the time and sends alerts to Slack | 1.1 | finished and signed off, not released yet |
-| [3](#phase-3---cluster-collectors) | collectors that run inside Kubernetes clusters | 1.2 | built and in use, with a month of use still to come |
+| [3](#phase-3---cluster-collectors) | collectors that run inside Kubernetes clusters | 1.2 | built and in use, with one more fix and a month of use still to come |
 
 The command-line tool comes first because it's the quickest way to find out whether the verdicts can be trusted. A server that sends bad verdicts automatically would be worse than no server at all. What's left of the plan may change depending on what daily use shows.
 
@@ -99,6 +99,7 @@ Release: **1.2**
 | ✅ 2026-12-24 | 3.4 | Helm chart for both, installed on a three-node cluster in CI, with and without the strictest pod security level ([ADR 0037](adr/0037-a-chart-of-its-own-for-the-collectors.md)) |
 | ✅ 2026-12-25 | 3.5 | private images in cloud registries whose logins expire within hours, such as Amazon ECR, Google Artifact Registry and Azure Container Registry, using the identity that the cloud gives a pod ([ADR 0039](adr/0039-get-a-clouds-registry-login-with-the-pods-identity.md)). Tested against imitations of the three clouds, not the real ones yet |
 | ⬜ | 3.6 | a month of use, then the acceptance tests |
+| ⬜ | 3.7 | offer to read the deciding setting when the verdict is **affected** too. For now `smm explain` only offers it with **inconclusive**, but six real nginx vulnerabilities with an unknown setting [all came out as affected](03-user-acceptance-tests.md#phase-3). This changes the instructions that Claude gets for every verdict, so it waits until the live run (step 1.14) has been scored and is then measured on the replay cases |
 
 ## Later
 These are ideas with no date and no particular order. Some may never be built.

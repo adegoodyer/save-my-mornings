@@ -93,7 +93,7 @@ These cover release 1.0, where `smm` runs on your own machine and uses the login
 | ✅ 2026-12-25 | 3.4 | Every running image is covered, with Trivy Operator and without it. Status shows any that aren't | D4 | All 141 images on a cluster with Trivy Operator. `task test:cluster` compares them on one without it |
 | ✅ 2026-12-25 | 3.5 | A public service and an internal one with the same image get different answers to "exposed" | D1 | `smm explain` on a real cluster gave each its own answer. `task test:cluster` checks the facts for one image behind two Services. The regular check shares one answer on purpose ([ADR 0013](adr/0013-group-alerts-by-software.md)) |
 | ✅ 2026-12-25 | 3.6 | A new node reports within 10 minutes. A removed one goes without an alert | L4 | `task test:cluster` adds a node and removes it again. The server heard from it after 38 seconds the first time and had no new problem once it was gone |
-| ⬜ | 3.7 | A setting kept in a Secret gives **inconclusive**. `smm explain` on a machine with access gets the answer | D3 | `TestExplainTellsTheServerWhatItRead`. `task test:cluster` reads a setting from a real Secret. Not tried yet with a real vulnerability and server |
+| ⬜ | 3.7 | When a setting kept in a Secret decides a verdict, `smm explain` on a machine with access offers to read it and gets the answer | D3 | `TestExplainTellsTheServerWhatItRead`. `task test:cluster` reads a setting from a real Secret. With real vulnerabilities [the offer didn't come](#phase-3) |
 | ⬜ | 3.8 | The full setup runs for a month with no false "not affected" and no alert that needed nothing doing | N1, T2 | |
 
 ## Every Release
@@ -144,9 +144,10 @@ Running the phase 2 tests on 2026-12-23 and 2026-12-24 found these problems. All
 - **The server ran out of memory.** It wasn't one of the tests, but showed up on a running server at the same time. Reading Debian's list, which is over 100 MB, took it past the memory limit and Kubernetes restarted it. It now reads the list from disk one package at a time.
 
 ### Phase 3
-Running the phase 3 tests on 2026-12-25 found one problem. It's fixed and has automated tests now.
+Running the phase 3 tests on 2026-12-25 and 2026-12-26 found two problems. The first is fixed and has automated tests now. The second is still open.
 
 - **`smm explain` couldn't read a setting that's kept in a Secret.** A Secret is where Kubernetes keeps passwords and other sensitive values, so collectors aren't allowed to read them. Test 3.7 expects `smm explain` to offer to read the setting with your own access instead. It didn't, although the [walkthrough](walkthrough.md) said so, which left you to look it up yourself. The same was true of settings in most ConfigMaps. It now offers to read both ([ADR 0041](adr/0041-read-a-clusters-settings-with-the-persons-own-access.md)).
+- **`smm explain` doesn't offer to read the setting when the verdict is affected.** On 2026-12-26 a server was asked about six real vulnerabilities in the nginx of one container, whose settings are in a ConfigMap. Each needs a certain setting to be on, such as the one for HTTP/3. All six verdicts were **affected** with a reason that said the setting wasn't known, although none of those settings was on. The offer only comes with **inconclusive**, so it never appeared. [Step 3.7 of the roadmap](04-roadmap.md#phase-3---cluster-collectors) is to offer it in both cases.
 
 ## Sign-Off
 | Phase | Signed off | Notes |

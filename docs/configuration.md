@@ -366,7 +366,7 @@ Keep `shop-api.json` as a secret in your CI, such as a GitHub Actions secret. Th
 
 It should print "Sent 214 packages to https://smm.example.com as shop-api", with your own count. If it says the list can't be read, check that the tool wrote CycloneDX JSON and not another format. `smm server collectors` shows the system as a package list with when it was last uploaded. To stop a pipeline uploading, run `smm server remove shop-api`.
 
-The server has no machine to ask about an uploaded system, so it can't run the fixed checks. A verdict that needs a setting stays inconclusive and says that it came from an uploaded list.
+The server has no machine to ask about an uploaded system, so it can't run the fixed checks. An inconclusive verdict that needs a setting stays that way and says that it came from an uploaded list.
 
 ### Knowing When smm Itself Stops Working
 The server tells you in Slack when something about `smm` itself goes wrong: a collector goes quiet, the hourly runs keep failing, a source such as Debian's list can't be read, Claude stops answering or a collector is out of date. Each message says what to do. The [design](02-design.md#alerts-in-slack) lists when each counts. `smm server status` shows the open ones too, under "smm itself".
