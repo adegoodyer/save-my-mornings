@@ -53,7 +53,7 @@ tasks:
       - mise exec -- bash scripts/test-chart.sh
 
   test:cluster:
-    desc: Install the server and the collector's chart on a plain throwaway kind cluster of three nodes (needs Docker)
+    desc: Install the server and the collector's chart on a plain throwaway kind cluster of three nodes, then add a fourth (needs Docker)
     cmds:
       - mise exec -- bash scripts/test-cluster-collector.sh
 
