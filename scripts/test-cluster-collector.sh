@@ -70,10 +70,13 @@ done
 echo "$said"
 grep -qE 'packages of [1-9][0-9]* images' <<<"$said" || fail "no image's packages were reported"
 
-# every node told its kernel, which the server has
+# every node told its kernel, which the server has. One that's just started may have to try again, as
+# the cluster's collector can start after it
+heard() { k -n "$1" logs "$2" 2>/dev/null | grep -qE 'told .*: [1-9][0-9]* modules are loaded'; }
 for ns in smm-collector strict; do
 	for pod in $(k -n "$ns" get pods -l app.kubernetes.io/name=smm-collector-node -o name); do
-		k -n "$ns" logs "$pod" | grep -qE 'told .*: [1-9][0-9]* modules are loaded' || fail "$pod in $ns told nothing"
+		for _ in $(seq 24); do heard "$ns" "$pod" && break; sleep 5; done
+		heard "$ns" "$pod" || fail "$pod in $ns told nothing within 2 minutes"
 	done
 done
 [ "$(k -n smm-collector get pods -l app.kubernetes.io/name=smm-collector-node --no-headers | wc -l)" = 3 ] || fail "there isn't a pod on each of the three nodes"
@@ -157,7 +160,7 @@ since=$SECONDS
 told() {
 	local pod
 	pod=$(k -n smm-collector get pods -l app.kubernetes.io/name=smm-collector-node --field-selector "spec.nodeName=$late" -o name)
-	[ -n "$pod" ] && k -n smm-collector logs "$pod" 2>/dev/null | grep -qE 'told .*: [1-9][0-9]* modules are loaded'
+	[ -n "$pod" ] && heard smm-collector "$pod"
 }
 until told; do [ $((SECONDS - since)) -lt 600 ] || fail "the new node told nothing within 10 minutes"; sleep 5; done
 soon 'any("on 4 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' $((600 - SECONDS + since)) ||
@@ -165,12 +168,13 @@ soon 'any("on 4 nodes" in t for s in systems for t in facts(s, "os")) and not an
 echo "ok: the server heard from a new node after $((SECONDS - since)) seconds"
 
 # and one that leaves is forgotten, with nothing said about it
+# Nothing tells the collector that a node left, so that waits for its next look, up to 15 minutes later
 problems() { k -n smm exec deploy/smm -- sh -c 'wget -q -O - --header "Authorization: Bearer $(cat /run/secrets/smm/token)" http://127.0.0.1:8080/api/v1/problems'; }
 before=$(problems) || fail "the server doesn't say which problems it has"
 docker rm --force --volumes "$late" >/dev/null
 k delete node "$late"
-soon 'any("on 3 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' 600 ||
-	fail "the server still counts the node that left"
+soon 'any("on 3 nodes" in t for s in systems for t in facts(s, "os")) and not any("no collector has reported" in g for s in systems for g in s["Gaps"] or [])' 1080 ||
+	fail "the server still counts the node that left after 18 minutes"
 after=$(problems)
 [ "$after" = "$before" ] || fail "a node that left is a problem: $after"
 if grep -q "$late" <<<"$after"; then fail "the node is named in a problem: $after"; fi
